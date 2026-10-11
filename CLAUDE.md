@@ -1,6 +1,6 @@
 # CLAUDE.md – PAKS
 
-> **Dieses Projekt ist unabhängig von neurorad-strukturen.ch.**
+> **Dieses Projekt ist unabhängig von der Strukturen-App.**
 > Kein gemeinsamer Code, kein gemeinsames Supabase, kein gemeinsames Deployment.
 > Bei Unklarheiten: PAKS ist ein separates Produkt.
 
@@ -328,7 +328,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)
 - Kein unnötiges UI-Rauschen – Radiologen arbeiten konzentriert
 
-## Layout der Archiv-Funktion (analog neurorad-strukturen.ch)
+## Layout der Archiv-Funktion (analog Strukturen-App)
 
 Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `design-referenz/`, falls vorhanden — **nur als visuelle Referenz lesen, nichts importieren**):
 
@@ -356,7 +356,7 @@ Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `des
 - **Keine DICOM-Stacks.** Bewusst und endgültig ausgeschlossen: widerspricht dem Kernversprechen (leicht & schnell), bricht die Lokal-only-Datenschutzposition (DICOM-Header = Gesundheitsdaten), erfordert echten Viewer + Storage-Management. Nicht „Stufe 2", sondern raus.
 - Kein kollaboratives Tool (single user)
 - Kein Ersatz für Radiopaedia oder StatDx
-- Nicht verwandt mit neurorad-strukturen.ch (anderes Produkt, anderer Stack, anderes Repo)
+- Nicht verwandt mit der Strukturen-App (anderes Produkt, anderer Stack, anderes Repo)
 
 ---
 
@@ -368,7 +368,7 @@ Vorläufiger Schnitt:
 
 Begründung: Das Archiv zieht rein und beweist Wert (löst den akuten Schmerz: brachliegender Screenshot-Bestand). Die *Vielfalt* der Wiederholungsmodi ist das, was Langzeitnutzung trägt — also der Premium-Hebel. Variierter Abruf ist zugleich lernpsychologisch der wirksamere Teil.
 
-**Auslieferungsmodell (entschieden):** PAKS wird als Download angeboten, den Premium-Kunden der neurorad-strukturen-App erhalten – aber als **eigenständiges, separates Produkt ohne technische Kopplung** an neurorad-strukturen. Die Zugangskontrolle passiert **außerhalb der App** (Premium-Kunde → Download-Link), nicht in PAKS selbst. Dadurch bleibt PAKS vollständig **lokal-only, kontofrei, ohne Backend/Login** – die saubere Architektur bleibt erhalten, und das Download+lokal-Modell folgt zwingend aus der Datenschutz-Logik (nichts berührt je einen Server; zugleich ein Verkaufsargument für datenschutzbewusste Ärzte). Verbesserte Versionen werden auf der Website bereitgestellt, bewusst **gering kuratiert** (kein Live-Produkt mit Support-Versprechen, geringer Pflegeaufwand).
+**Auslieferungsmodell (entschieden):** PAKS wird als Download angeboten, den Premium-Kunden der Strukturen-App erhalten – aber als **eigenständiges, separates Produkt ohne technische Kopplung** an die Strukturen-App. Die Zugangskontrolle passiert **außerhalb der App** (Premium-Kunde → Download-Link), nicht in PAKS selbst. Dadurch bleibt PAKS vollständig **lokal-only, kontofrei, ohne Backend/Login** – die saubere Architektur bleibt erhalten, und das Download+lokal-Modell folgt zwingend aus der Datenschutz-Logik (nichts berührt je einen Server; zugleich ein Verkaufsargument für datenschutzbewusste Ärzte). Verbesserte Versionen werden auf der Website bereitgestellt, bewusst **gering kuratiert** (kein Live-Produkt mit Support-Versprechen, geringer Pflegeaufwand).
 
 > **Hinweis:** Dieses Download-Modell ersetzt die frühere Annahme, Premium erfordere „Konten, Login, Lizenzprüfung, Zahlung" in der App. Genau diese Kopplung wird durch die externe Zugangskontrolle umgangen – Lite *und* Premium bleiben lokal-only ohne Backend/Login.
 
@@ -387,9 +387,9 @@ Falls echtes „Snipping Tool"-Verhalten gewünscht wird (Region direkt auswähl
 Strategische bzw. produktübergreifende Überlegungen, bewusst geparkt — nicht Teil der nummerierten Feature-Prioritäten.
 
 ### Marken-/Domain-Dach
-Überlegung, von der produkt-/regionsgebundenen **neurorad-strukturen.ch** auf ein **neutrales Dach** umzustellen, unter dem die Apps als Subdomains hängen (`paks.`, `structures.`, `dd.`). Alternativ: die Apps unter dem **persönlichen Namen-Dach** (`michaelmarquardt.ch`) als Absender/Autorität, wobei die Produkte **eigenständige Domains** behalten und die Personen-Domain auf sie verweist (nicht umgekehrt).
+Überlegung, von der produkt-/regionsgebundenen bisherigen Domain der Strukturen-App auf ein **neutrales Dach** umzustellen, unter dem die Apps als Subdomains hängen (`paks.`, `structures.`, `dd.`). Alternativ: die Apps unter dem **persönlichen Namen-Dach** (`michaelmarquardt.ch`) als Absender/Autorität, wobei die Produkte **eigenständige Domains** behalten und die Personen-Domain auf sie verweist (nicht umgekehrt).
 - **Erkenntnis:** Die persönliche Domain ist im akademisch-medizinischen Kontext **nicht provinziell, sondern autoritativ**; sie ist **kein Verkaufshindernis** (Verkauf = ohnehin Migration).
-- Für den **NeuroRad-Kongress** (Untersetzer-Druck) reicht die etablierte Produkt-URL neurorad-strukturen.ch — die Dach-Entscheidung muss dafür **nicht erzwungen** werden.
+- Für den **Neuroradiologie-Kongress** (Untersetzer-Druck) reicht die Produkt-URL neuroradiology-resources.com — die Dach-Entscheidung muss dafür **nicht erzwungen** werden.
 - **Migration** bewusst **einmalig**, wenn das Mehr-Produkte-Dach Form annimmt.
 
 ### DD-App als integrierendes Werkzeug auf der Strukturen-Datenbasis
