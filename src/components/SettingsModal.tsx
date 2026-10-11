@@ -11,6 +11,7 @@ import {
   setGroupRequired,
 } from '@/lib/tagGroupOps'
 import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
+import { confirmEndSync } from '@/lib/fileSyncActions'
 import { downloadSnapshot, readSnapshotFromFile } from '@/lib/persistence/json'
 import { splitFilename } from '@/lib/image'
 import { useStore } from '@/store/StoreProvider'
@@ -184,7 +185,7 @@ function LiveFileSettings() {
               </ModalButton>
             )}
             {fileStatus !== 'none' && (
-              <ModalButton onClick={() => void disconnectFile()}>
+              <ModalButton onClick={() => confirmEndSync(disconnectFile)}>
                 <SyncOffIcon size={14} />
                 Synchronisierung beenden
               </ModalButton>

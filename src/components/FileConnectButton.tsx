@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
+import { confirmEndSync } from '@/lib/fileSyncActions'
 import { SyncIcon, SyncOffIcon } from './StorageIcons'
 
 /**
@@ -62,24 +63,10 @@ export function FileConnectButton() {
   }
 
   if (fileStatus === 'connected') {
-    const onDisconnect = () => {
-      if (
-        window.confirm(
-          'Synchronisierung beenden?\n\n' +
-            'Die Datendatei bleibt mit dem aktuellen Stand erhalten, wird aber ' +
-            'nicht mehr aktualisiert. PAKS speichert danach nur noch im Browser ' +
-            '(flüchtig) — bei „Browserdaten löschen" gehen spätere Änderungen ' +
-            'verloren, sofern Sie nicht erneut synchronisieren oder eine ' +
-            'Sicherung speichern.',
-        )
-      ) {
-        void disconnectFile()
-      }
-    }
     return (
       <button
         type="button"
-        onClick={onDisconnect}
+        onClick={() => confirmEndSync(disconnectFile)}
         aria-label="Synchronisierung beenden"
         title="Synchronisierung beenden"
         className={baseBtn}
