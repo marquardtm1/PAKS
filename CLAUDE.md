@@ -389,7 +389,7 @@ Strategische bzw. produktübergreifende Überlegungen, bewusst geparkt — nicht
 ### Marken-/Domain-Dach
 Überlegung, von der produkt-/regionsgebundenen bisherigen Domain der Strukturen-App auf ein **neutrales Dach** umzustellen, unter dem die Apps als Subdomains hängen (`paks.`, `structures.`, `dd.`). Alternativ: die Apps unter dem **persönlichen Namen-Dach** (`michaelmarquardt.ch`) als Absender/Autorität, wobei die Produkte **eigenständige Domains** behalten und die Personen-Domain auf sie verweist (nicht umgekehrt).
 - **Erkenntnis:** Die persönliche Domain ist im akademisch-medizinischen Kontext **nicht provinziell, sondern autoritativ**; sie ist **kein Verkaufshindernis** (Verkauf = ohnehin Migration).
-- Für den **Neuroradiologie-Kongress** (Untersetzer-Druck) reicht die Produkt-URL neuroradiology-resources.com — die Dach-Entscheidung muss dafür **nicht erzwungen** werden.
+- Für den **NeuroRad-Kongress** (Untersetzer-Druck) reicht die Produkt-URL neuroradiology-resources.com — die Dach-Entscheidung muss dafür **nicht erzwungen** werden.
 - **Migration** bewusst **einmalig**, wenn das Mehr-Produkte-Dach Form annimmt.
 
 ### DD-App als integrierendes Werkzeug auf der Strukturen-Datenbasis
