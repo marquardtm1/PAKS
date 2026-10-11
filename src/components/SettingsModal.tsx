@@ -55,7 +55,7 @@ export function SettingsModal({
       <div className="flex flex-col gap-3 p-5">
         <h3 className={sectionHeadingClass}>Tag-Gruppen</h3>
         <p className="text-text-muted text-xs leading-relaxed">
-          Gruppen strukturieren deine Fälle (z. B. „Modalität" → CT, MRT). Die
+          Gruppen strukturieren Ihre Fälle (z. B. „Modalität" → CT, MRT). Die
           Reihenfolge bestimmt die Anordnung in der Seitenleiste. Werte oder
           Gruppen zu löschen entfernt die jeweilige Zuordnung aus allen Fällen.
         </p>
@@ -129,17 +129,17 @@ function LiveFileSettings() {
       {fileStatus === 'unsupported' ? (
         <p className="text-text-muted text-xs leading-relaxed">
           Die lebende Datei wird nur in Chrome oder Edge unterstützt. In diesem
-          Browser sicherst du deine Daten über „Daten &amp; Backup" (Export/Import)
+          Browser sichern Sie Ihre Daten über „Daten &amp; Backup" (Export/Import)
           weiter unten.
         </p>
       ) : (
         <>
           <p className="text-text-muted text-xs leading-relaxed">
-            Verbinde eine Datei, in die PAKS jede Änderung fortlaufend schreibt —
+            Verbinden Sie eine Datei, in die PAKS jede Änderung fortlaufend schreibt —
             ideal auf einem USB-Stick für den Gerätewechsel ohne Cloud. Der lokale
             Speicher bleibt als Sicherheits-Spiegel erhalten. Nach jedem Neustart
-            muss das Schreibrecht einmal per Klick neu erteilt werden. Lege nur
-            anonymisierte Bilder ab (keine Patientendaten).
+            muss das Schreibrecht einmal per Klick neu erteilt werden. Legen Sie
+            nur anonymisierte Bilder ab (keine Patientendaten).
           </p>
 
           {(fileStatus === 'connected' ||
@@ -188,9 +188,9 @@ function LiveFileSettings() {
           </div>
 
           <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
-            „Neue Datei anlegen" schreibt deinen aktuellen Bestand hinein.
+            „Neue Datei anlegen" schreibt Ihren aktuellen Bestand hinein.
             „Bestehende Datei öffnen" lädt deren Inhalt (ersetzt nach Rückfrage den
-            aktuellen Stand). Behalte zusätzlich ein Backup über Weg A.
+            aktuellen Stand). Behalten Sie zusätzlich ein Backup über Weg A.
           </p>
         </>
       )}
@@ -248,8 +248,8 @@ function DataBackupSettings({
     const ok = window.confirm(
       `Backup importieren?\n\nDas ersetzt die aktuellen Daten (${caseCount} ` +
         `${caseCount === 1 ? 'Fall' : 'Fälle'}) durch die Datei (${incoming} ` +
-        `${incoming === 1 ? 'Fall' : 'Fälle'}). Exportiere vorher ein Backup, ` +
-        `falls du den aktuellen Stand behalten willst.`,
+        `${incoming === 1 ? 'Fall' : 'Fälle'}). Exportieren Sie vorher ein Backup, ` +
+        `falls Sie den aktuellen Stand behalten möchten.`,
     )
     if (!ok) return
     applyMutation(() => imported)
@@ -260,10 +260,10 @@ function DataBackupSettings({
     <div className="flex flex-col gap-3">
       <h3 className={sectionHeadingClass}>Daten &amp; Backup</h3>
       <p className="text-text-muted text-xs leading-relaxed">
-        Deine Fälle liegen im Browser-Speicher und können durch „Browserdaten
-        löschen" verloren gehen. Exportiere regelmäßig eine Backup-Datei (enthält
-        alle Bilddaten), die du selbst sicherst oder auf einen USB-Stick kopierst.
-        Stelle sicher, dass keine Patientendaten enthalten sind.
+        Ihre Fälle liegen im Browser-Speicher und können durch „Browserdaten
+        löschen" verloren gehen. Exportieren Sie regelmäßig eine Backup-Datei
+        (enthält alle Bilddaten), die Sie selbst sichern oder auf einen USB-Stick
+        kopieren. Stellen Sie sicher, dass keine Patientendaten enthalten sind.
       </p>
 
       <div className="flex flex-wrap gap-2">

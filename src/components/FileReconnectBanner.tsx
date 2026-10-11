@@ -32,7 +32,7 @@ export function FileReconnectBanner({
       <div className="text-text flex-1 leading-relaxed">
         {isError ? (
           <>
-            <strong>Speicherung in {name} unterbrochen.</strong> Deine Daten sind
+            <strong>Speicherung in {name} unterbrochen.</strong> Ihre Daten sind
             sicher im lokalen Speicher — neu verbinden, um wieder live in die Datei
             zu schreiben.
             {fileError && (

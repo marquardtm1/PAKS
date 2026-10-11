@@ -281,7 +281,7 @@ Die volle Werkzeugleiste (alle Werkzeuge/Farben/Stärken inline) auf drei **aufk
 Beim App-Start ohne lebende Datei (Weg B) ein abgestufter Dialog (`StartupStorageDialog`), der die bestehenden Funktionen nutzt (`connectNewFile`/`openExistingFile`, `downloadSnapshot`) — kein neuer Pfad.
 - **Erststart (kombiniert):** Datenschutzhinweis (⚠️ „Nur anonymisierte Bilder …") **und** Willkommens-/Sicherungs-Teil in EINEM Dialog — statt früher Banner, dann Dialog (das Banner wurde reflexhaft weggeklickt, der Sicherungsteil nie gesehen). Bewusste Quittierung: **Esc/Hintergrund schließen NICHT** (`Modal dismissable={false}`, kein ×); jede Aktion (Verbinden/Export/„Verstanden – später") setzt `disclaimerAccepted`. `disclaimerAccepted` steuert nun den Dialog-INHALT, kein separates `DisclaimerBanner` mehr (gelöscht).
 - **Fall A (Willkommen):** Disclaimer bereits akzeptiert, kein eigener Bestand (nur Demo-Seed) → freundliches Onboarding ohne Disclaimer-Block, „Datei verbinden" oder „Später / nur im Browser", dauerhaft ausblendbar (`settings.startupNoticeDismissed`), leicht wegklickbar.
-- **Fall B (Warnung):** echte Fälle nur im flüchtigen IndexedDB → deutliche Warnung „Deine N Fälle nur im Browser …" mit Verbinden / Jetzt exportieren / Schließen; **kein** dauerhaftes Abschalten (nur pro Sitzung).
+- **Fall B (Warnung):** echte Fälle nur im flüchtigen IndexedDB → deutliche Warnung „Ihre N Fälle nur im Browser …" mit Verbinden / Jetzt exportieren / Schließen; **kein** dauerhaftes Abschalten (nur pro Sitzung).
 - **Datenlage-Erkennung:** Demo-Fälle haben stabile `DEMO_CASE_IDS`; `hasOwnData(cases)` = mind. ein Nicht-Demo-Fall. Demo-only/leer → Fall A, sonst Fall B.
 - **Disjunkt per `fileStatus`:** erscheint nur bei `'none'`/`'unsupported'` — bei `'connected'` alles gesichert, bei `'needs-reconnect'`/`'error'` besitzt das Reconnect-Band die Aktion (keine Doppelung). Unsupported (Firefox/Safari): Verbinden ausgeblendet, Export als Primärweg.
 - **Lückenlosigkeit:** `!disclaimerAccepted` ⇒ allererster Start ⇒ keine gemerkte Datei ⇒ `fileStatus 'none'/'unsupported'` ⇒ der kombinierte Dialog erscheint garantiert (der Disclaimer wird also immer gezeigt).
@@ -323,6 +323,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 ## Design-Prinzipien
 
 - **UI-Sprache: Deutsch** (Endnutzer sind deutschsprachige Radiologen)
+- **Anrede: durchgängig „Sie"** (Höflichkeitsform: Sie/Ihr/Ihnen, Imperative als „Wählen Sie …") — professioneller Außenauftritt, auch für institutionelle Nutzer. Keine Du-Form in neuen Texten; gemischte Anrede vermeiden.
 - **Code-Sprache: Englisch** (Variablen, Funktionen, Kommentare)
 - **Hell- UND Dunkelmodus** – umschaltbar (`settings.theme: 'light' | 'dark'`). **Default für neue Nutzer: Hell (Tagmodus).** Bestehende Nutzer behalten ihre gespeicherte Wahl. Dunkel-Farbschema: `#0d1117` Hintergrund, `#2a7db8` Akzent. (Früher „dark mode only" — der Light-Modus ist inzwischen vollwertig und der neue Standard.)
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)

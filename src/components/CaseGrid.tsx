@@ -210,7 +210,7 @@ function EmptyState({ hasAnyCases }: { hasAnyCases: boolean }) {
       <p className="text-sm">
         {hasAnyCases
           ? 'Suchbegriff oder Filter anpassen.'
-          : 'Lege deinen ersten Fall an, um zu starten.'}
+          : 'Legen Sie Ihren ersten Fall an, um zu starten.'}
       </p>
     </div>
   )

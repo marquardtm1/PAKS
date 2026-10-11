@@ -141,10 +141,10 @@ export function StartupStorageDialog() {
             <div className="flex items-start gap-2.5">
               <span className="shrink-0 text-base">⚠️</span>
               <p>
-                <strong>Nur anonymisierte Bilder.</strong> Lade keine
-                Patientendaten hoch (keine Namen, Geburtsdaten, IDs im Bild). Deine
+                <strong>Nur anonymisierte Bilder.</strong> Laden Sie keine
+                Patientendaten hoch (keine Namen, Geburtsdaten, IDs im Bild). Ihre
                 Daten bleiben lokal — liegen sie auf einem USB-Stick, ist ein
-                Verlust dein Risiko.
+                Verlust Ihr Risiko.
               </p>
             </div>
             <label className="text-text flex cursor-pointer items-start gap-2 text-[12.5px] font-medium">
@@ -165,17 +165,18 @@ export function StartupStorageDialog() {
         {isWarning ? (
           <p className="text-text">
             <span className="text-warning font-semibold">
-              Deine {caseCount} {caseCount === 1 ? 'Fall liegt' : 'Fälle liegen'}{' '}
+              {caseCount === 1 ? 'Ihr' : 'Ihre'} {caseCount}{' '}
+              {caseCount === 1 ? 'Fall liegt' : 'Fälle liegen'}{' '}
               aktuell nur im Browser
             </span>{' '}
             (flüchtiger Speicher) und {caseCount === 1 ? 'geht' : 'gehen'} bei
-            „Browserdaten löschen" verloren. Sichere {caseCount === 1 ? 'ihn' : 'sie'}{' '}
+            „Browserdaten löschen" verloren. Sichern Sie {caseCount === 1 ? 'ihn' : 'sie'}{' '}
             — am besten dauerhaft über eine verbundene Datendatei.
           </p>
         ) : (
           <p className="text-text">
-            Deine Fälle werden vollständig <strong>lokal</strong> gespeichert — kein
-            Konto, keine Cloud. Für dauerhafte Sicherung kannst du eine{' '}
+            Ihre Fälle werden vollständig <strong>lokal</strong> gespeichert — kein
+            Konto, keine Cloud. Für dauerhafte Sicherung können Sie eine{' '}
             <strong>Datendatei verbinden</strong> (auf Festplatte oder USB-Stick);
             jede Änderung landet dann sofort darin. Ohne verbundene Datei liegen die
             Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.
@@ -206,8 +207,8 @@ export function StartupStorageDialog() {
         {!supported && (
           <p className="text-text-muted text-[12px] leading-relaxed">
             Eine <strong>lebende Datei</strong> (laufende Sicherung direkt in eine
-            Datei) gibt es nur in Chrome oder Edge. In diesem Browser sicherst du
-            per Export — und liest die Datei bei Bedarf über „Importieren" wieder
+            Datei) gibt es nur in Chrome oder Edge. In diesem Browser sichern Sie
+            per Export — und lesen die Datei bei Bedarf über „Importieren" wieder
             ein.
           </p>
         )}

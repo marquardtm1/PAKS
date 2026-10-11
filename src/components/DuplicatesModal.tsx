@@ -181,7 +181,7 @@ export function DuplicatesModal({
         <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-xs leading-relaxed">
           Prüft den gesamten Bestand auf <strong>bitweise identische Bilder</strong>{' '}
-          (Hash der Bilddaten). Pro Gruppe wählst du den Fall, der{' '}
+          (Hash der Bilddaten). Pro Gruppe wählen Sie den Fall, der{' '}
           <strong>behalten</strong> wird — die übrigen werden nach Bestätigung
           gelöscht. Nie automatisch.
         </p>

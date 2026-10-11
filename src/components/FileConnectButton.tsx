@@ -51,7 +51,7 @@ export function FileConnectButton() {
         type="button"
         disabled
         aria-label="Datei verbinden"
-        title="Lebende Datei nur in Chrome oder Edge verfügbar (Weg B). Sichere über den Backup-Button."
+        title="Lebende Datei nur in Chrome oder Edge verfügbar (Weg B). Sichern Sie über den Backup-Button."
         className={baseBtn}
       >
         <LinkIcon />
@@ -65,7 +65,7 @@ export function FileConnectButton() {
         window.confirm(
           'Verbindung zur Datei trennen?\n\n' +
             'Danach speichert PAKS nur noch im Browser (flüchtig) — bei ' +
-            '„Browserdaten löschen" gehen die Daten verloren. Sichere vorher ' +
+            '„Browserdaten löschen" gehen die Daten verloren. Sichern Sie vorher ' +
             'über eine verbundene Datei oder einen Export (Backup-Button).',
         )
       ) {

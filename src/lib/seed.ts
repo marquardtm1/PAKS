@@ -83,13 +83,13 @@ function demoCases(): Case[] {
       id: WELCOME_NOTE_ID,
       title: '👋 Willkommen bei PAKS — so funktioniert es',
       description:
-        'PAKS ist dein persönliches, lokales Bildarchiv & Lernsystem. Alle Daten bleiben auf deinem Gerät — kein Konto, keine Cloud. So legst du los:',
+        'PAKS ist Ihr persönliches, lokales Bildarchiv & Lernsystem. Alle Daten bleiben auf Ihrem Gerät — kein Konto, keine Cloud. So legen Sie los:',
       notes:
         '1) Bilder importieren – per Drag & Drop, Datei-Auswahl oder Strg+V (Screenshot direkt einfügen).\n' +
         '2) Taggen – Fälle den Kategorien links zuordnen (z. B. Region, Ätiologie). Kategorien sind in den Einstellungen frei erweiterbar.\n' +
         '3) Annotieren – in der Großansicht (Doppelklick) Pfeile, Kreise und Rechtecke einzeichnen, beschriften und ein-/ausblenden.\n' +
         '4) Sichern – oben rechts eine Datendatei verbinden (Chrome/Edge) oder per Backup-Knopf exportieren. Ohne verbundene Datei liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.\n\n' +
-        'Diese Notiz kannst du löschen, sobald du startklar bist (Mülleimer-Symbol auf der Kachel).',
+        'Diese Notiz können Sie löschen, sobald Sie startklar sind (Mülleimer-Symbol auf der Kachel).',
       image: null,
       groupValues: {},
       freeTags: [],

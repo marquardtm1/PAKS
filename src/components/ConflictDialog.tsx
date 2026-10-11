@@ -39,8 +39,8 @@ export function ConflictDialog({
       <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-[13px] leading-relaxed">
           Die Datei „{conflict.fileName}" unterscheidet sich vom aktuellen lokalen
-          Stand. Wähle, welche Seite gilt — die andere wird dabei überschrieben.
-          Exportiere im Zweifel vorher ein Backup (Weg A).
+          Stand. Wählen Sie, welche Seite gilt — die andere wird dabei
+          überschrieben. Exportieren Sie im Zweifel vorher ein Backup (Weg A).
         </p>
 
         <div className="grid grid-cols-2 gap-3">
@@ -59,9 +59,9 @@ export function ConflictDialog({
         </div>
 
         <p className="text-text-muted text-[12px] leading-relaxed opacity-80">
-          „Datei laden" ersetzt deinen lokalen Stand durch den Datei-Inhalt.
+          „Datei laden" ersetzt Ihren lokalen Stand durch den Datei-Inhalt.
           „Lokalen Stand behalten" überschreibt die Datei beim nächsten Speichern
-          mit deinem aktuellen Stand.
+          mit Ihrem aktuellen Stand.
         </p>
       </div>
     </Modal>
