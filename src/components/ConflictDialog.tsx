@@ -28,19 +28,20 @@ export function ConflictDialog({
         <>
           <ModalButton onClick={() => onResolve('cancel')}>Abbrechen</ModalButton>
           <ModalButton onClick={() => onResolve('local')}>
-            Lokalen Stand behalten
+            Browser-Stand behalten
           </ModalButton>
           <ModalButton variant="primary" onClick={() => onResolve('file')}>
-            Datei laden
+            Datei-Stand übernehmen
           </ModalButton>
         </>
       }
     >
       <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-[13px] leading-relaxed">
-          Die Datei „{conflict.fileName}" unterscheidet sich vom aktuellen lokalen
-          Stand. Wählen Sie, welche Seite gilt — die andere wird dabei
-          überschrieben. Exportieren Sie im Zweifel vorher ein Backup (Weg A).
+          Die Datei „{conflict.fileName}" unterscheidet sich vom aktuellen Stand im
+          Browser. Wählen Sie, welcher Stand gilt — der andere wird dabei
+          überschrieben. Im Zweifel: abbrechen, zuerst eine Sicherung speichern und
+          dann erneut synchronisieren.
         </p>
 
         <div className="grid grid-cols-2 gap-3">
@@ -51,7 +52,7 @@ export function ConflictDialog({
             newer={fileNewer}
           />
           <SideCard
-            label="Lokaler Stand"
+            label="Browser"
             caseCount={conflict.localCaseCount}
             savedAt={conflict.localSavedAt}
             newer={localNewer}
@@ -59,9 +60,9 @@ export function ConflictDialog({
         </div>
 
         <p className="text-text-muted text-[12px] leading-relaxed opacity-80">
-          „Datei laden" ersetzt Ihren lokalen Stand durch den Datei-Inhalt.
-          „Lokalen Stand behalten" überschreibt die Datei beim nächsten Speichern
-          mit Ihrem aktuellen Stand.
+          „Datei-Stand übernehmen" ersetzt den Stand im Browser durch den Inhalt
+          der Datei. „Browser-Stand behalten" überschreibt die Datei mit Ihrem
+          aktuellen Stand. In beiden Fällen wird danach synchronisiert.
         </p>
       </div>
     </Modal>

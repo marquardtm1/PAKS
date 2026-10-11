@@ -88,7 +88,7 @@ function demoCases(): Case[] {
         '1) Bilder importieren – per Drag & Drop, Datei-Auswahl oder Strg+V (Screenshot direkt einfügen).\n' +
         '2) Taggen – Fälle den Kategorien links zuordnen (z. B. Region, Ätiologie). Kategorien sind in den Einstellungen frei erweiterbar.\n' +
         '3) Annotieren – in der Großansicht (Doppelklick) Pfeile, Kreise und Rechtecke einzeichnen, beschriften und ein-/ausblenden.\n' +
-        '4) Sichern – oben rechts eine Datendatei verbinden (Chrome/Edge) oder per Backup-Knopf exportieren. Ohne verbundene Datei liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.\n\n' +
+        '4) Sichern – oben rechts mit einer Datei synchronisieren (Sync-Pfeile, Chrome/Edge) oder per Download-Pfeil eine Sicherung speichern. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.\n\n' +
         'Diese Notiz können Sie löschen, sobald Sie startklar sind (Mülleimer-Symbol auf der Kachel).',
       image: null,
       groupValues: {},

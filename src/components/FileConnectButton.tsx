@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
+import { SyncIcon, SyncOffIcon } from './StorageIcons'
 
 /**
  * Schnellzugang Kopfzeile: lebende Datei (Weg B) verbinden/trennen — ohne Umweg
  * über die Einstellungen. Nutzt die bestehenden Store-Funktionen, kein neuer Pfad.
+ * Sichtbare Bezeichnung: „Mit Datei synchronisieren" / „Synchronisierung beenden".
  *
  * Zustands-Logik (abgestimmt mit Save-Indikator + Reconnect-Band, damit sich die
  * drei in der Kopfzeile nicht doppeln):
  *  - 'unsupported'              → ausgegrauter Button + Hinweis (nur Chromium).
- *  - 'none'                     → „Verbinden" öffnet ein Menü mit beiden Flows
- *                                 (neue Datei anlegen / bestehende öffnen).
- *  - 'connected'               → „Trennen" mit Warn-Rückfrage (kein stiller
+ *  - 'none'                     → Sync-Button öffnet ein Menü mit beiden Flows
+ *                                 (neue Datei anlegen / vorhandene wählen).
+ *  - 'connected'               → „Synchronisierung beenden" mit Warn-Rückfrage (kein stiller
  *                                 Wechsel in den flüchtigen Browser-Speicher).
  *  - 'needs-reconnect'/'error' → ausgeblendet: das Reconnect-Band besitzt hier
  *                                 die Wiederverbinden-Aktion (keine Doppelung).
@@ -50,11 +52,11 @@ export function FileConnectButton() {
       <button
         type="button"
         disabled
-        aria-label="Datei verbinden"
-        title="Lebende Datei nur in Chrome oder Edge verfügbar (Weg B). Sichern Sie über den Backup-Button."
+        aria-label="Mit Datei synchronisieren"
+        title="Synchronisieren mit einer Datei ist nur in Chrome oder Edge möglich. Sichern Sie Ihre Daten über „Sicherung speichern“ (Download-Pfeil)."
         className={baseBtn}
       >
-        <LinkIcon />
+        <SyncIcon />
       </button>
     )
   }
@@ -63,10 +65,12 @@ export function FileConnectButton() {
     const onDisconnect = () => {
       if (
         window.confirm(
-          'Verbindung zur Datei trennen?\n\n' +
-            'Danach speichert PAKS nur noch im Browser (flüchtig) — bei ' +
-            '„Browserdaten löschen" gehen die Daten verloren. Sichern Sie vorher ' +
-            'über eine verbundene Datei oder einen Export (Backup-Button).',
+          'Synchronisierung beenden?\n\n' +
+            'Die Datendatei bleibt mit dem aktuellen Stand erhalten, wird aber ' +
+            'nicht mehr aktualisiert. PAKS speichert danach nur noch im Browser ' +
+            '(flüchtig) — bei „Browserdaten löschen" gehen spätere Änderungen ' +
+            'verloren, sofern Sie nicht erneut synchronisieren oder eine ' +
+            'Sicherung speichern.',
         )
       ) {
         void disconnectFile()
@@ -76,11 +80,11 @@ export function FileConnectButton() {
       <button
         type="button"
         onClick={onDisconnect}
-        aria-label="Datei trennen"
-        title="Lebende Datei trennen (Weg B)"
+        aria-label="Synchronisierung beenden"
+        title="Synchronisierung beenden"
         className={baseBtn}
       >
-        <UnlinkIcon />
+        <SyncOffIcon />
       </button>
     )
   }
@@ -93,11 +97,11 @@ export function FileConnectButton() {
         onClick={() => setMenuOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        aria-label="Datei verbinden"
-        title="Lebende Datei verbinden (Weg B)"
+        aria-label="Mit Datei synchronisieren"
+        title="Mit Datei synchronisieren — jede Änderung wird laufend in eine Datendatei geschrieben"
         className={baseBtn}
       >
-        <LinkIcon />
+        <SyncIcon />
       </button>
       {menuOpen && (
         <div
@@ -118,7 +122,7 @@ export function FileConnectButton() {
               void openExistingFile()
             }}
           >
-            Bestehende Datei öffnen …
+            Vorhandene Datendatei wählen …
           </MenuItem>
         </div>
       )}
@@ -145,40 +149,3 @@ function MenuItem({
   )
 }
 
-function LinkIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-    </svg>
-  )
-}
-
-function UnlinkIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 17H7A5 5 0 0 1 7 7h2" />
-      <path d="M15 7h2a5 5 0 0 1 4 8" />
-      <line x1="8" y1="12" x2="12" y2="12" />
-      <line x1="2" y1="2" x2="22" y2="22" />
-    </svg>
-  )
-}

@@ -1,9 +1,10 @@
 import { useStore } from '@/store/StoreProvider'
 import { downloadSnapshot } from '@/lib/persistence/json'
+import { DownloadIcon } from './StorageIcons'
 
 /**
- * Schnell-Backup in der Kopfzeile: löst den bestehenden JSON-Export (Weg A,
- * derselbe wie „Daten & Backup" im Settings-Modal) mit einem Klick aus — ohne
+ * „Sicherung speichern" in der Kopfzeile: löst den bestehenden JSON-Export (Weg A,
+ * derselbe wie „Daten & Sicherung" im Settings-Modal) mit einem Klick aus — ohne
  * Umweg über die Einstellungen. Kein neuer Export-Pfad, nur ein zusätzlicher
  * Auslöser für `downloadSnapshot`.
  *
@@ -25,34 +26,15 @@ export function QuickBackupButton() {
         if (snapshot) downloadSnapshot(snapshot)
       }}
       disabled={disabled}
-      aria-label="Schnelles JSON-Backup herunterladen"
+      aria-label="Sicherung speichern"
       title={
         connected
-          ? 'Backup nicht nötig — lebende Datei verbunden (wird laufend gesichert)'
-          : 'Schnelles JSON-Backup herunterladen (Weg A)'
+          ? 'Sicherung nicht nötig — mit Datei synchronisiert (jede Änderung wird laufend gespeichert)'
+          : 'Sicherung speichern — alle Fälle inkl. Bilder als Datei herunterladen'
       }
       className="text-text-muted hover:text-text hover:border-accent border-border bg-surface-2 inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:border-[color:var(--color-border)] disabled:hover:text-text-muted"
     >
       <DownloadIcon />
     </button>
-  )
-}
-
-function DownloadIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="7 10 12 15 17 10" />
-      <line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
   )
 }

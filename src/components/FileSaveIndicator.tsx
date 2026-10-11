@@ -25,7 +25,7 @@ export function FileSaveIndicator() {
 
   if (fileStatus === 'needs-reconnect') {
     color = '#d29922'
-    label = 'Getrennt'
+    label = 'Nicht synchronisiert'
   } else if (fileStatus === 'error') {
     color = '#f85149'
     label = 'Schreibfehler'
@@ -35,7 +35,7 @@ export function FileSaveIndicator() {
     pulse = true
   } else {
     color = '#3fb950'
-    label = 'Gespeichert'
+    label = 'Synchronisiert'
   }
 
   // Tooltip: konkrete Datei nennen. Browser geben aus Sicherheitsgründen nur den
@@ -43,8 +43,8 @@ export function FileSaveIndicator() {
   // das wird im Tooltip kurz erwähnt, damit der Name nicht als „falsch"
   // missverstanden wird.
   const title = fileName
-    ? `Lebende Datendatei: ${fileName}\n(Der Browser gibt nur den Dateinamen preis, nicht den vollständigen Pfad.)`
-    : 'Status der lebenden Datendatei'
+    ? `Datendatei: ${fileName}\n(Der Browser gibt nur den Dateinamen preis, nicht den vollständigen Pfad.)`
+    : 'Status der Synchronisierung'
 
   return (
     <div

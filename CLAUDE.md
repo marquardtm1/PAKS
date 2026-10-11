@@ -324,6 +324,21 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 
 - **UI-Sprache: Deutsch** (Endnutzer sind deutschsprachige Radiologen)
 - **Anrede: durchgängig „Sie"** (Höflichkeitsform: Sie/Ihr/Ihnen, Imperative als „Wählen Sie …") — professioneller Außenauftritt, auch für institutionelle Nutzer. Keine Du-Form in neuen Texten; gemischte Anrede vermeiden.
+- **Glossar Speicher-Funktionen** (intern ↔ sichtbar) — sichtbare Texte verwenden NUR die rechte Spalte, keine Fachbegriffe („lebende Datei", „Backup", „Export/Import") und **nie „öffnen"** für diese Funktionen (Verwechslung mit Office-„öffnen", bei dem Änderungen zurückfließen):
+
+  | Intern (Code/Doku) | Sichtbare Bezeichnung | Icon |
+  |---|---|---|
+  | Weg B: lebende Datei verbinden (`connectNewFile`/`openExistingFile`) | **Mit Datei synchronisieren** | Sync-Pfeile |
+  | `connectNewFile` | Neue Datendatei anlegen … | – |
+  | `openExistingFile` | Vorhandene Datendatei wählen … | – |
+  | `disconnectFile` (Trennen) | **Synchronisierung beenden** | Sync-Pfeile durchgestrichen |
+  | `reconnectFile` | (Erneut) synchronisieren | Sync-Pfeile |
+  | `fileStatus 'connected'` / `'needs-reconnect'` | Synchronisiert / Nicht synchronisiert | – |
+  | Weg A: Export (`downloadSnapshot`, inkl. `QuickBackupButton`) | **Sicherung speichern** (Datei `paks-sicherung-<Datum>.json`) | Download-Pfeil |
+  | Weg A: Import/Restore (`readSnapshotFromFile`) | **Sicherung laden** | Upload-Pfeil |
+  | IndexedDB-Spiegel | „im Browser" | – |
+
+  Icons zentral in `src/components/StorageIcons.tsx`.
 - **Code-Sprache: Englisch** (Variablen, Funktionen, Kommentare)
 - **Hell- UND Dunkelmodus** – umschaltbar (`settings.theme: 'light' | 'dark'`). **Default für neue Nutzer: Hell (Tagmodus).** Bestehende Nutzer behalten ihre gespeicherte Wahl. Dunkel-Farbschema: `#0d1117` Hintergrund, `#2a7db8` Akzent. (Früher „dark mode only" — der Light-Modus ist inzwischen vollwertig und der neue Standard.)
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)

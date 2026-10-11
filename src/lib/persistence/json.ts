@@ -11,10 +11,10 @@
  */
 import { deserialize, serialize, type Snapshot } from './format'
 
-/** Dateiname mit Datum, z. B. paks-export-2026-06-12.json */
+/** Dateiname mit Datum, z. B. paks-sicherung-2026-06-12.json */
 export function defaultExportFilename(date = new Date()): string {
   const iso = date.toISOString().slice(0, 10)
-  return `paks-export-${iso}.json`
+  return `paks-sicherung-${iso}.json`
 }
 
 /** Snapshot als JSON-Datei zum Download anbieten (Weg A: Export). */

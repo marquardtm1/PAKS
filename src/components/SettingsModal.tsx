@@ -16,6 +16,7 @@ import { splitFilename } from '@/lib/image'
 import { useStore } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { EditableText } from './EditableText'
+import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot) => void
 
@@ -124,22 +125,23 @@ function LiveFileSettings() {
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Lebende Datendatei (Weg B)</h3>
+      <h3 className={sectionHeadingClass}>Mit Datei synchronisieren</h3>
 
       {fileStatus === 'unsupported' ? (
         <p className="text-text-muted text-xs leading-relaxed">
-          Die lebende Datei wird nur in Chrome oder Edge unterstützt. In diesem
-          Browser sichern Sie Ihre Daten über „Daten &amp; Backup" (Export/Import)
-          weiter unten.
+          Synchronisieren mit einer Datei ist nur in Chrome oder Edge möglich. In
+          diesem Browser sichern Sie Ihre Daten über „Sicherung speichern" weiter
+          unten.
         </p>
       ) : (
         <>
           <p className="text-text-muted text-xs leading-relaxed">
-            Verbinden Sie eine Datei, in die PAKS jede Änderung fortlaufend schreibt —
-            ideal auf einem USB-Stick für den Gerätewechsel ohne Cloud. Der lokale
-            Speicher bleibt als Sicherheits-Spiegel erhalten. Nach jedem Neustart
-            muss das Schreibrecht einmal per Klick neu erteilt werden. Legen Sie
-            nur anonymisierte Bilder ab (keine Patientendaten).
+            Wählen Sie eine Datendatei, mit der PAKS synchronisiert: Jede Änderung
+            wird sofort und fortlaufend hineingeschrieben — ideal auf einem
+            USB-Stick für den Gerätewechsel ohne Cloud. Eine Kopie bleibt
+            zusätzlich im Browser erhalten. Nach jedem Neustart muss das
+            Schreibrecht einmal per Klick neu erteilt werden. Legen Sie nur
+            anonymisierte Bilder ab (keine Patientendaten).
           </p>
 
           {(fileStatus === 'connected' ||
@@ -152,9 +154,9 @@ function LiveFileSettings() {
               </span>
               <span className="text-text-muted shrink-0 text-[12px]">
                 {fileStatus === 'connected'
-                  ? 'verbunden'
+                  ? 'synchronisiert'
                   : fileStatus === 'needs-reconnect'
-                    ? 'getrennt — neu verbinden'
+                    ? 'nicht synchronisiert'
                     : 'Schreibfehler'}
               </span>
             </div>
@@ -171,26 +173,29 @@ function LiveFileSettings() {
                   Neue Datendatei anlegen …
                 </ModalButton>
                 <ModalButton onClick={() => void openExistingFile()}>
-                  Bestehende Datei öffnen …
+                  Vorhandene Datendatei wählen …
                 </ModalButton>
               </>
             )}
             {(fileStatus === 'needs-reconnect' || fileStatus === 'error') && (
               <ModalButton variant="primary" onClick={() => void reconnectFile()}>
-                Erneut verbinden
+                <SyncIcon size={14} />
+                Erneut synchronisieren
               </ModalButton>
             )}
             {fileStatus !== 'none' && (
               <ModalButton onClick={() => void disconnectFile()}>
-                Trennen
+                <SyncOffIcon size={14} />
+                Synchronisierung beenden
               </ModalButton>
             )}
           </div>
 
           <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
-            „Neue Datei anlegen" schreibt Ihren aktuellen Bestand hinein.
-            „Bestehende Datei öffnen" lädt deren Inhalt (ersetzt nach Rückfrage den
-            aktuellen Stand). Behalten Sie zusätzlich ein Backup über Weg A.
+            „Neue Datendatei anlegen" schreibt Ihren aktuellen Bestand in eine neue
+            Datei. „Vorhandene Datendatei wählen" synchronisiert mit einer bereits
+            angelegten Datei — unterscheiden sich die Stände, fragt PAKS, welcher
+            gilt. Speichern Sie zusätzlich gelegentlich eine Sicherung.
           </p>
         </>
       )}
@@ -246,24 +251,29 @@ function DataBackupSettings({
     }
     const incoming = imported.cases.length
     const ok = window.confirm(
-      `Backup importieren?\n\nDas ersetzt die aktuellen Daten (${caseCount} ` +
-        `${caseCount === 1 ? 'Fall' : 'Fälle'}) durch die Datei (${incoming} ` +
-        `${incoming === 1 ? 'Fall' : 'Fälle'}). Exportieren Sie vorher ein Backup, ` +
-        `falls Sie den aktuellen Stand behalten möchten.`,
+      `Sicherung laden?\n\nIhr aktueller Stand (${caseCount} ` +
+        `${caseCount === 1 ? 'Fall' : 'Fälle'}) wird vollständig durch den Inhalt ` +
+        `der Sicherung (${incoming} ${incoming === 1 ? 'Fall' : 'Fälle'}) ersetzt.\n\n` +
+        `Die geladene Datei wird danach NICHT automatisch aktualisiert — sie bleibt ` +
+        `eine Momentaufnahme. Ist PAKS mit einer Datendatei synchronisiert, wird ` +
+        `der geladene Stand dorthin übernommen.\n\n` +
+        `Speichern Sie vorher eine Sicherung, falls Sie den aktuellen Stand ` +
+        `behalten möchten.`,
     )
     if (!ok) return
     applyMutation(() => imported)
-    window.alert('Backup importiert.')
+    window.alert('Sicherung geladen.')
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Daten &amp; Backup</h3>
+      <h3 className={sectionHeadingClass}>Daten &amp; Sicherung</h3>
       <p className="text-text-muted text-xs leading-relaxed">
-        Ihre Fälle liegen im Browser-Speicher und können durch „Browserdaten
-        löschen" verloren gehen. Exportieren Sie regelmäßig eine Backup-Datei
-        (enthält alle Bilddaten), die Sie selbst sichern oder auf einen USB-Stick
-        kopieren. Stellen Sie sicher, dass keine Patientendaten enthalten sind.
+        Ohne Synchronisierung liegen Ihre Fälle nur im Browser-Speicher und können
+        durch „Browserdaten löschen" verloren gehen. Speichern Sie regelmäßig eine
+        Sicherung (eine Datei mit allen Fällen inkl. Bilder), die Sie selbst
+        aufbewahren oder auf einen USB-Stick kopieren. Stellen Sie sicher, dass
+        keine Patientendaten enthalten sind.
       </p>
 
       <div className="flex flex-wrap gap-2">
@@ -271,10 +281,12 @@ function DataBackupSettings({
           variant="primary"
           onClick={() => downloadSnapshot(snapshot)}
         >
-          Backup exportieren ({caseCount} {caseCount === 1 ? 'Fall' : 'Fälle'})
+          <DownloadIcon size={14} />
+          Sicherung speichern ({caseCount} {caseCount === 1 ? 'Fall' : 'Fälle'})
         </ModalButton>
         <ModalButton onClick={() => fileRef.current?.click()}>
-          Backup importieren …
+          <UploadIcon size={14} />
+          Sicherung laden …
         </ModalButton>
         <input
           ref={fileRef}
@@ -289,7 +301,8 @@ function DataBackupSettings({
         />
       </div>
       <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
-        Import ersetzt den aktuellen Stand (Restore aus Backup).
+        Laden ersetzt den aktuellen Stand vollständig. Spätere Änderungen landen
+        nicht in der geladenen Datei.
       </p>
     </div>
   )

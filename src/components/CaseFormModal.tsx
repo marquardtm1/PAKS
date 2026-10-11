@@ -165,7 +165,7 @@ export function CaseFormModal({
         `Dieses Video ist ca. ${mb} MB groß.\n\n` +
           'Eingebettete Videos werden vollständig in der Datendatei gespeichert ' +
           '(base64, zusätzlich ~+33 %). Das vergrößert sie stark und verlangsamt ' +
-          'Laden und Export.\n\n' +
+          'das Laden und das Speichern von Sicherungen.\n\n' +
           'Empfehlung: große Videos lieber „Per Pfad referenzieren".\n\n' +
           'Trotzdem einbetten?',
       )

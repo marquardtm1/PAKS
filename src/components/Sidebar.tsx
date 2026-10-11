@@ -353,7 +353,7 @@ export function Sidebar({
         <div className="flex items-center gap-1.5">
           <MiniBarButton
             label="Einstellungen"
-            title="Einstellungen (Tag-Gruppen, Backup, Darstellung)"
+            title="Einstellungen (Tag-Gruppen, Synchronisierung & Sicherung, Darstellung)"
             onClick={onOpenSettings}
           >
             <GearIcon />

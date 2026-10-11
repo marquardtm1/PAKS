@@ -4,6 +4,7 @@ import { useStore } from '@/store/StoreProvider'
 import { hasOwnData } from '@/lib/seed'
 import { downloadSnapshot } from '@/lib/persistence/json'
 import { Modal, ModalButton } from './Modal'
+import { DownloadIcon } from './StorageIcons'
 
 /**
  * Start-Dialog beim App-Öffnen, wenn KEINE lebende Datei verbunden ist (Weg B).
@@ -171,15 +172,16 @@ export function StartupStorageDialog() {
             </span>{' '}
             (flüchtiger Speicher) und {caseCount === 1 ? 'geht' : 'gehen'} bei
             „Browserdaten löschen" verloren. Sichern Sie {caseCount === 1 ? 'ihn' : 'sie'}{' '}
-            — am besten dauerhaft über eine verbundene Datendatei.
+            — am besten dauerhaft, indem Sie mit einer Datei synchronisieren.
           </p>
         ) : (
           <p className="text-text">
             Ihre Fälle werden vollständig <strong>lokal</strong> gespeichert — kein
-            Konto, keine Cloud. Für dauerhafte Sicherung können Sie eine{' '}
-            <strong>Datendatei verbinden</strong> (auf Festplatte oder USB-Stick);
-            jede Änderung landet dann sofort darin. Ohne verbundene Datei liegen die
-            Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.
+            Konto, keine Cloud. Für dauerhafte Sicherung können Sie{' '}
+            <strong>mit einer Datei synchronisieren</strong> (auf Festplatte oder
+            USB-Stick); jede Änderung landet dann sofort darin. Ohne
+            Synchronisierung liegen die Daten nur im Browser und gehen bei
+            „Browserdaten löschen" verloren.
           </p>
         )}
 
@@ -189,7 +191,7 @@ export function StartupStorageDialog() {
               Neue Datendatei anlegen …
             </ModalButton>
             <ModalButton onClick={onOpenExisting} disabled={blocked}>
-              Bestehende Datei öffnen …
+              Vorhandene Datendatei wählen …
             </ModalButton>
           </div>
         )}
@@ -200,16 +202,17 @@ export function StartupStorageDialog() {
             onClick={onExport}
             disabled={blocked}
           >
-            {exported ? 'Backup gespeichert ✓' : 'Jetzt exportieren (Backup)'}
+            <DownloadIcon size={14} />
+            {exported ? 'Sicherung gespeichert ✓' : 'Sicherung jetzt speichern'}
           </ModalButton>
         )}
 
         {!supported && (
           <p className="text-text-muted text-[12px] leading-relaxed">
-            Eine <strong>lebende Datei</strong> (laufende Sicherung direkt in eine
-            Datei) gibt es nur in Chrome oder Edge. In diesem Browser sichern Sie
-            per Export — und lesen die Datei bei Bedarf über „Importieren" wieder
-            ein.
+            <strong>Mit einer Datei synchronisieren</strong> (jede Änderung landet
+            sofort in der Datei) ist nur in Chrome oder Edge möglich. In diesem
+            Browser speichern Sie regelmäßig eine Sicherung — und stellen sie bei
+            Bedarf in den Einstellungen über „Sicherung laden" wieder her.
           </p>
         )}
 

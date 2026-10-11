@@ -32,9 +32,9 @@ export function FileReconnectBanner({
       <div className="text-text flex-1 leading-relaxed">
         {isError ? (
           <>
-            <strong>Speicherung in {name} unterbrochen.</strong> Ihre Daten sind
-            sicher im lokalen Speicher — neu verbinden, um wieder live in die Datei
-            zu schreiben.
+            <strong>Synchronisierung mit {name} unterbrochen.</strong> Ihre Daten
+            sind sicher im Browser-Speicher — erneut synchronisieren, damit
+            Änderungen wieder in die Datei geschrieben werden.
             {fileError && (
               <span className="text-text-muted block text-[12px] opacity-80">
                 {fileError}
@@ -43,9 +43,9 @@ export function FileReconnectBanner({
           </>
         ) : (
           <>
-            <strong>Datendatei wieder verbinden.</strong> Nach einem Neustart muss
+            <strong>Synchronisierung fortsetzen.</strong> Nach einem Neustart muss
             das Schreibrecht für {name} einmal per Klick erneut erteilt werden.
-            Bis dahin läuft die App aus dem lokalen Speicher.
+            Bis dahin speichert PAKS nur im Browser.
           </>
         )}
       </div>
@@ -54,7 +54,7 @@ export function FileReconnectBanner({
         onClick={onReconnect}
         className="bg-surface-2 border-border text-text hover:border-accent shrink-0 self-center rounded-[var(--radius-card)] border px-3 py-1 text-[12px] transition-colors"
       >
-        {isError ? 'Erneut verbinden' : 'Verbinden'}
+        {isError ? 'Erneut synchronisieren' : 'Synchronisieren'}
       </button>
     </div>
   )

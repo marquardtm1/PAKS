@@ -451,7 +451,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (choice === 'file') {
           applyMutation(() => fileSnap, {
             recordUndo: false,
-            label: 'Datendatei geladen',
+            label: 'Datei-Stand übernommen',
           })
         } else {
           await writeAndVerify(adapter, current)
@@ -522,7 +522,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const permission = await ensureReadwritePermission(handle, true)
       if (permission !== 'granted') {
         setFileError('Schreibrecht für die Datei wurde nicht erteilt.')
-        window.alert('Ohne Schreibrecht kann die Datei nicht als lebende Datei dienen.')
+        window.alert('Ohne Schreibrecht kann PAKS nicht mit der Datei synchronisieren.')
         return
       }
       const attached = await reconcileAndAttach(new FileSystemAdapter(handle), handle)
@@ -530,7 +530,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (isAbortError(e)) return
       setFileError(errorMessage(e))
-      window.alert('Datei konnte nicht geöffnet werden: ' + errorMessage(e))
+      window.alert('Synchronisieren mit der Datei fehlgeschlagen: ' + errorMessage(e))
     }
   }, [reconcileAndAttach])
 
