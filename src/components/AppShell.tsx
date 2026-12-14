@@ -20,6 +20,12 @@ import { CaseGrid, type ViewMode } from './CaseGrid'
 import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
+import { PracticeSession } from './PracticeSession'
+import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
+import { practiceNow } from '@/lib/practice/clock'
+import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
+import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
+import { selfRatingTask } from '@/lib/practice/tasks'
 import { SettingsModal } from './SettingsModal'
 import { BatchImportModal } from './BatchImportModal'
 import { DuplicatesModal } from './DuplicatesModal'
@@ -72,6 +78,15 @@ export function AppShell() {
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
+  // Übungsmodus: Start-Dialog offen · laufende Sitzung (key erzwingt Neustart,
+  // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
+  const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
+  const [practiceRun, setPracticeRun] = useState<{
+    queue: string[]
+    config: SessionConfig
+    key: number
+  } | null>(null)
+  const [practiceViewer, setPracticeViewer] = useState<{ ids: string[]; index: number } | null>(null)
   // Mehrfachauswahl im Grid (UI-State, nicht persistiert). anchor = Bezugskachel
   // für Shift-Bereichsauswahl.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
@@ -165,7 +180,7 @@ export function AppShell() {
   const overlayOpen =
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
-    slideshowCases !== null
+    slideshowCases !== null || practiceSetupOpen || practiceRun !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -395,6 +410,44 @@ export function AppShell() {
     setSlideshowCases(withImage)
   }
 
+  // Übungsmodus — Zähler „fällig · neu" für das aktive Set (Auswahl bzw. Ansicht).
+  const practiceCounts = (() => {
+    const set = activeSet(visibleCases, selectedIds).filter((c) =>
+      selfRatingTask.eligible(c, { fieldDefs: snapshot.fieldDefs, settings: snapshot.settings }),
+    )
+    const n = dueCounts(set, snapshot.learning, practiceNow(), snapshot.settings.practiceNewPerDay)
+    return { due: n.due, fresh: n.newToday }
+  })()
+
+  const startPractice = (start: PracticeStart) => {
+    const queue = buildQueue(start.cases, snapshot.learning, {
+      mode: start.mode,
+      now: practiceNow(),
+      newPerDay: snapshot.settings.practiceNewPerDay,
+      shuffle: start.shuffle,
+    })
+    setPracticeSetupOpen(false)
+    setPracticeRun({
+      queue,
+      config: { mode: start.mode, task: start.task, reveal: start.reveal },
+      key: Date.now(),
+    })
+  }
+  // Lernstand speichern — bewusst OHNE globalen Rückgängig-Verlauf (die Sitzung
+  // hat ihren eigenen).
+  const saveLearning = (change: LearningChange) =>
+    applyMutation((s) => withLearning(s, change), { recordUndo: false })
+
+  // Vollbild-Ansicht aus der Übungs-Übersicht: nur noch vorhandene Fälle.
+  const practiceViewerCases = practiceViewer
+    ? practiceViewer.ids
+        .map((id) => snapshot.cases.find((c) => c.id === id))
+        .filter((c): c is Case => c !== undefined)
+    : []
+  const practiceViewerIndex = practiceViewer
+    ? Math.min(practiceViewer.index, practiceViewerCases.length - 1)
+    : -1
+
   return (
     <div className="flex h-full flex-col">
       <Header />
@@ -424,6 +477,8 @@ export function AppShell() {
             onAddCase={() => setAddOpen(true)}
             onOpenImport={() => setImportOpen(true)}
             onOpenSlideshow={openSlideshow}
+            onOpenPractice={() => setPracticeSetupOpen(true)}
+            practiceCounts={practiceCounts}
             onOpenGallery={() => notifyComingSoon('Stichwort-Galerie')}
             onFindDuplicates={() => setDuplicatesOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -492,6 +547,65 @@ export function AppShell() {
           onRedo={runRedo}
           canRedo={canRedo}
           onClose={() => setViewerIndex(null)}
+        />
+      )}
+
+      {practiceSetupOpen && (
+        <PracticeStartDialog
+          viewCases={visibleCases}
+          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          learning={snapshot.learning}
+          fieldDefs={snapshot.fieldDefs}
+          settings={snapshot.settings}
+          now={practiceNow()}
+          onStart={startPractice}
+          onClose={() => setPracticeSetupOpen(false)}
+        />
+      )}
+
+      {practiceRun && (
+        <PracticeSession
+          key={practiceRun.key}
+          queue={practiceRun.queue}
+          config={practiceRun.config}
+          cases={snapshot.cases}
+          learning={snapshot.learning}
+          fieldDefs={snapshot.fieldDefs}
+          settings={snapshot.settings}
+          suspended={practiceViewer !== null || editCase !== null}
+          onLearningChange={saveLearning}
+          onOpenCases={(ids, index) => setPracticeViewer({ ids, index })}
+          onRepeat={(ids) =>
+            setPracticeRun((run) =>
+              run && {
+                queue: shuffled(ids, Math.random),
+                config: { ...run.config, mode: 'all' },
+                key: Date.now(),
+              },
+            )
+          }
+          onClose={() => setPracticeRun(null)}
+        />
+      )}
+
+      {practiceViewer && practiceViewerCases.length > 0 && (
+        <Lightbox
+          cases={practiceViewerCases}
+          index={practiceViewerIndex}
+          tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
+          notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
+          onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
+          onEdit={setEditCase}
+          onDelete={deleteCase}
+          onAnnotationsChange={(id, annotations) =>
+            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
+          }
+          onUndo={runUndo}
+          canUndo={canUndo}
+          onRedo={runRedo}
+          canRedo={canRedo}
+          onClose={() => setPracticeViewer(null)}
         />
       )}
 

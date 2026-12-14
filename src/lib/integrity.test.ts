@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Case, CaseOrigin } from './types'
 import { createCase } from './case'
 import { createEmptySnapshot, type Snapshot } from './persistence/format'
-import { isPackageCase, protectPackageCases, pruneLearning } from './integrity'
+import { isPackageCase, protectPackageCases, pruneLearning, restoreForUndo } from './integrity'
 import { deleteGroup, renameValue } from './tagGroupOps'
 
 const PKG: CaseOrigin = { kind: 'package', packageId: 'p', packageVersion: '1.0.0', sourceId: 's1' }
@@ -102,5 +102,37 @@ describe('Lernstand-Bereinigung', () => {
     const a = createCase({ title: 'a' })
     const s = snap([a], { learning: { [a.id]: { reviews: [] } } })
     expect(pruneLearning(s)).toBe(s)
+  })
+})
+
+describe('Globales Rückgängig behält den Lernstand', () => {
+  const a = createCase({ title: 'a' })
+  const b = createCase({ title: 'b' })
+  const old = { reviews: [{ at: 1, result: 1 as const }] }
+  const fresh = { reviews: [{ at: 1, result: 1 as const }, { at: 2, result: 3 as const }] }
+
+  it('Lernfortschritt nach der rückgängig gemachten Änderung bleibt erhalten', () => {
+    const before = snap([a, b], { learning: { [a.id]: old } })
+    const current = snap([{ ...a, title: 'geändert' }, b], {
+      learning: { [a.id]: fresh, [b.id]: { reviews: [] } },
+      settings: { ...before.settings, theme: 'dark' },
+    })
+    const r = restoreForUndo(before, current, false)
+    expect(r.cases[0].title).toBe('a')
+    expect(r.learning).toEqual({ [a.id]: fresh, [b.id]: { reviews: [] } })
+    expect(r.settings.theme).toBe('dark')
+  })
+
+  it('ein wiederhergestellter Fall bekommt seinen Lernstand zurück; entfernte Fälle verlieren ihn', () => {
+    const withB = snap([a, b], { learning: { [b.id]: old } })
+    const withoutB = snap([a], { learning: { [a.id]: fresh } })
+    expect(restoreForUndo(withB, withoutB, false).learning).toEqual({ [a.id]: fresh, [b.id]: old })
+    expect(restoreForUndo(withoutB, withB, false).learning).toEqual({ [a.id]: fresh })
+  })
+
+  it('ganzer Stand (Sicherung laden) wird exakt zurückgenommen', () => {
+    const before = snap([a], { learning: { [a.id]: old } })
+    const current = snap([a], { learning: { [a.id]: fresh } })
+    expect(restoreForUndo(before, current, true).learning).toEqual({ [a.id]: old })
   })
 })

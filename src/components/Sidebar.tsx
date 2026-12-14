@@ -52,6 +52,8 @@ export function Sidebar({
   onAddCase,
   onOpenImport,
   onOpenSlideshow,
+  onOpenPractice,
+  practiceCounts,
   onOpenGallery,
   onFindDuplicates,
   onOpenSettings,
@@ -73,6 +75,9 @@ export function Sidebar({
   onAddCase: () => void
   onOpenImport: () => void
   onOpenSlideshow: () => void
+  onOpenPractice: () => void
+  /** Heute fällig / neu im aktuellen Set (Zähler hinter „Üben"). */
+  practiceCounts: { due: number; fresh: number }
   onOpenGallery: () => void
   onFindDuplicates: () => void
   onOpenSettings: () => void
@@ -342,6 +347,13 @@ export function Sidebar({
 
         <div className="border-border border-t py-2">
           <ZoneLabel>Werkzeuge</ZoneLabel>
+          <SidebarActionRow
+            icon={<PracticeIcon />}
+            label={t('practice.sidebar')}
+            title={t('practice.sidebarTitle', { due: practiceCounts.due, fresh: practiceCounts.fresh })}
+            badge={t('practice.sidebarCount', { due: practiceCounts.due, fresh: practiceCounts.fresh })}
+            onClick={onOpenPractice}
+          />
           <SidebarActionRow icon={<PlayIcon />} label="Diashow" onClick={onOpenSlideshow} />
           <SidebarActionRow
             icon={<GalleryIcon />}
@@ -426,19 +438,25 @@ function SidebarActionRow({
   primary = false,
   onClick,
   disabled = false,
+  title,
+  badge,
 }: {
   icon: React.ReactNode
   label: string
   primary?: boolean
   onClick?: () => void
   disabled?: boolean
+  /** Tooltip (Standard: label). */
+  title?: string
+  /** Kleiner Zusatz rechts (z. B. Zähler). */
+  badge?: string
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={label}
+      title={title ?? label}
       className={[
         'flex w-full items-center gap-2.5 px-4 py-1.5 text-left text-[13px] transition-colors disabled:opacity-40',
         primary ? 'text-accent font-medium hover:bg-surface-2' : 'text-text hover:bg-surface-2',
@@ -446,6 +464,9 @@ function SidebarActionRow({
     >
       <span className="text-text-muted shrink-0">{icon}</span>
       <span className="truncate">{label}</span>
+      {badge && (
+        <span className="text-text-muted ml-auto shrink-0 pl-2 text-[11px] tabular-nums">{badge}</span>
+      )}
     </button>
   )
 }
@@ -840,6 +861,16 @@ function ImportIcon() {
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <polyline points="7 10 12 15 17 10" />
       <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  )
+}
+
+function PracticeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="5" width="14" height="14" rx="2" />
+      <path d="M7 3h12a2 2 0 0 1 2 2v12" />
+      <path d="m7 12 2 2 4-4" />
     </svg>
   )
 }
