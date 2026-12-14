@@ -49,6 +49,12 @@ export interface FieldDef {
    * Standardfeldern der Beispieltext aus der Sprachdatei); '' = keiner.
    */
   placeholder?: string
+  /**
+   * Rolle im Übungsmodus: Teil der Frage, Teil der Auflösung oder gar nicht
+   * gezeigt. Unabhängig von `hidden` (das betrifft nur das Archiv). Fehlt =
+   * Auflösung (siehe practiceRoleOf).
+   */
+  practiceRole?: PracticeRole
   /** Ausgeblendet: Werte bleiben erhalten, erscheinen aber nicht in Formular/Ansicht/Suche. */
   hidden: boolean
   /**
@@ -120,6 +126,15 @@ export interface PackageInfo {
 
 // ── Lernstand (v2) ───────────────────────────────────────────────────────────
 
+/** Rolle eines Inhalts im Übungsmodus. */
+export type PracticeRole = 'question' | 'answer' | 'none'
+
+/**
+ * Aufgabentyp im Übungsmodus. Jetzt nur „selfRating" (Selbstbewertung); später
+ * z. B. „detection" (Befund im Bild anklicken).
+ */
+export type TaskKind = 'selfRating' | 'detection'
+
 /** Selbstbewertung einer Antwort: 1 Wieder · 2 Schwer · 3 Gut · 4 Leicht. */
 export type ReviewResult = 1 | 2 | 3 | 4
 
@@ -127,7 +142,22 @@ export type ReviewResult = 1 | 2 | 3 | 4
 export interface ReviewEntry {
   /** Epoch-ms. */
   at: number
+  /**
+   * Bewertungsstufe. Aufgabentypen ohne Selbstbewertung bilden ihr Ergebnis
+   * hierauf ab (z. B. Detektion: Treffer → Gut), damit der Verlauf einheitlich bleibt.
+   */
   result: ReviewResult
+  /** Aufgabentyp. Fehlt = Selbstbewertung. */
+  task?: TaskKind
+  /** Dauer von der Frage bis zur Antwort in ms. */
+  durationMs?: number
+  /** Aufgabenspezifische Antwortdaten (z. B. Klickpositionen 0..1 pro Bild). */
+  answer?: unknown
+  /**
+   * false = freies Üben bzw. Aufgabentyp ohne Planung: nur protokolliert, der
+   * Wiederholungsplan blieb unverändert. Fehlt = hat den Plan bestimmt.
+   */
+  scheduled?: boolean
 }
 
 /**
@@ -144,6 +174,10 @@ export interface LearningState {
   intervalDays?: number
   /** Leichtigkeitsfaktor (SM-2). */
   ease?: number
+  /** Anzahl geplanter Antworten mit mindestens „Schwer". */
+  reps?: number
+  /** Wie oft ein bereits gelernter Fall vergessen wurde („Wieder"). */
+  lapses?: number
 }
 
 /**
@@ -185,6 +219,11 @@ export type AnnotationColor = 'red' | 'yellow' | 'green' | 'white' | 'blue'
 interface AnnotationBase {
   id: string
   color: AnnotationColor
+  /**
+   * Als „Lösung" gekennzeichnet (z. B. der Befund, den ein Detektions-Training
+   * finden lassen soll). Fehlt = gewöhnliche Markierung.
+   */
+  solution?: boolean
   /**
    * Ziel-Strichstärke in CSS-Pixeln (Bildschirmstärke). Das Rendern legt den
    * Strich an die DARGESTELLTE Bildgröße an (nicht an die native Auflösung) und
@@ -295,4 +334,12 @@ export interface Settings {
    *  - false (Durchblättern): Timer schaltet nur Bilder weiter, Aufdecken manuell.
    */
   slideshowAutoDrill: boolean
+
+  // ── Übungsmodus ────────────────────────────────────────────────────────────
+  /** Höchstzahl neuer Fälle pro Tag (geplantes Üben). */
+  practiceNewPerDay: number
+  /** Rolle des Titels bei Bild-/Videofällen (meist die Diagnose → Auflösung). */
+  practiceTitleRoleMedia: PracticeRole
+  /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */
+  practiceTitleRoleText: PracticeRole
 }

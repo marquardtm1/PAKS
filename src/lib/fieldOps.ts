@@ -8,7 +8,7 @@
  * verloren gehen. Die Werte in `Case.fields` bleiben dabei unberührt.
  */
 import { uid } from '@/lib/id'
-import type { FieldDef } from '@/lib/types'
+import type { FieldDef, PracticeRole } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 
 /** Grenzen für die Höhe mehrzeiliger Felder (sichtbare Zeilen). */
@@ -84,4 +84,9 @@ export function moveField(s: Snapshot, id: string, dir: -1 | 1): Snapshot {
   const swapped = [...ordered]
   ;[swapped[idx], swapped[target]] = [swapped[target], swapped[idx]]
   return { ...s, fieldDefs: swapped.map((d, i) => ({ ...d, order: i })) }
+}
+
+/** Rolle des Felds im Übungsmodus (Frage / Auflösung / nicht zeigen). */
+export function setFieldPracticeRole(s: Snapshot, id: string, role: PracticeRole): Snapshot {
+  return patchField(s, id, { practiceRole: role })
 }
