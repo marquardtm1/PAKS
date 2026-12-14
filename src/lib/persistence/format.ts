@@ -16,11 +16,13 @@
  * (Browser-Speicher, siehe discardLegacyStorage).
  */
 import type {
+  AuthoredPackage,
   Case,
   CaseOrigin,
   FieldDef,
   LearningState,
   PackageInfo,
+  PersonalNote,
   Settings,
   TagGroup,
 } from '@/lib/types'
@@ -48,8 +50,12 @@ export interface Snapshot {
   fieldDefs: FieldDef[]
   /** Lernstand pro Fall: caseId → LearningState. */
   learning: Record<string, LearningState>
-  /** Installierte Fallpakete. */
+  /** Installierte Pakete. */
   packages: PackageInfo[]
+  /** Selbst erstellte Pakete (für neue Versionen mit gleicher Paket-ID). */
+  authoredPackages: AuthoredPackage[]
+  /** Eigene Notizen zu Paket-Fällen: caseId → Notiz (#35). */
+  personalNotes: Record<string, PersonalNote>
   settings: Settings
 }
 
@@ -95,6 +101,8 @@ export function createEmptySnapshot(): Snapshot {
     fieldDefs: [],
     learning: {},
     packages: [],
+    authoredPackages: [],
+    personalNotes: {},
     settings: { ...DEFAULT_SETTINGS },
   }
 }
@@ -173,8 +181,14 @@ function normalize(data: Record<string, unknown>): Snapshot {
       ? (data.learning as Record<string, LearningState>)
       : {},
     packages: Array.isArray(data.packages)
-      ? (data.packages as PackageInfo[])
+      ? (data.packages as unknown[]).filter(isRecord).map(normalizePackage)
       : [],
+    authoredPackages: Array.isArray(data.authoredPackages)
+      ? (data.authoredPackages as AuthoredPackage[])
+      : [],
+    personalNotes: isRecord(data.personalNotes)
+      ? (data.personalNotes as Record<string, PersonalNote>)
+      : {},
     settings: isRecord(data.settings)
       ? { ...DEFAULT_SETTINGS, ...(data.settings as Partial<Settings>) }
       : { ...DEFAULT_SETTINGS },
@@ -212,4 +226,30 @@ function normalizeCase(raw: Record<string, unknown>): Case {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+/** Installiertes Paket: fehlende Angaben ergänzen (ältere Stände kannten nur id/name/version). */
+function normalizePackage(raw: Record<string, unknown>): PackageInfo {
+  const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
+  const num = (v: unknown, fallback: number) => (typeof v === 'number' ? v : fallback)
+  const installedAt = num(raw.installedAt, 0)
+  return {
+    id: str(raw.id),
+    name: str(raw.name),
+    kind: (['cases', 'classification', 'department', 'template'] as const).includes(
+      raw.kind as PackageInfo['kind'],
+    )
+      ? (raw.kind as PackageInfo['kind'])
+      : 'cases',
+    version: str(raw.version, '1.0'),
+    author: str(raw.author),
+    description: str(raw.description),
+    license: str(raw.license),
+    createdAt: num(raw.createdAt, installedAt),
+    installedAt,
+    ...(typeof raw.updatedAt === 'number' ? { updatedAt: raw.updatedAt } : {}),
+    excludedSourceIds: Array.isArray(raw.excludedSourceIds)
+      ? (raw.excludedSourceIds as unknown[]).filter((x): x is string => typeof x === 'string')
+      : [],
+  }
 }

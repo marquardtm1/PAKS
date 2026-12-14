@@ -22,7 +22,12 @@ import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleSto
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
-import { protectPackageCases, pruneLearning, restoreForUndo } from '@/lib/integrity'
+import {
+  protectPackageCases,
+  pruneOrphans,
+  restoreForUndo,
+  trackDeletedPackageCases,
+} from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
 
 /**
@@ -330,17 +335,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw === current) return
       // Zentrale Schutzregeln (gelten für JEDEN Änderungsweg): Inhalt von
       // Paket-Fällen bleibt unverändert — außer beim Übernehmen eines ganzen
-      // Stands (Sicherung laden, Datei-Stand übernehmen) — und Lernstände
-      // gelöschter Fälle fallen weg.
+      // Stands (Sicherung laden, Datei-Stand übernehmen, Paket installieren);
+      // gelöschte Paket-Fälle werden im Paket vermerkt, Lernstände und eigene
+      // Notizen gelöschter Fälle fallen weg.
       let guarded = raw
       if (!opts?.replaceAll) {
         const { snapshot: protectedSnap, blocked } = protectPackageCases(current, raw)
         if (blocked > 0) {
           console.warn(`[PAKS] Schreibschutz: Änderung an ${blocked} Paket-Fall/Fällen verworfen.`)
         }
-        guarded = protectedSnap
+        guarded = trackDeletedPackageCases(current, protectedSnap)
       }
-      const next = pruneLearning(guarded)
+      const next = pruneOrphans(guarded)
       if (next === current) return
 
       // Vorherigen Zustand + Aktionslabel in den Ringpuffer legen (außer bei

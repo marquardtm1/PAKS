@@ -352,6 +352,11 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - **Keine Karte vorausgewählt** — die Wahl ersetzt den jeweils anderen Stand, daher bewusste Entscheidung statt Default.
 - Ersetzt die bisherigen drei Knöpfe (Abbrechen · Browser-Stand behalten · Ordner-Stand übernehmen); Texte über `de.ts`/`en.ts`.
 
+### 38. Verkaufte Pakete an das Konto binden — ❌ OFFEN (vor dem Paketverkauf)
+Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Verkauf** braucht es eine **Bindung an das Konto beim Installieren** (Prüfung über den Hub).
+- Zusammenhang: Paket-Funktion (Branch `pakete`). Lizenz-Vorschläge im Export bewusst nur „Eigenes Material, alle Rechte vorbehalten" + freie Eingabe — **nicht-kommerzielle Inhalte (z. B. CC BY-NC-SA) dürfen nicht in Pakete, die verkauft werden.**
+- Offen: wie sich die Prüfung mit dem Lokal-only-/kontofrei-Prinzip verträgt (z. B. einmalige Prüfung beim Installieren, danach offline).
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
