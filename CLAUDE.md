@@ -24,17 +24,35 @@ Drei Use Cases:
 - **Build-Tool:** Vite
 - **Framework:** React (gewählt wegen Nähe zum Strukturen-App-Layout, das ebenfalls React ist, und wegen wachsender Interaktivität: Filter, Vergrößerung, Tag-Verwaltung, später Spaced Repetition)
 - **Styling:** CSS custom properties / Tailwind (analog Strukturen-App, falls dort verwendet) — kein schweres UI-Framework
-- **Storage:** Primär **File System Access API** (Weg B) — die App liest/schreibt fortlaufend in *eine gebündelte Datendatei* (Bilder als base64 + Metadaten), die der Nutzer beim Start auswählt. Diese Datei kann auf einem USB-Stick liegen → App läuft direkt vom Stick, jede Änderung landet sofort in der Datei, an jedem Rechner sofort aktuell, kein Export-Schritt nötig. Die lebende Datei *ist* zugleich Backup/Transfer-Datei: einfach wie jede Datei kopieren (Stick → PC, PC → PC). Einschränkung: File System Access API nur in Chromium-Browsern (Chrome, Edge), nicht Firefox/Safari.
-  - **Fallback / universelles Fundament:** Export/Import als JSON-Datei (Weg A) bleibt immer vorhanden — für Firefox/Safari, für Backups und für Geräte ohne File System Access API. Manueller Export → Datei → Import.
-  - **IndexedDB** als Cache/Arbeitsspeicher im Browser möglich, aber die Datendatei ist die „source of truth", nicht der Browser-Storage.
+- **Storage (v2):** Primär ein **Sync-Ordner** über die File System Access API (Weg B, `showDirectoryPicker`): `paks.json` (Stand) + `media/<sha256>.<endung>` (Bilder/Videos, inhaltsadressiert). Jede Änderung landet sofort im Ordner; der Ordner kann auf einem USB-Stick liegen und ist kopierbar (Stick → PC, PC → PC). Nur Chromium (Chrome, Edge), nicht Firefox/Safari. Details: Abschnitt „Datenmodell & Speicherung (v2)".
+  - **Fallback / universelles Fundament:** **ZIP-Sicherung** (Weg A, fflate) mit derselben Struktur (`paks.json` + `media/`) — für Firefox/Safari, Backups und Gerätewechsel. Entpackt ist eine Sicherung zugleich ein gültiger Sync-Ordner.
+  - **IndexedDB** (`paks-v2`) ist der immer vorhandene Spiegel im Browser (Stand + Bild-Dateien); bei verbundenem Ordner wird doppelt geschrieben.
+- **Tests:** Vitest (Node-Umgebung, `fake-indexeddb`), Schwerpunkt Speicherschicht, ZIP-Round-trip, Schreibschutz, `stripForSharing`. Lint + Typprüfung + Tests laufen im Pre-Commit-Hook und im Build.
 - **Deployment:** statische SPA, läuft lokal im Browser oder direkt vom USB-Stick (Chromium)
 - **Kein Backend, keine API, keine Server-Datenbank, kein Auth** (Lite-Version)
 
-> **Kein Cloud-Sync.** Bewusst ausgeschlossen wegen Datenschutz (Gesundheitsdaten). Geräte-Übertragung läuft ausschließlich über die kopierbare Datendatei (Weg B) bzw. Export/Import (Weg A) — beides ohne Server, volle Kontrolle beim Nutzer.
+> **Kein Cloud-Sync.** Bewusst ausgeschlossen wegen Datenschutz (Gesundheitsdaten). Geräte-Übertragung läuft ausschließlich über den kopierbaren Sync-Ordner (Weg B) bzw. die ZIP-Sicherung (Weg A) — beides ohne Server, volle Kontrolle beim Nutzer.
 
 > **USB-Stick-Warnhinweis (in der App anzeigen):** Ein verlorener Stick mit Fallbildern ist ein reales Risiko. Nutzer ist verantwortlich, nur anonymisierte Screenshots (kein Patientenbezug) abzulegen.
 
 > Hinweis: Der Prototyp (`paks_prototype.html`) ist bewusst Vanilla JS / Single-File — er dient nur als funktionale und visuelle Referenz. Die echte App wird in Vite + React neu aufgebaut, nicht aus dem Prototyp portiert.
+
+---
+
+## Datenmodell & Speicherung (v2)
+
+Seit dem v2-Umbau (Branch `v2-datenmodell`, Dezember 2026). **Keine Migration von v1:** v2 startet leer; v1-Daten im Browser (Datenbanken `paks`, `paks-filehandle`) werden beim ersten Start still verworfen (`discardLegacyStorage`), alte JSON-Sicherungen lassen sich nicht laden.
+
+- **Fall (`Case`):** `items: MediaItem[]` (Bildfolge; leer = **Textfall**), `fields: Record<feldId, string>`, `groupValues`, `freeTags`, `origin` (`own` | `package` mit `packageId/packageVersion/sourceId`). Markierungen hängen **pro Bild** am `MediaItem` (`annotations`).
+- **Bilder:** inhaltsadressiert über SHA-256 (`MediaItem.media`, `poster`); die Bytes liegen NICHT im Stand, sondern im Bild-Speicher (`mediaService`: IndexedDB + optional Ordner-Spiegel). Dieselbe Datei wird nur einmal abgelegt.
+- **Felder (`FieldDef`):** frei definierbare Textfelder (Name, Reihenfolge, ein-/mehrzeilig, Höhe, Platzhalter, ausgeblendet, privat). Standardfelder „Beschreibung" (`field-description`) und „Notizen" (`field-notes`, goldgelb, Filter „Mit Notizen") sind normale, umbenenn-/ausblendbare Felder. Platzhalter fehlt = Beispieltext aus der Sprachdatei; `''` = keiner.
+- **Lernstand:** `Snapshot.learning` (caseId → `LearningState`), bewusst **neben** dem Fall, damit Paket-Fälle schreibgeschützt bleiben können. Lernstände gelöschter Fälle entfernt `pruneLearning`.
+- **Zentrale Schutzregeln** (`integrity.ts`, in `applyMutation` für JEDEN Änderungsweg): Paket-Fälle sind **inhaltlich schreibgeschützt** (Titel, Felder, Bilder samt Markierungen, Herkunft) — **Tags bleiben änderbar** (Kategorie-Operationen wirken auf alle Fälle), Löschen erlaubt. Ganze Stände (`MutationOptions.replaceAll`: Sicherung laden, Ordner-Stand übernehmen, später Paket installieren/aktualisieren) umgehen den Schutz. Eine spätere Paket-Aktualisierung muss die eigenen Tags erhalten.
+- **Weitergabe:** `stripForSharing()` (`sharing.ts`) ist der EINZIGE Weg nach außen (Pakete, Bild-Export): entfernt private Felder samt Werten und verwaiste Feldwerte; Lernstand ist nie Teil der Weitergabe. **Ausgeblendet ≠ privat.** Sicherung und Sync-Ordner enthalten dagegen bewusst alles (eigene Daten).
+- **Sync-Ordner (Weg B, `persistence/folder.ts`):** ein Knopf „Ordner wählen …". Leerer Ordner → Stand + Bilder werden hineingeschrieben; Ordner mit `paks.json` → Abgleich, bei Abweichung Konflikt-Dialog (Ordner- oder Browser-Stand). Schreibreihenfolge: **erst Bilder, dann `paks.json`** (Stand verweist nie auf fehlende Datei). Bilder nur im Ordner werden im Hintergrund in den Browser geholt. Schreibfehler (Stick weg) → Status „Schreibfehler", Daten bleiben im Browser, fehlende Bilder werden beim nächsten erfolgreichen Schreiben nachkopiert. Nach Neustart muss das Schreibrecht per Klick neu erteilt werden (Reconnect-Band).
+- **Aufräumen nicht verwendeter Bilder** (Browser + Ordner) nur **ohne Rückgängig-Verlauf** — praktisch beim Start bzw. beim Verbinden direkt danach; in der laufenden Sitzung abgelegte Dateien bleiben immer stehen (Formular-Entwürfe).
+- **ZIP-Sicherung (Weg A, `persistence/backup.ts`):** `paks-sicherung-<Datum>.zip` = `paks.json` + `media/`; Bilder ungepackt (level 0). Beim Laden wird jede Datei gegen ihren SHA-256 geprüft; fehlende/beschädigte Bilder werden gemeldet. Laden legt erst die Bilder ab, dann den Stand (`replaceAll`, rückgängig machbar).
+- **Undo:** `UNDO_LIMIT = 50` (Fälle tragen keine Bild-Bytes mehr, daher günstig).
 
 ---
 
@@ -58,7 +76,7 @@ Ein funktionierender Prototyp existiert als einzelne HTML-Datei (`radlearn_proto
 
 ## Nächste Feature-Prioritäten
 
-> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-06-16.
+> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-14 (v2-Umbau).
 > Der Status spiegelt den tatsächlichen Code-Stand; die Priorisierung der noch
 > offenen Punkte bleibt wie nummeriert.
 
@@ -76,9 +94,9 @@ Ordner mit bereits benannten, getaggten Screenshots auf einmal einlesen. Dateina
 
 > **Stand:** Mehrfach-Upload / Drag&Drop erledigt; Dateiname→Titel inkl. konfigurierbarem Aufteilen (Titel + Notizen, Trennzeichen wählbar, Settings). Datei-Datum (`fileModified`) wird beim Import mitgespeichert. **Offen:** echtes *Ordner*-Einlesen (Verzeichnis-Picker) — aktuell nur Mehrfach-Dateiauswahl.
 
-### 3. Datendatei & Geräte-Übertragung (Weg B + Fallback) — 🟡 TEILWEISE
+### 3. Datendatei & Geräte-Übertragung (Weg B + Fallback) — ✅ ERLEDIGT (v2: Ordner statt Datei)
 
-> **Stand:** Weg A (Export/Import JSON) erledigt — Abschnitt „Daten & Backup" im Settings-Modal (`downloadSnapshot`/`readSnapshotFromFile`, Restore ersetzt den Snapshot). **Offen:** Weg B (FileSystemAdapter / lebende Datei) — der vereinbarte nächste Schritt; Adapter-Interface (`capabilities.pickFile`) ist vorbereitet. **Offen:** Duplikaterkennung via ID (Import ist aktuell *Ersetzen*, kein Merge).
+> **Stand (v2):** Weg B = **Sync-Ordner** (`paks.json` + `media/`), Weg A = **ZIP-Sicherung** mit derselben Struktur — siehe „Datenmodell & Speicherung (v2)". Laden einer Sicherung *ersetzt* den Stand (kein Merge). **Offen (bewusst):** Zusammenführen zweier Stände (Merge via ID) statt Entweder-oder im Konflikt-Dialog. Die Punkte unten sind die ursprüngliche Planung (Einzeldatei/JSON) und historisch.
 
 - **Weg B (primär):** File System Access API — App wählt beim Start eine Datendatei (auf USB-Stick oder Festplatte), liest/schreibt fortlaufend hinein. Stick-Betrieb ohne Export-Schritt. Datei kopierbar = Backup/Transfer.
 - **Weg A (Fallback):** Export/Import als JSON für Firefox/Safari, Backups, Geräte ohne FS Access API. Duplikaterkennung via ID.
@@ -154,6 +172,7 @@ Aktiver-Abruf-Spiel als zweite Lern-Variante neben Diashow/SM-2: **N Bilder + N 
 > **Hinweis zu Option B (Strg+Klick-Markierung):** Die niedrigschwellige Markierung von Quiz-Schlüsselwörtern per **Strg+Klick auf ein Wort** in Titel/Notiz ist oben unter Option B bereits beschrieben — **niedrigschwellige Kuratierung statt automatischer Wortwahl**.
 
 ### 12. Video-Fälle: Einbetten (Standard) + Pfad-Referenz (für große Dateien) — ✅ ERLEDIGT
+> **v2:** Videos sind `MediaItem`s (`kind: 'video'` mit Hash + `poster`, bzw. `kind: 'video-ref'` mit `path`); Helfer in `src/lib/caseMedia.ts`. Eingebettete Videos liegen als Datei im Bild-Speicher/`media/`, nicht mehr als base64. Die Beschreibung unten ist der v1-Stand.
 Use Case: **eigene Lehr-/Fallvideos über Metadaten auffinden und lernen**. Zwei sich ausschließende Wege, im Video-Register umschaltbar; das Datenmodell unterscheidet sie sauber (`isVideoCase` / `isEmbeddedVideo` / `isReferencedVideo` in `src/lib/video.ts`):
 - **Einbetten (Standard, `videoData`):** Videodatei wird wie Bilder **in PAKS gespeichert** (base64-Data-URL in der Datendatei/IndexedDB) und im Detail/in der Lightbox über einen **integrierten HTML5-`<video>`-Player** (native Controls) **direkt abgespielt**. Der Player bekommt bewusst **keine** Bild-Zoom/Pan-Handler — die Pointer-/Wheel-Gesten gehören den Controls.
 - **Per Pfad referenzieren (`videoPath`, für große Videos):** nur **Verweis + Thumbnail** in PAKS, **kein GB-Video** in Datei/Export; Abspielen **extern**. Best-Effort `window.open(file://…)` (Chromium blockt meist); **„Kopieren"** (Pfad → Explorer/Finder) ist der verlässliche Weg. **Einschränkung:** Referenz **bricht** bei Verschieben/Umbenennen oder anderem Rechner.
@@ -223,12 +242,12 @@ Fälle **nicht sofort endgültig** löschen, sondern erst in einen **Papierkorb*
 Die Farbauswahl der Bild-Annotationen (#17) um **Weiß** ergänzt — **Kontrastfarbe auf dunklen Bildbereichen**. `AnnotationColor` additiv um `'white'` erweitert (bestehende Annotationen unberührt), Weiß in `ANNOTATION_COLORS`; Werkzeugleiste, Umfärben und SVG-Pfeilkopf-Marker iterieren darüber. Aktiver Farb-Swatch als Akzent-Ring (auf jeder Füllfarbe inkl. Weiß sichtbar).
 
 ### 21. Schneller Backup-/Download-Button neben dem Speicherstatus — ✅ ERLEDIGT
-Kleiner **Download-Button** (`QuickBackupButton`) in der Kopfzeile, löst den bestehenden JSON-Export (Weg A, `downloadSnapshot`) mit einem Klick aus — kein neuer Export-Pfad.
-- **Ausgegraut** bei verbundener **lebender Datei** (Weg B, `fileStatus 'connected'` — dort wird laufend gesichert); in allen übrigen Zuständen aktiv.
+Kleiner **Download-Button** (`QuickBackupButton`) in der Kopfzeile, löst die ZIP-Sicherung (Weg A, `saveBackup` in `backupActions.ts`) mit einem Klick aus — derselbe Ablauf wie in den Einstellungen.
+- **Ausgegraut** bei verbundenem **Sync-Ordner** (Weg B, `fileStatus 'connected'` — dort wird laufend gesichert); in allen übrigen Zuständen aktiv.
 - Teil des Speicher-Kontrollbereichs (#13).
 
-### 22. Bilder als Dateien aus der JSON exportieren (Tag-gefiltert) — ❌ OFFEN
-Eingebettete Bilder als **einzelne Dateien** (.jpg/.png) herausexportieren — **verlustfrei** (die base64-Data-URLs sind das vollständige Originalbild, reine Decodierung).
+### 22. Bilder als Dateien exportieren (Tag-gefiltert) — ❌ OFFEN
+Bilder als **einzelne Dateien** (.jpg/.png) mit sprechenden Namen herausexportieren — **verlustfrei** (seit v2 liegen die Originaldateien ohnehin einzeln im Bild-Speicher / `media/`). **Muss über `stripForSharing()`** laufen, falls Metadaten mitgehen.
 - **Umfang:** gesamter Bestand **oder** gefiltert nach **Tag/Kategorie**.
 - **Format:** als **ZIP** mit sinnvollen Dateinamen (z. B. Falltitel).
 - **Zweck:** macht PAKS zur durchsuchbaren Bildablage für kuratierte Sets (**Paket-/Atlas-Gedanke**).
@@ -246,7 +265,7 @@ Strichstärke der Annotationen (#17) **pro Annotation** wählbar (Dünn/Mittel/D
 Annotations-Auswahl von Einzel- auf **Mehrfachauswahl** umgestellt (`selectedAnnIds: string[]`): Einzelklick wählt eine Form, Hintergrundklick leert. Neuer Knopf in der Zeichnen-Werkzeugleiste wählt **alle** Formen des Bildes → gemeinsam **löschen** (Entf/Papierkorb) oder **umfärben/Strichstärke ändern**. Jede Aktion bleibt eine `updateCase`-Mutation → undo-fähig.
 
 ### 26. Dateiname im Speicherstatus-Tooltip — ✅ ERLEDIGT
-`FileSaveIndicator` zeigt beim Hover die **konkrete lebende Datei** („Lebende Datendatei: \<name>"). Hinweis im Tooltip, dass die File System Access API browser-bedingt **nur den Dateinamen, nicht den vollständigen Pfad** preisgibt (damit der Name nicht als unvollständig missverstanden wird). Teil des Speicher-Kontrollbereichs (#13).
+`FileSaveIndicator` zeigt beim Hover den **konkreten Sync-Ordner** („Sync-Ordner: \<name>", seit v2). Hinweis im Tooltip, dass die File System Access API browser-bedingt **nur den Namen, nicht den vollständigen Pfad** preisgibt (damit der Name nicht als unvollständig missverstanden wird). Teil des Speicher-Kontrollbereichs (#13).
 
 ### 27. Annotationen mit Text-Labels (+ Bild↔Listen-Indizierung) — ✅ ERLEDIGT
 Annotationen (#17) können einen **optionalen Beschriftungstext** bekommen, der geordnet im neuen Bereich „Markierungen" **unter den Notizen** erscheint.
@@ -278,7 +297,7 @@ Die volle Werkzeugleiste (alle Werkzeuge/Farben/Stärken inline) auf drei **aufk
 - Bedien-Hinweiszeile entfernt (Bedienung intuitiv genug).
 
 ### 30. Start-Dialog ohne verbundene Datei (Onboarding / Datenverlust-Warnung, inkl. Disclaimer-Merge) — ✅ ERLEDIGT
-Beim App-Start ohne lebende Datei (Weg B) ein abgestufter Dialog (`StartupStorageDialog`), der die bestehenden Funktionen nutzt (`connectNewFile`/`openExistingFile`, `downloadSnapshot`) — kein neuer Pfad.
+Beim App-Start ohne lebende Datei (Weg B) ein abgestufter Dialog (`StartupStorageDialog`), der die bestehenden Funktionen nutzt (v2: `connectFolder`, `saveBackup`) — kein neuer Pfad.
 - **Erststart (kombiniert):** Datenschutzhinweis (⚠️ „Nur anonymisierte Bilder …") **und** Willkommens-/Sicherungs-Teil in EINEM Dialog — statt früher Banner, dann Dialog (das Banner wurde reflexhaft weggeklickt, der Sicherungsteil nie gesehen). Bewusste Quittierung: **Esc/Hintergrund schließen NICHT** (`Modal dismissable={false}`, kein ×); jede Aktion (Verbinden/Export/„Verstanden – später") setzt `disclaimerAccepted`. `disclaimerAccepted` steuert nun den Dialog-INHALT, kein separates `DisclaimerBanner` mehr (gelöscht).
 - **Fall A (Willkommen):** Disclaimer bereits akzeptiert, kein eigener Bestand (nur Demo-Seed) → freundliches Onboarding ohne Disclaimer-Block, „Datei verbinden" oder „Später / nur im Browser", dauerhaft ausblendbar (`settings.startupNoticeDismissed`), leicht wegklickbar.
 - **Fall B (Warnung):** echte Fälle nur im flüchtigen IndexedDB → deutliche Warnung „Ihre N Fälle nur im Browser …" mit Verbinden / Jetzt exportieren / Schließen; **kein** dauerhaftes Abschalten (nur pro Sitzung).
@@ -327,9 +346,21 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Import-Dialog:** Dateinamen-Aufteilung (Titel/Notizen) als **sichtbare** Option mit Trennzeichen + Live-Vorschau (Titel | Notiz); Wahl persistiert, teilt geladene (nicht manuell editierte) Einträge sofort neu auf (Teil von #2).
 - **Tooling/Qualität:** ESLint (`rules-of-hooks`) + Typecheck als `lint`-Script, im Build vorgeschaltet und als Pre-Commit-Hook (Husky) — nur lauffähige Stände sind committbar.
 
-### Nächste Schritte (Stand 2026-06-16)
-- **Weg B (lebende Datei, #3)** — der vereinbarte nächste Datensicherheits-Schritt.
-- **Diashow** (Grundlage für #5 Shuffle und #6 SM-2) — baut auf der Lightbox auf; Nutzer wollte zuvor mit echtem Bestand dogfooden.
+### Nächste Schritte (Stand 2026-12-14)
+- **v2 nach master mergen** — erst nach vollständigem Nutzertest; Checkliste unten („v2-Merge-Checkliste"). Danach Bestand neu importieren.
+- **Übersetzung:** verbliebene fest kodierte deutsche Texte vor dem Beta-Start in `de.ts`/`en.ts` umziehen, englische Texte ergänzen.
+- **Paket-Funktion** (installieren/aktualisieren über `replaceAll`, eigene Tags erhalten, #35 eigene Notizen) — Grundlagen (Herkunft, Schreibschutz, `stripForSharing`) stehen.
+- **Lern-Engine** (Diashow/Shuffle #5, SM-2 #6, Quiz #11) auf Basis von `Snapshot.learning`.
+
+## v2-Merge-Checkliste (vor dem Merge nach master — master geht sofort live)
+
+1. **Nutzertest aller Schritte bestanden** (Schritte 0–8 auf `v2-datenmodell`).
+2. **Aktuellen v1-Bestand sichern**, bevor die Live-Seite v2 lädt: in der **live laufenden v1** „Sicherung speichern" (JSON) **und** die v1-Datendatei/den Original-Screenshot-Ordner aufbewahren. ⚠️ **Der erste Start von v2 auf der Live-Seite löscht die v1-Daten im Browser** (Datenbanken `paks`, `paks-filehandle`) still und ohne Rückfrage; v1-JSON-Sicherungen lassen sich in v2 **nicht** laden (keine Migration).
+3. Lokal `npm run build` grün (Lint, Typprüfung, Tests, Vite-Build).
+4. Merge `v2-datenmodell` → `master` (kein Squash nötig), pushen; Deployment abwarten.
+5. Live-Seite neu laden: Erststart-Dialog mit Pflicht-Checkbox erscheint, Bestand leer (nur Willkommens-Textfall), Kategorien Region/Ätiologie.
+6. Sync-Ordner wählen (neuer, leerer Ordner), dann Bestand neu importieren; Stichprobe: Fall mit Bild + Markierungen anlegen, neu laden, „Synchronisieren".
+7. Eine ZIP-Sicherung speichern und aufbewahren.
 
 ---
 
@@ -341,14 +372,13 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 
   | Intern (Code/Doku) | Sichtbare Bezeichnung | Icon |
   |---|---|---|
-  | Weg B: lebende Datei verbinden (`connectNewFile`/`openExistingFile`) | **Mit Datei synchronisieren** | Sync-Pfeile |
-  | `connectNewFile` | Neue Datendatei anlegen … | – |
-  | `openExistingFile` | Vorhandene Datendatei wählen … | – |
+  | Weg B: Sync-Ordner verbinden (`connectFolder`) | **Mit Ordner synchronisieren** · Knopf „Ordner wählen …" | Sync-Pfeile |
   | `disconnectFile` (Trennen) | **Synchronisierung beenden** | Sync-Pfeile durchgestrichen |
   | `reconnectFile` | (Erneut) synchronisieren | Sync-Pfeile |
   | `fileStatus 'connected'` / `'needs-reconnect'` | Synchronisiert / Nicht synchronisiert | – |
-  | Weg A: Export (`downloadSnapshot`, inkl. `QuickBackupButton`) | **Sicherung speichern** (Datei `paks-sicherung-<Datum>.json`) | Download-Pfeil |
-  | Weg A: Import/Restore (`readSnapshotFromFile`) | **Sicherung laden** | Upload-Pfeil |
+  | Weg A: ZIP-Sicherung (`saveBackup`, inkl. `QuickBackupButton`) | **Sicherung speichern** (Datei `paks-sicherung-<Datum>.zip`) | Download-Pfeil |
+  | Weg A: Sicherung laden (`loadBackup`) | **Sicherung laden** | Upload-Pfeil |
+  | Ordner-Stand übernehmen (Konflikt) | Ordner-Stand übernehmen / Browser-Stand behalten | – |
   | IndexedDB-Spiegel | „im Browser" | – |
 
   Icons zentral in `src/components/StorageIcons.tsx`.
@@ -375,7 +405,8 @@ Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `des
 - **Lokal-only ist ein Feature**, kein Kompromiss
 - Kein Cloud-Sync – volle Verantwortung beim Nutzer
 - Hinweis beim ersten Start: keine Patientendaten hochladen
-- Export/Import als einziger Weg zum Gerätewechsel
+- Sync-Ordner bzw. ZIP-Sicherung als einzige Wege zum Gerätewechsel (beides nutzerkontrollierte Dateien, kein Server)
+- Weitergabe an andere nur über `stripForSharing()` (private Felder und Lernstand bleiben zurück)
 - Keine Telemetrie, kein Analytics, kein CDN für Schriften (alles lokal)
 
 ---
