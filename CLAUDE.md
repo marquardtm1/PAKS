@@ -334,6 +334,18 @@ Gehört zur **Paket-Funktion**. Paket-Fälle sind inhaltlich schreibgeschützt (
 - **Weitergabe:** persönliche Ebene → wie der Lernstand **nicht** Teil von `stripForSharing`-Ausgaben; in Sicherung/Sync-Ordner enthalten.
 - **Anzeige:** in Formular/Großansicht neben den (schreibgeschützten) Paket-Feldern, klar als „eigene Notiz" erkennbar.
 
+### 36. Diashow-Oberfläche überarbeiten + optionaler Timer — ❌ OFFEN
+Die Diashow-Oberfläche **gestalterisch überarbeiten**.
+- **Optionaler Timer:** zeigt an, **wie viel Zeit bis zum nächsten Bild** bleibt (z. B. als Restzeit/Fortschrittsanzeige); ein-/ausschaltbar.
+- Zusammenhang: gehört zur Lern-Engine (#5 Shuffle, #6 SM-2, #11 Quiz) — bei der Überarbeitung mitdenken.
+
+### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ❌ OFFEN
+`ConflictDialog` (Ordner-Stand ↔ Browser-Stand) auf eine eindeutige Auswahl umbauen:
+- **Ordner-Stand und Browser-Stand als zwei anklickbare Karten** (mit Fallzahl + Speicherzeit, „neuer"-Hinweis wie bisher).
+- Darunter nur **„Abbrechen"** und **„Übernehmen"**; „Übernehmen" ist **gesperrt, bis eine Karte gewählt** ist.
+- **Keine Karte vorausgewählt** — die Wahl ersetzt den jeweils anderen Stand, daher bewusste Entscheidung statt Default.
+- Ersetzt die bisherigen drei Knöpfe (Abbrechen · Browser-Stand behalten · Ordner-Stand übernehmen); Texte über `de.ts`/`en.ts`.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
