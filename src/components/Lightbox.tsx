@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor, Case, TagGroup } from '@/lib/types'
 import { caseChips } from '@/lib/tags'
 import { normalizeVideoPath, toFileUrl } from '@/lib/video'
@@ -167,6 +167,31 @@ export function Lightbox({
       setNaturalSize(null)
     }
   }, [coverUrl])
+
+  // Dargestellte Größe des Bildes (Layout-Box, vom Zoom-Transform unberührt).
+  // Das Annotations-Overlay wird EXAKT auf diese Box gelegt: so hat es immer
+  // dasselbe Seitenverhältnis wie das Bild, die Abbildung Bild→Bildschirm ist in
+  // x und y gleich (keine verzerrten Pfeilspitzen, gleichmäßige Strichstärke),
+  // und die gespeicherten 0..1-Koordinaten beziehen sich wirklich aufs Bild.
+  const [imgBox, setImgBox] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = imgRef.current
+    if (!el || !naturalSize) {
+      setImgBox(null)
+      return
+    }
+    const apply = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      setImgBox((prev) =>
+        w > 0 && h > 0 ? (prev && prev.w === w && prev.h === h ? prev : { w, h }) : null,
+      )
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [coverUrl, naturalSize])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -634,13 +659,15 @@ export function Lightbox({
               }
               className="col-start-1 row-start-1 block max-h-full max-w-full object-contain select-none"
             />
-            {naturalSize && (
+            {naturalSize && imgBox && (
               <AnnotationLayer
                 className="col-start-1 row-start-1"
                 annotations={annotations}
                 visible={annotationsVisible}
                 naturalW={naturalSize.w}
                 naturalH={naturalSize.h}
+                boxW={imgBox.w}
+                boxH={imgBox.h}
                 zoomScale={transform.scale}
                 drawMode={drawMode}
                 tool={tool}

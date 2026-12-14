@@ -19,6 +19,7 @@ export const de = {
   'common.delete': 'Löschen',
 
   // ── Anlege-/Bearbeiten-Formular
+  'caseForm.storingFile': 'Bild wird abgelegt …',
   'caseForm.embedLargeVideoConfirm':
     'Dieses Video ist ca. {mb} MB groß.\n\nEingebettete Videos werden vollständig in PAKS gespeichert (im Browser, im synchronisierten Ordner und in jeder Sicherung). Das vergrößert die Daten stark und verlangsamt das Speichern von Sicherungen.\n\nEmpfehlung: große Videos lieber „Per Pfad referenzieren“.\n\nTrotzdem einbetten?',
   'caseForm.videoEmbedded':

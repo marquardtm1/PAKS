@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Annotation, AnnotationColor } from '@/lib/types'
 import { uid } from '@/lib/id'
 import {
@@ -26,10 +26,16 @@ export type ToolKind = AnnotationTool | 'select'
  * das Anlegen neuer sowie das Auswählen bestehender Formen.
  *
  * Liegt INNERHALB des transformierten Stage-Wrappers (zoomt/pant also mit dem
- * Bild mit). Die viewBox entspricht den natürlichen Bildmaßen; weil der Wrapper
- * das `object-contain`-Bild eng umschließt, hat seine Box dasselbe Seiten-
- * verhältnis → die Abbildung viewBox→Box ist uniform (Kreise bleiben rund,
- * Strichstärken gleichmäßig, Standard-Pfeilköpfe funktionieren).
+ * Bild mit). Die viewBox entspricht den natürlichen Bildmaßen, die Box wird vom
+ * Aufrufer EXAKT auf die gemessene Bildgröße gesetzt (boxW/boxH). Dadurch hat
+ * das Overlay immer das Seitenverhältnis des Bildes → die Abbildung viewBox→Box
+ * ist in x und y gleich (Kreise bleiben rund, Strichstärken gleichmäßig,
+ * Pfeilspitzen in jedem Winkel korrekt).
+ *
+ * WICHTIG: Die Größe NICHT über width/height-Attribute + max-width/max-height
+ * bestimmen — feste Maße werden von max-* je Achse unabhängig gekappt, das SVG
+ * bekäme ein anderes Seitenverhältnis als das Bild (verzerrte Formen, auf die
+ * Bühne statt aufs Bild bezogene Koordinaten).
  *
  * Pointer-Koordinaten werden über das gemessene on-screen-Rect normiert; das
  * spiegelt Zoom/Pan wider, daher funktioniert Zeichnen auf jeder Zoomstufe.
@@ -39,6 +45,8 @@ export function AnnotationLayer({
   visible,
   naturalW,
   naturalH,
+  boxW,
+  boxH,
   zoomScale,
   drawMode,
   tool,
@@ -54,6 +62,9 @@ export function AnnotationLayer({
   visible: boolean
   naturalW: number
   naturalH: number
+  /** Dargestellte Bildgröße in CSS-px (ohne Zoom) — das Overlay wird exakt so groß. */
+  boxW: number
+  boxH: number
   /** Aktuelle Zoomstufe des Stage-Wrappers — der Strich wird dadurch geteilt,
    *  damit er beim Zoomen optisch konstant bleibt (non-scaling-stroke-Effekt). */
   zoomScale: number
@@ -73,28 +84,10 @@ export function AnnotationLayer({
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [draft, setDraft] = useState<{ a: Point; b: Point } | null>(null)
-  // Dargestellte (un-gezoomte) lange Kante des Overlays in CSS-px. Gemessen über
-  // die Layout-Box (clientWidth/contentRect) — die ist vom Zoom-Transform des
-  // Stage-Wrappers UNberührt, also genau die Bildschirmgröße bei Zoom 1. Daran
-  // wird die px-Ziel-Strichstärke angelegt (Auflösungs-unabhängig); die Zoomstufe
-  // wird separat herausgerechnet. useLayoutEffect: synchron vor dem Paint messen,
-  // damit der erste Frame schon die richtige Stärke hat (kein Aufblitzen).
-  const [displayedLong, setDisplayedLong] = useState(0)
-  useLayoutEffect(() => {
-    const el = svgRef.current
-    if (!el) return
-    const apply = (w: number, h: number) => {
-      const long = Math.max(w, h)
-      if (long > 0) setDisplayedLong(long)
-    }
-    apply(el.clientWidth, el.clientHeight)
-    const ro = new ResizeObserver((entries) => {
-      const r = entries[0]?.contentRect
-      if (r) apply(r.width, r.height)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [naturalW, naturalH, visible, drawMode])
+  // Dargestellte (un-gezoomte) lange Kante in CSS-px — daran wird die
+  // px-Ziel-Strichstärke angelegt (auflösungsunabhängig); die Zoomstufe wird
+  // separat herausgerechnet.
+  const displayedLong = Math.max(boxW, boxH)
 
   if (!naturalW || !naturalH) return null
   // Im Zeichen-Modus immer rendern; sonst nur, wenn der Anzeige-Schalter an ist.
@@ -157,12 +150,12 @@ export function AnnotationLayer({
   return (
     <svg
       ref={svgRef}
-      width={naturalW}
-      height={naturalH}
       viewBox={`0 0 ${naturalW} ${naturalH}`}
       preserveAspectRatio="none"
-      className={`max-h-full max-w-full ${className ?? ''}`}
+      className={className}
       style={{
+        width: boxW,
+        height: boxH,
         // Select-Modus: Overlay durchlässig → Hintergrund-Gesten (Pan) fallen auf
         // den Stage-Wrapper durch; Form-Trefferflächen re-aktivieren sich selbst.
         pointerEvents: drawMode && !selectMode ? 'auto' : 'none',

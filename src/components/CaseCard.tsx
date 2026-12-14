@@ -3,6 +3,7 @@ import type { Case, TagGroup } from '@/lib/types'
 import { caseChips } from '@/lib/tags'
 import { coverHash, isTextCase, isVideoCase, primaryAnnotations } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
+import { getTagDragData, isTagDrag, type TagDragData } from '@/lib/dnd'
 import { TagChip } from './TagChip'
 
 /**
@@ -31,6 +32,7 @@ export function CaseCard({
   onEdit,
   onDelete,
   onDragStart,
+  onTagDrop,
 }: {
   c: Case
   tagGroups: TagGroup[]
@@ -42,7 +44,11 @@ export function CaseCard({
   onEdit: (id: string) => void
   onDelete: (id: string) => void
   onDragStart: (id: string, e: React.DragEvent) => void
+  /** Kategorie-Wert aus der Seitenleiste auf diese Kachel gezogen. */
+  onTagDrop: (id: string, tag: TagDragData) => void
 }) {
+  // Hervorhebung, solange ein Kategorie-Wert über der Kachel schwebt.
+  const [tagDropActive, setTagDropActive] = useState(false)
   const chips = caseChips(c, tagGroups)
   const hasNote = c.notes.trim() !== ''
   const isVideo = isVideoCase(c)
@@ -58,13 +64,30 @@ export function CaseCard({
     onDragStart: (e: React.DragEvent) => onDragStart(c.id, e),
     onClick: (e: React.MouseEvent) => onSelect(c.id, e),
     onDoubleClick: () => onOpen(c.id),
+    // Nimmt NUR Kategorie-Werte an (kein Kachel- oder Datei-Drop).
+    onDragOver: (e: React.DragEvent) => {
+      if (!isTagDrag(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      setTagDropActive(true)
+    },
+    onDragLeave: () => setTagDropActive(false),
+    onDrop: (e: React.DragEvent) => {
+      if (!isTagDrag(e)) return
+      e.preventDefault()
+      setTagDropActive(false)
+      const tag = getTagDragData(e)
+      if (tag) onTagDrop(c.id, tag)
+    },
   }
 
   // Auswahl sichtbar: Akzent-Rahmen + Ring, hebt sich klar vom Hover ab.
   // `group` macht die ganze Kachel zum Hover-Ziel für den Stift.
-  const selectionClass = selected
-    ? 'border-accent ring-2 ring-accent'
-    : 'hover:border-accent'
+  const selectionClass = tagDropActive
+    ? 'border-accent ring-2 ring-accent bg-accent/10'
+    : selected
+      ? 'border-accent ring-2 ring-accent'
+      : 'hover:border-accent'
 
   // Listen-Modus: horizontale Zeile mit festem 96px-Thumbnail links. Dadurch ist
   // die Zeilenhöhe konstant — unabhängig vom Seitenverhältnis des Bildes (hohe

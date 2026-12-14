@@ -302,6 +302,12 @@ Erststart-Defaults überarbeitet — **betrifft nur neue Nutzer mit leerer Index
 - **Demo-Fälle → eine Willkommens-/Anleitungs-Notiz** (`WELCOME_NOTE_ID = 'demo-welcome'`, reine Notiz ohne Bild): erklärt Importieren/Taggen/Annotieren/Sichern und dass man sie löschen kann. Die alten fachlichen Demo-Notizen (Mediainfarkt/ICB/MS) entfallen für neue Nutzer. *(Ein Demo-Bild mit Beispiel-Annotationen folgt später separat.)*
 - **`hasOwnData` unberührt:** Logik unverändert (`!DEMO_ID_SET.has(id)`). `DEMO_CASE_IDS` enthält jetzt die neue Notiz-ID **plus** die drei Alt-IDs (nur zur Erkennung) → Bestandsnutzer, die alte Demo-Fälle nie gelöscht haben, bleiben korrekt Fall A (Willkommen) statt Fall B (Warnung).
 
+### 34. Stabile Bildgröße in der Lightbox bei wechselnder Markierungsliste — ❌ OFFEN
+Nach dem Zeichnen einer Annotation erscheint unter dem Bild die Beschriftungszeile der „Markierungen"-Liste (#31); dadurch wird die Bühne niedriger, das Bild **schrumpft und springt**. Ebenso beim Verschwinden einer Zeile (leer gelassenes Label).
+- **Ziel:** Die Bildgröße bleibt stabil, wenn Zeilen in der Markierungsliste dazukommen oder verschwinden.
+- **Ansatzpunkte (vor dem Bauen abwägen):** feste/reservierte Höhe für den Fußbereich (Liste scrollt intern) · Liste als Overlay/Seitenleiste statt im Fluss unter dem Bild · Bühnenhöhe nur bei Bildwechsel neu bemessen, nicht bei Listenänderungen.
+- Zusammenhang: Das Annotations-Overlay ist seit dem v2-Umbau exakt an die gemessene Bildgröße gebunden — ein Größensprung verschiebt also nichts gegeneinander, ist aber optisch störend.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).

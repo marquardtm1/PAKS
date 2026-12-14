@@ -14,6 +14,7 @@ export const en: Record<MessageKey, string | null> = {
   'common.delete': 'Delete',
 
   'caseForm.embedLargeVideoConfirm': null,
+  'caseForm.storingFile': null,
   'caseForm.videoEmbedded': null,
   'caseForm.videoEmbeddedWithSize': null,
 

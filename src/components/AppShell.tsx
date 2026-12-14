@@ -5,7 +5,8 @@ import { coverHash, isTextCase, isVideoCase, withPrimaryAnnotations } from '@/li
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
-import { setCaseDragData } from '@/lib/dnd'
+import { setCaseDragData, type TagDragData } from '@/lib/dnd'
+import { assignValueToCases } from '@/lib/tagGroupOps'
 import type { Case, SortDir, SortKey } from '@/lib/types'
 import { Header } from './Header'
 import { FileReconnectBanner } from './FileReconnectBanner'
@@ -354,6 +355,16 @@ export function AppShell() {
     setCaseDragData(e, ids)
   }
 
+  // Kategorie-Wert aus der Seitenleiste auf eine Kachel gezogen. Gleiche Regel
+  // wie beim Kachel-Drag: Ziel ist Teil einer Mehrfachauswahl → alle
+  // ausgewählten taggen; sonst nur diese Kachel.
+  const handleCardTagDrop = (id: string, tag: TagDragData) => {
+    const ids = selectedIds.has(id) && selectedIds.size > 1 ? Array.from(selectedIds) : [id]
+    applyMutation((s) => assignValueToCases(s, ids, tag.groupId, tag.value), {
+      label: ids.length === 1 ? 'Tag hinzugefügt' : `Tag hinzugefügt zu ${ids.length} Fällen`,
+    })
+  }
+
   const handleSortChange = (key: SortKey, dir: SortDir) => {
     updateSettings({ sortKey: key, sortDir: dir })
   }
@@ -445,6 +456,7 @@ export function AppShell() {
           }}
           onCardDelete={deleteCase}
           onCardDragStart={handleCardDragStart}
+          onCardTagDrop={handleCardTagDrop}
           onClearSelection={clearSelection}
         />
       </div>

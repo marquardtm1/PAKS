@@ -39,6 +39,15 @@ const inputClass =
 const labelClass =
   'text-text-muted mb-1.5 block text-xs font-semibold uppercase tracking-[0.06em]'
 
+/**
+ * Feste Höhe der Bild-/Video-Ablageflächen. WICHTIG gegen Fehlklicks: Erscheint
+ * eine Vorschau erst nach dem Ablegen (asynchron: speichern → laden → decodieren),
+ * darf das Formular dabei NICHT wachsen — sonst springt der zentrierte Dialog,
+ * der Speichern-Knopf rutscht weg und ein Klick darauf landet auf dem Inhalt,
+ * der jetzt dort liegt (z. B. dieser Ablagefläche → Datei-Dialog öffnet sich).
+ */
+const MEDIA_ZONE_FIXED = 'flex h-[280px] flex-col items-center justify-center overflow-hidden'
+
 /** Wie inputClass, aber mit roter Umrandung bei Validierungsfehler. */
 function inputClassError(hasError: boolean): string {
   return [
@@ -157,6 +166,17 @@ export function CaseFormModal({
   // anschreien). Die Fehler werden aus dem aktuellen Zustand abgeleitet, also
   // verschwindet eine Markierung, sobald das Feld ausgefüllt ist.
   const [showErrors, setShowErrors] = useState(false)
+  // Anzahl laufender Ablagen im Bild-Speicher. Solange > 0, ist Speichern
+  // gesperrt — sonst würde ein Fall ohne das gerade abgelegte Bild gespeichert.
+  const [storing, setStoring] = useState(0)
+  async function store(data: Blob): Promise<StoredRef> {
+    setStoring((n) => n + 1)
+    try {
+      return await storeFile(data)
+    } finally {
+      setStoring((n) => n - 1)
+    }
+  }
   const titleRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -171,7 +191,7 @@ export function CaseFormModal({
     })
     setFilename(cleanFilename(file.name))
     setFileModified(file.lastModified || undefined)
-    setImage(await storeFile(file))
+    setImage(await store(file))
     // Titel/Notizen aus dem Dateinamen vorbelegen, solange noch leer (nicht
     // überschreiben, falls der Nutzer bereits getippt hat).
     setTitle((prev) => (prev.trim() ? prev : splitTitle))
@@ -182,7 +202,7 @@ export function CaseFormModal({
   // ohne Titel/Notizen zu verändern (anders als handleFile im Bild-Modus).
   async function setThumbnailFromImage(file: File | undefined | null) {
     if (!file || !file.type.startsWith('image/')) return
-    setImage(await storeFile(file))
+    setImage(await store(file))
     setExtractError(null)
   }
 
@@ -206,10 +226,10 @@ export function CaseFormModal({
     setExtractError(null)
     setExtracting(true)
     try {
-      setVideoData(await storeFile(file))
+      setVideoData(await store(file))
       // Thumbnail best-effort aus derselben Datei (Poster + Kachelvorschau).
       try {
-        setImage(await storeFile(await extractVideoThumbnail(file)))
+        setImage(await store(await extractVideoThumbnail(file)))
       } catch {
         setExtractError(
           'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
@@ -234,7 +254,7 @@ export function CaseFormModal({
     setExtractError(null)
     setExtracting(true)
     try {
-      setImage(await storeFile(await extractVideoThumbnail(file)))
+      setImage(await store(await extractVideoThumbnail(file)))
     } catch {
       setExtractError(
         'Automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild manuell wählen.',
@@ -314,6 +334,7 @@ export function CaseFormModal({
   }
 
   function submit() {
+    if (storing > 0) return
     const errors = collectErrors()
     if (Object.keys(errors).length > 0) {
       // Felder rot markieren statt still nichts zu tun; auf das erste fehlende
@@ -393,8 +414,8 @@ export function CaseFormModal({
       footer={
         <>
           <ModalButton onClick={onClose}>Abbrechen</ModalButton>
-          <ModalButton variant="primary" onClick={submit}>
-            Speichern
+          <ModalButton variant="primary" onClick={submit} disabled={storing > 0}>
+            {storing > 0 ? t('caseForm.storingFile') : t('common.save')}
           </ModalButton>
         </>
       }
@@ -435,7 +456,8 @@ export function CaseFormModal({
                 void handleFile(e.dataTransfer.files[0])
               }}
               className={[
-                'block cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-6 text-center transition-colors',
+                'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-4 text-center transition-colors',
+                MEDIA_ZONE_FIXED,
                 dragOver ? 'border-accent bg-surface-2' : 'border-border',
               ].join(' ')}
             >
@@ -457,7 +479,7 @@ export function CaseFormModal({
                   <img
                     src={imageUrl}
                     alt=""
-                    className="mx-auto mt-2.5 max-h-[180px] rounded-[var(--radius-card)] object-contain"
+                    className="mx-auto mt-2.5 max-h-[140px] min-h-0 rounded-[var(--radius-card)] object-contain"
                   />
                   {filename && (
                     <div className="text-accent mt-1.5 text-[11px]">
@@ -515,7 +537,8 @@ export function CaseFormModal({
                     void handleEmbedVideoFile(e.dataTransfer.files[0])
                   }}
                   className={[
-                    'block cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
+                    'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
+                    MEDIA_ZONE_FIXED,
                     videoDragOver
                       ? 'border-accent bg-surface-2'
                       : errors.videoData
@@ -534,7 +557,7 @@ export function CaseFormModal({
                       <video
                         src={videoUrl ?? undefined}
                         controls
-                        className="mx-auto max-h-[200px] rounded-[var(--radius-card)] bg-black"
+                        className="mx-auto max-h-[180px] min-h-0 rounded-[var(--radius-card)] bg-black"
                       />
                       <div className="text-accent mt-2 text-[12px]">
                         {videoData.size != null
@@ -640,7 +663,8 @@ export function CaseFormModal({
                   void setThumbnailFromImage(e.dataTransfer.files[0])
                 }}
                 className={[
-                  'block cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
+                  'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
+                  MEDIA_ZONE_FIXED,
                   dragOver ? 'border-accent bg-surface-2' : 'border-border',
                 ].join(' ')}
               >
@@ -654,7 +678,7 @@ export function CaseFormModal({
                   <img
                     src={imageUrl}
                     alt=""
-                    className="mx-auto max-h-[180px] rounded-[var(--radius-card)] object-contain"
+                    className="mx-auto max-h-[180px] min-h-0 rounded-[var(--radius-card)] object-contain"
                   />
                 ) : (
                   <div className="text-text-muted text-[13px]">

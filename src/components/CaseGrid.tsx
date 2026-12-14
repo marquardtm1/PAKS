@@ -1,5 +1,6 @@
 import type { Case, SortDir, SortKey, TagGroup } from '@/lib/types'
 import { CaseCard } from './CaseCard'
+import type { TagDragData } from '@/lib/dnd'
 
 export type ViewMode = 'grid' | 'list'
 
@@ -30,6 +31,7 @@ export function CaseGrid({
   onCardEdit,
   onCardDelete,
   onCardDragStart,
+  onCardTagDrop,
   onClearSelection,
 }: {
   cases: Case[]
@@ -50,6 +52,7 @@ export function CaseGrid({
   onCardEdit: (id: string) => void
   onCardDelete: (id: string) => void
   onCardDragStart: (id: string, e: React.DragEvent) => void
+  onCardTagDrop: (id: string, tag: TagDragData) => void
   onClearSelection: () => void
 }) {
   // Klick in den leeren Bereich (nicht auf Kachel oder Toolbar) hebt die Auswahl auf.
@@ -192,6 +195,7 @@ export function CaseGrid({
               onEdit={onCardEdit}
               onDelete={onCardDelete}
               onDragStart={onCardDragStart}
+              onTagDrop={onCardTagDrop}
             />
           ))}
         </div>

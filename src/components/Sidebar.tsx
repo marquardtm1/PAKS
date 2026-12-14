@@ -15,7 +15,7 @@ import {
   renameValue,
 } from '@/lib/tagGroupOps'
 import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
-import { getCaseDragIds, isCaseDrag } from '@/lib/dnd'
+import { getCaseDragIds, isCaseDrag, setTagDragData } from '@/lib/dnd'
 import { EditableText } from './EditableText'
 
 type Mutate = (
@@ -524,6 +524,7 @@ function GroupSection({
           {values.map((value) => (
             <ValueRow
               key={value}
+              groupId={group.id}
               label={value}
               count={valueCounts.get(value) ?? 0}
               color={group.colorHex}
@@ -561,6 +562,7 @@ function GroupSection({
 }
 
 function ValueRow({
+  groupId,
   label,
   count,
   color,
@@ -570,6 +572,7 @@ function ValueRow({
   onDelete,
   onAssign,
 }: {
+  groupId: string
   label: string
   count: number
   color: string
@@ -623,6 +626,10 @@ function ValueRow({
       <button
         type="button"
         onClick={onClick}
+        // Wert auf eine Kachel ziehen = diesem Fall zuordnen (eigener MIME-Typ,
+        // siehe dnd.ts — die Werte-Zeilen selbst nehmen nur Kachel-Drags an).
+        draggable
+        onDragStart={(e) => setTagDragData(e, { groupId, value: label })}
         className={[
           'flex w-full items-center justify-between px-4 py-1.5 text-left text-[13px] transition-colors',
           active ? 'text-accent' : 'text-text',

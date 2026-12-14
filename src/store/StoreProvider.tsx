@@ -206,13 +206,19 @@ const persistence = new PersistenceManager(new IndexedDBAdapter())
 const SAVE_DEBOUNCE_MS = 400
 
 /**
- * Wie viele Schritte der Undo-Ringpuffer hält. Bewusst klein: jeder Eintrag ist
- * ein voller Snapshot. Dank unveränderlicher Updates (Spread) teilen sich diese
- * Snapshots unveränderte Fall-Objekte inkl. base64-Bilder per Referenz — der
- * Speicher-Aufwand ist also der Diff, nicht N Vollkopien. Das Limit begrenzt vor
- * allem, wie lange gelöschte Bilder noch referenziert (und damit im RAM) bleiben.
+ * Wie viele Schritte der Undo-/Redo-Ringpuffer hält (nur im Arbeitsspeicher der
+ * Sitzung, nie persistiert).
+ *
+ * Speicher-Aufwand: Jeder Eintrag ist ein Snapshot, aber dank unveränderlicher
+ * Updates (Spread) teilen sich die Snapshots alle unveränderten Fall-Objekte per
+ * Referenz. Pro Schritt kommen nur das neue Fall-Array (ein Zeiger pro Fall, bei
+ * 5 000 Fällen ≈ 40 KB) und die tatsächlich geänderten Fälle hinzu. Seit Format 2
+ * enthalten Fälle keine Bild-Bytes mehr (nur 64-Zeichen-Schlüssel; die Dateien
+ * liegen in IndexedDB, nicht im RAM) — 50 Schritte kosten damit selbst bei großem
+ * Bestand nur wenige MB. Früher (base64 im Fall) hielt ein gelöschter Fall sein
+ * ganzes Bild im RAM fest, daher das alte Limit von 5.
  */
-const UNDO_LIMIT = 5
+const UNDO_LIMIT = 50
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading')
