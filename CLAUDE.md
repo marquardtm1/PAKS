@@ -339,6 +339,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
   | IndexedDB-Spiegel | „im Browser" | – |
 
   Icons zentral in `src/components/StorageIcons.tsx`.
+- **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. Bestehende fest kodierte Texte werden in einem eigenen Schritt vor dem Beta-Start umgezogen.
 - **Code-Sprache: Englisch** (Variablen, Funktionen, Kommentare)
 - **Hell- UND Dunkelmodus** – umschaltbar (`settings.theme: 'light' | 'dark'`). **Default für neue Nutzer: Hell (Tagmodus).** Bestehende Nutzer behalten ihre gespeicherte Wahl. Dunkel-Farbschema: `#0d1117` Hintergrund, `#2a7db8` Akzent. (Früher „dark mode only" — der Light-Modus ist inzwischen vollwertig und der neue Standard.)
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)

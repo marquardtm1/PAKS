@@ -8,6 +8,7 @@
  *   Datei-Format (Snapshot) selbsttragend: eine Datei = alle Daten + Bilder,
  *   identisch für Weg A (Export) und Weg B (lebende Datei).
  */
+import type { Locale } from '@/i18n/translate'
 
 /** Eine nutzerdefinierte Tag-Gruppe, z. B. „Modalität" (blau) mit Werten CT, MRT … */
 export interface TagGroup {
@@ -144,8 +145,10 @@ export interface Settings {
    * NICHT dauerhaft abschaltbar, damit niemand sie versehentlich verliert.
    */
   startupNoticeDismissed: boolean
-  /** Farbschema. Dark ist Default. */
+  /** Farbschema. Hell ist Default für neue Nutzer. */
   theme: Theme
+  /** Sprache der Oberfläche (Texte aus src/i18n). Default 'de'. */
+  locale: Locale
   /** Breite der Seitenleiste in px (per Drag verstellbar). */
   sidebarWidth: number
   /**

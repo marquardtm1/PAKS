@@ -14,6 +14,7 @@
  * On-Disk-Repräsentation entsteht bzw. validiert/migriert wird.
  */
 import type { Case, Settings, TagGroup } from '@/lib/types'
+import { DEFAULT_LOCALE } from '@/i18n/translate'
 
 /** Bei jeder Brechung des On-Disk-Formats erhöhen und Migration in migrate() ergänzen. */
 export const CURRENT_SCHEMA_VERSION = 1
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   disclaimerAccepted: false,
   startupNoticeDismissed: false,
   theme: 'light',
+  locale: DEFAULT_LOCALE,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarBottomHeight: DEFAULT_SIDEBAR_BOTTOM_HEIGHT,
   filenameSplitEnabled: false,
