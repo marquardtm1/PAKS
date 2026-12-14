@@ -197,7 +197,7 @@ function normalize(data: Record<string, unknown>): Snapshot {
   }
 }
 
-function normalizeCase(raw: Record<string, unknown>): Case {
+export function normalizeCase(raw: Record<string, unknown>): Case {
   // Übergang innerhalb von v2 (nur Entwicklungsstände vor Schritt 4): Fälle
   // trugen Beschreibung/Notizen noch als eigene Felder. Sie wandern in die
   // Standardfelder, sofern dort noch nichts steht; die alten Schlüssel fallen weg.

@@ -10,14 +10,15 @@
  * Bilder sind bereits komprimiert (PNG/JPEG/MP4) → im ZIP nur gespeichert
  * (level 0), das spart Zeit ohne nennenswerten Platzverlust.
  */
-import { strFromU8, strToU8, unzip, zip, type AsyncZippable, type Unzipped } from 'fflate'
+import { strFromU8, strToU8 } from 'fflate'
 import { deserialize, serialize, type Snapshot } from './format'
-import { SNAPSHOT_FILE, MEDIA_DIR } from './folder'
+import { SNAPSHOT_FILE } from './folder'
+import { readMediaEntries, unzipBytes, zipWithMedia } from './zipMedia'
 import { allReferencedHashes } from '@/lib/caseMedia'
-import { extensionForMime, isMediaHash, mimeForExtension, sha256Hex } from '@/lib/media'
+import { PACKAGE_FILE } from '@/lib/packages/packageFile'
 
 /** Fehlerarten beim Laden — der Aufrufer übersetzt sie für die Oberfläche. */
-export type BackupErrorCode = 'not-zip' | 'no-snapshot'
+export type BackupErrorCode = 'not-zip' | 'no-snapshot' | 'is-package'
 
 export class BackupError extends Error {
   constructor(
@@ -45,25 +46,11 @@ export async function buildBackup(
   snapshot: Snapshot,
   getMedia: (hash: string) => Promise<Blob | null>,
 ): Promise<BuiltBackup> {
-  const media: AsyncZippable = {}
-  const missing: string[] = []
-  for (const hash of allReferencedHashes(snapshot.cases)) {
-    const blob = await getMedia(hash)
-    if (!blob) {
-      missing.push(hash)
-      continue
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer())
-    media[`${hash}.${extensionForMime(blob.type)}`] = [bytes, { level: 0 }]
-  }
-  const files: AsyncZippable = {
-    [SNAPSHOT_FILE]: [strToU8(serialize(snapshot)), { level: 6 }],
-    [MEDIA_DIR]: media,
-  }
-  const bytes = await new Promise<Uint8Array>((resolve, reject) =>
-    zip(files, (err, data) => (err ? reject(err) : resolve(data))),
+  return zipWithMedia(
+    { [SNAPSHOT_FILE]: strToU8(serialize(snapshot)) },
+    allReferencedHashes(snapshot.cases),
+    getMedia,
   )
-  return { bytes, missing }
 }
 
 export interface ReadBackup {
@@ -79,30 +66,17 @@ export interface ReadBackup {
  * geprüft — beschädigte oder fremde Dateien werden nicht übernommen.
  */
 export async function readBackup(bytes: Uint8Array): Promise<ReadBackup> {
-  let entries: Unzipped
-  try {
-    entries = await new Promise<Unzipped>((resolve, reject) =>
-      unzip(bytes, (err, data) => (err ? reject(err) : resolve(data))),
-    )
-  } catch {
-    throw new BackupError('not-zip', 'Keine gültige ZIP-Datei.')
-  }
+  const entries = await unzipBytes(bytes)
+  if (!entries) throw new BackupError('not-zip', 'Keine gültige ZIP-Datei.')
   const json = entries[SNAPSHOT_FILE]
-  if (!json) throw new BackupError('no-snapshot', `${SNAPSHOT_FILE} fehlt in der Sicherung.`)
-  const snapshot = deserialize(strFromU8(json))
-
-  const media = new Map<string, Blob>()
-  const prefix = `${MEDIA_DIR}/`
-  for (const [path, data] of Object.entries(entries)) {
-    if (!path.startsWith(prefix)) continue
-    const name = path.slice(prefix.length)
-    const dot = name.lastIndexOf('.')
-    const hash = dot > 0 ? name.slice(0, dot) : name
-    if (!isMediaHash(hash)) continue
-    if ((await sha256Hex(data)) !== hash) continue // beschädigt
-    const ext = dot > 0 ? name.slice(dot + 1) : ''
-    media.set(hash, new Blob([data as BlobPart], { type: mimeForExtension(ext) }))
+  if (!json) {
+    if (entries[PACKAGE_FILE]) {
+      throw new BackupError('is-package', 'Das ist ein Paket, keine Sicherung.')
+    }
+    throw new BackupError('no-snapshot', `${SNAPSHOT_FILE} fehlt in der Sicherung.`)
   }
+  const snapshot = deserialize(strFromU8(json))
+  const media = await readMediaEntries(entries)
   const missing = [...allReferencedHashes(snapshot.cases)].filter((h) => !media.has(h))
   return { snapshot, media, missing }
 }

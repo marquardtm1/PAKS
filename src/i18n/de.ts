@@ -223,6 +223,13 @@ export const de = {
   'practice.summary.repeatFailed': 'Nicht gewusste erneut üben',
   'practice.summary.close': 'Schließen',
   'practice.summary.openHint': 'Klick öffnet den Fall in der Vollbild-Ansicht.',
+  'backup.error.isPackage': 'Das ist ein Paket, keine Sicherung. Pakete installieren Sie über „Paket installieren …“.',
+  'package.error.notZip': 'Keine gültige ZIP-Datei. PAKS-Pakete heißen „paket-….zip“.',
+  'package.error.isBackup': 'Das ist eine Sicherung, kein Paket. Sicherungen laden Sie unter Einstellungen → „Sicherung laden …“.',
+  'package.error.noPackage': 'In der ZIP-Datei fehlt „paket.json“ — kein PAKS-Paket.',
+  'package.error.newerFormat': 'Das Paket stammt aus einer neueren PAKS-Version. Bitte aktualisieren Sie PAKS.',
+  'package.error.invalid': 'Die Paketdatei ist beschädigt oder unvollständig.',
+  'package.error.invalidMeta': 'Bitte Name, Version (z. B. 1.0) und Lizenz angeben.',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

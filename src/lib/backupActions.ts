@@ -16,7 +16,13 @@ import { mediaService } from '@/lib/persistence/mediaService'
 
 function errorText(locale: Locale, error: unknown): string {
   if (error instanceof BackupError) {
-    return translate(locale, error.code === 'not-zip' ? 'backup.error.notZip' : 'backup.error.noSnapshot')
+    const key =
+      error.code === 'not-zip'
+        ? 'backup.error.notZip'
+        : error.code === 'is-package'
+          ? 'backup.error.isPackage'
+          : 'backup.error.noSnapshot'
+    return translate(locale, key)
   }
   return error instanceof Error ? error.message : String(error)
 }

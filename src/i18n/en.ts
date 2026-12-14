@@ -190,4 +190,11 @@ export const en: Record<MessageKey, string | null> = {
   'practice.summary.repeatFailed': null,
   'practice.summary.close': null,
   'practice.summary.openHint': null,
+  'backup.error.isPackage': null,
+  'package.error.notZip': null,
+  'package.error.isBackup': null,
+  'package.error.noPackage': null,
+  'package.error.newerFormat': null,
+  'package.error.invalid': null,
+  'package.error.invalidMeta': null,
 }
