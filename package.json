@@ -6,11 +6,13 @@
   "description": "PAKS – Personal Archive & Knowledge System (lokal-first Bildarchiv für Radiologen)",
   "scripts": {
     "dev": "vite",
-    "build": "eslint . && tsc -b && vite build",
+    "build": "eslint . && tsc -b && vitest run && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -31,6 +33,7 @@
     "tailwindcss": "^4.0.0",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.61.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "vitest": "^3.2.7"
   }
 }
