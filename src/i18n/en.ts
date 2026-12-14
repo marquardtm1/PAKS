@@ -123,4 +123,8 @@ export const en: Record<MessageKey, string | null> = {
   'backup.loaded': null,
   'backup.error.notZip': null,
   'backup.error.noSnapshot': null,
+  'practice.grade.again': null,
+  'practice.grade.hard': null,
+  'practice.grade.good': null,
+  'practice.grade.easy': null,
 }

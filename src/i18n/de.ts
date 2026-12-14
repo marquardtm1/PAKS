@@ -156,6 +156,10 @@ export const de = {
   'backup.loaded': 'Sicherung geladen.',
   'backup.error.notZip': 'Keine gültige ZIP-Datei. PAKS-Sicherungen heißen „paks-sicherung-….zip“.',
   'backup.error.noSnapshot': 'In der ZIP-Datei fehlt „paks.json“ — keine PAKS-Sicherung.',
+  'practice.grade.again': 'Wieder',
+  'practice.grade.hard': 'Schwer',
+  'practice.grade.good': 'Gut',
+  'practice.grade.easy': 'Leicht',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de
