@@ -1,23 +1,36 @@
 /**
  * Das Snapshot-Format ist die „source of truth"-Struktur von PAKS.
  *
- * Ein Snapshot ist der vollständige App-Zustand (Fälle inkl. base64-Bilder,
- * Tag-Gruppen, Einstellungen) als ein serialisierbares Objekt. ALLE Persistenz-
- * Wege teilen sich dieses Format:
- *   - Weg A: Export/Import als JSON-Datei (Fallback, universell)
- *   - Weg B: lebende Datendatei via File System Access API (später, primär)
- *   - Cache: IndexedDB (Phase 1)
+ * Ein Snapshot ist der vollständige App-Zustand OHNE Bild-Bytes: Fälle (mit
+ * Verweisen auf Bilder im Bild-Speicher), Tag-Gruppen, Felder, Lernstand,
+ * Pakete, Einstellungen. Alle Persistenz-Wege teilen sich dieses Format:
+ *   - Cache: IndexedDB (immer)
+ *   - Sync-Ordner: paks.json + media/ (Weg B)
+ *   - Sicherung: ZIP mit demselben Aufbau (Weg A)
  *
- * Weil Format und Logik hier zentral liegen, ist der spätere Wechsel des
- * Persistenz-Adapters kein Umbau — nur eine andere Quelle/Senke desselben
- * Snapshots. serialize()/deserialize() sind die einzige Stelle, an der die
- * On-Disk-Repräsentation entsteht bzw. validiert/migriert wird.
+ * serialize()/deserialize() sind die einzige Stelle, an der die On-Disk-
+ * Repräsentation entsteht bzw. validiert wird.
+ *
+ * Format 2 ist ein bewusster Neuanfang: Format-1-Daten (Bilder als base64 im
+ * Fall) werden NICHT migriert, sondern abgewiesen (Datei) bzw. verworfen
+ * (Browser-Speicher, siehe discardLegacyStorage).
  */
-import type { Case, Settings, TagGroup } from '@/lib/types'
+import type {
+  Case,
+  CaseOrigin,
+  FieldDef,
+  LearningState,
+  PackageInfo,
+  Settings,
+  TagGroup,
+} from '@/lib/types'
 import { DEFAULT_LOCALE } from '@/i18n/translate'
 
-/** Bei jeder Brechung des On-Disk-Formats erhöhen und Migration in migrate() ergänzen. */
-export const CURRENT_SCHEMA_VERSION = 1
+/**
+ * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
+ * (optionale Felder) und brauchen KEINE neue Version.
+ */
+export const CURRENT_SCHEMA_VERSION = 2
 
 /** Erkennungsmarke in der Datei, um fremde JSONs früh abzuweisen. */
 export const SNAPSHOT_MAGIC = 'paks.snapshot'
@@ -30,6 +43,12 @@ export interface Snapshot {
   savedAt: string
   cases: Case[]
   tagGroups: TagGroup[]
+  /** Definition der strukturierten Textfelder. */
+  fieldDefs: FieldDef[]
+  /** Lernstand pro Fall: caseId → LearningState. */
+  learning: Record<string, LearningState>
+  /** Installierte Fallpakete. */
+  packages: PackageInfo[]
   settings: Settings
 }
 
@@ -58,6 +77,9 @@ export const DEFAULT_SETTINGS: Settings = {
   slideshowAutoDrill: true,
 }
 
+/** Herkunft „eigener Fall" — Default für alles, was der Nutzer selbst anlegt. */
+export const OWN_ORIGIN: CaseOrigin = { kind: 'own' }
+
 /** Leerer, gültiger Snapshot — Startpunkt vor dem ersten Laden/Seed. */
 export function createEmptySnapshot(): Snapshot {
   return {
@@ -66,6 +88,9 @@ export function createEmptySnapshot(): Snapshot {
     savedAt: new Date().toISOString(),
     cases: [],
     tagGroups: [],
+    fieldDefs: [],
+    learning: {},
+    packages: [],
     settings: { ...DEFAULT_SETTINGS },
   }
 }
@@ -90,8 +115,8 @@ export function serialize(snapshot: Snapshot): string {
 }
 
 /**
- * JSON-String → validierter, auf die aktuelle Version migrierter Snapshot.
- * Wirft SnapshotFormatError bei fremden/kaputten Daten.
+ * JSON-String → validierter Snapshot.
+ * Wirft SnapshotFormatError bei fremden/kaputten Daten oder anderer Formatversion.
  */
 export function deserialize(raw: string): Snapshot {
   let parsed: unknown
@@ -115,28 +140,56 @@ export function fromParsed(parsed: unknown): Snapshot {
       `Datei stammt aus einer neueren PAKS-Version (Format ${version}). Bitte App aktualisieren.`,
     )
   }
-  return migrate(parsed, version)
+  if (version < CURRENT_SCHEMA_VERSION) {
+    throw new SnapshotFormatError(
+      `Datei stammt aus einer älteren PAKS-Version (Format ${version}) und kann nicht mehr geladen werden.`,
+    )
+  }
+  return normalize(parsed)
 }
 
 /**
- * Hebt einen geparsten Snapshot auf CURRENT_SCHEMA_VERSION.
- * Phase 1 kennt nur Version 1 — künftige Brüche hier als sequentielle Schritte
- * ergänzen (v1→v2, v2→v3 …).
+ * Ergänzt fehlende Teile mit Defaults (tolerant gegenüber additiven
+ * Erweiterungen und Handbearbeitung), ohne vorhandene Werte zu verändern.
  */
-function migrate(data: Record<string, unknown>, _fromVersion: number): Snapshot {
-  // (Noch keine Migrationsschritte — Version 1 ist die erste.)
+function normalize(data: Record<string, unknown>): Snapshot {
   const base = createEmptySnapshot()
   return {
     ...base,
-    cases: Array.isArray(data.cases) ? (data.cases as Case[]) : [],
+    cases: Array.isArray(data.cases)
+      ? (data.cases as unknown[]).filter(isRecord).map(normalizeCase)
+      : [],
     tagGroups: Array.isArray(data.tagGroups)
       ? (data.tagGroups as TagGroup[])
+      : [],
+    fieldDefs: Array.isArray(data.fieldDefs)
+      ? (data.fieldDefs as FieldDef[])
+      : [],
+    learning: isRecord(data.learning)
+      ? (data.learning as Record<string, LearningState>)
+      : {},
+    packages: Array.isArray(data.packages)
+      ? (data.packages as PackageInfo[])
       : [],
     settings: isRecord(data.settings)
       ? { ...DEFAULT_SETTINGS, ...(data.settings as Partial<Settings>) }
       : { ...DEFAULT_SETTINGS },
     savedAt:
       typeof data.savedAt === 'string' ? data.savedAt : base.savedAt,
+  }
+}
+
+function normalizeCase(raw: Record<string, unknown>): Case {
+  const c = raw as unknown as Case
+  return {
+    ...c,
+    fields: isRecord(raw.fields) ? (raw.fields as Record<string, string>) : {},
+    items: Array.isArray(raw.items) ? (raw.items as Case['items']) : [],
+    origin: isRecord(raw.origin) ? (raw.origin as CaseOrigin) : OWN_ORIGIN,
+    groupValues: isRecord(raw.groupValues)
+      ? (raw.groupValues as Record<string, string[]>)
+      : {},
+    freeTags: Array.isArray(raw.freeTags) ? (raw.freeTags as string[]) : [],
   }
 }
 

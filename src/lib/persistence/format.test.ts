@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CURRENT_SCHEMA_VERSION,
+  SNAPSHOT_MAGIC,
+  SnapshotFormatError,
+  createEmptySnapshot,
+  deserialize,
+  fromParsed,
+  serialize,
+} from './format'
+import { createSeedSnapshot } from '@/lib/seed'
+
+describe('Snapshot-Format 2', () => {
+  it('übersteht serialize → deserialize unverändert (bis auf savedAt)', () => {
+    const snap = createSeedSnapshot()
+    snap.learning = { 'demo-welcome': { reviews: [{ at: 1, result: 3 }], due: 2 } }
+    snap.packages = [{ id: 'p', name: 'Paket', version: '1.0.0', installedAt: 5 }]
+    const back = deserialize(serialize(snap))
+    expect({ ...back, savedAt: '' }).toEqual({ ...snap, savedAt: '' })
+    expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+  })
+
+  it('weist Format 1 ab (keine Migration)', () => {
+    const v1 = { magic: SNAPSHOT_MAGIC, schemaVersion: 1, cases: [], tagGroups: [] }
+    expect(() => fromParsed(v1)).toThrow(SnapshotFormatError)
+    expect(() => fromParsed(v1)).toThrow(/älteren PAKS-Version/)
+  })
+
+  it('weist neuere Formate ab', () => {
+    expect(() =>
+      fromParsed({ magic: SNAPSHOT_MAGIC, schemaVersion: CURRENT_SCHEMA_VERSION + 1 }),
+    ).toThrow(/neueren PAKS-Version/)
+  })
+
+  it('weist fremde Daten und kaputtes JSON ab', () => {
+    expect(() => fromParsed({ hello: 'world' })).toThrow(SnapshotFormatError)
+    expect(() => deserialize('{kaputt')).toThrow(SnapshotFormatError)
+  })
+
+  it('ergänzt fehlende Teile mit Defaults', () => {
+    const snap = fromParsed({
+      magic: SNAPSHOT_MAGIC,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      cases: [{ id: 'a', title: 'A', created: 1, updated: 1 }],
+      settings: { theme: 'dark' },
+    })
+    expect(snap.fieldDefs).toEqual([])
+    expect(snap.learning).toEqual({})
+    expect(snap.packages).toEqual([])
+    expect(snap.settings.theme).toBe('dark')
+    expect(snap.settings.locale).toBe(createEmptySnapshot().settings.locale)
+    expect(snap.cases[0]).toMatchObject({
+      fields: {},
+      items: [],
+      origin: { kind: 'own' },
+      groupValues: {},
+      freeTags: [],
+    })
+  })
+})

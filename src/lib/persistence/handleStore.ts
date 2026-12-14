@@ -7,11 +7,13 @@
  * nach jedem Neustart per Nutzergeste neu erteilt werden (siehe filesystem.ts /
  * Reconnect-Band).
  *
- * Bewusst eine EIGENE Datenbank, getrennt vom Snapshot-Cache (`indexeddb.ts`):
- * so bleibt die Versionierung des Snapshot-Stores unberührt.
+ * Bewusst eine EIGENE Datenbank, getrennt vom Snapshot-Cache (`indexeddb.ts`).
+ * Format 2 nutzt einen neuen Namen: die in Format 1 gemerkte Datei (alte
+ * Datendatei) wird so nie wieder angesprochen oder überschrieben; die alte DB
+ * `paks-filehandle` verwirft discardLegacyStorage().
  */
 
-const DB_NAME = 'paks-filehandle'
+const DB_NAME = 'paks-v2-handles'
 const STORE_NAME = 'handles'
 const HANDLE_KEY = 'current'
 const DB_VERSION = 1

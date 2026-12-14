@@ -4,9 +4,13 @@
  * Bewusste Entscheidungen:
  * - Tag-Gruppen sind von Anfang an konfigurierbar (Feature-Priorität 1).
  *   „Modalität" und „Region" sind nur Default-Gruppen, nicht hartkodiert.
- * - Bilder liegen als Data-URL (base64) direkt am Fall. Das hält das gebündelte
- *   Datei-Format (Snapshot) selbsttragend: eine Datei = alle Daten + Bilder,
- *   identisch für Weg A (Export) und Weg B (lebende Datei).
+ * - v2: Bilder liegen NICHT mehr im Fall, sondern inhaltsadressiert (SHA-256)
+ *   im Bild-Speicher (IndexedDB `media`, später Ordner `media/`). Der Snapshot
+ *   enthält nur Verweise und bleibt dadurch klein.
+ * - v2: Texte in frei konfigurierbaren Feldern (FieldDef), Lernstand getrennt
+ *   vom Fall (Snapshot.learning), Herkunft pro Fall (eigen / Paket).
+ * - Künftige Erweiterungen nur noch additiv (optionale Felder) — kein weiterer
+ *   Formatbruch nötig.
  */
 import type { Locale } from '@/i18n/translate'
 
@@ -24,15 +28,134 @@ export interface TagGroup {
   order: number
 }
 
-/** Ein Fall: Bild + Metadaten, oder reine Notiz (ohne Bild). */
+// ── Strukturierte Felder (v2) ────────────────────────────────────────────────
+
+/**
+ * Ein frei konfigurierbares Textfeld pro Fall, z. B. „Beschreibung", „Notizen".
+ * Felder werden nie gelöscht, nur ausgeblendet — so gehen Inhalte nicht verloren.
+ */
+export interface FieldDef {
+  id: string
+  /** Anzeigename. Nutzerdaten — wird nach dem Anlegen nicht mehr übersetzt. */
+  name: string
+  /** Reihenfolge in Formular/Ansicht (kleiner = weiter oben). */
+  order: number
+  /** Mehrzeiliges Textfeld statt einzeiliger Eingabe. */
+  multiline: boolean
+  /** Sichtbare Höhe in Zeilen (nur mehrzeilig). Fehlt = Standardhöhe. */
+  rows?: number
+  /** Ausgeblendet: Werte bleiben erhalten, erscheinen aber nicht in Formular/Ansicht/Suche. */
+  hidden: boolean
+  /**
+   * Privat: bleibt in den eigenen Daten (Browser, Sync-Ordner, Sicherung), wird
+   * aber auf JEDEM Weg an andere entfernt (stripForSharing: Pakete, Bild-Export …).
+   * Hinweis: privat heißt NICHT verschlüsselt.
+   */
+  private: boolean
+}
+
+// ── Bildfolge (v2) ───────────────────────────────────────────────────────────
+
+/**
+ * Art eines Folgen-Elements:
+ *  - image:     Bild, Bytes im Bild-Speicher (`media`).
+ *  - video:     eingebettetes Video, Bytes im Bild-Speicher (`media`).
+ *  - video-ref: nur Verweis auf eine externe Videodatei (`path`), Bytes NICHT in PAKS.
+ */
+export type MediaKind = 'image' | 'video' | 'video-ref'
+
+/**
+ * Ein Element der geordneten Bildfolge eines Falls. Die Bytes liegen NICHT im
+ * Fall, sondern inhaltsadressiert im Bild-Speicher: `media` ist der SHA-256 (Hex)
+ * der Datei. Annotationen gehören zum einzelnen Bild, nicht zum Fall.
+ */
+export interface MediaItem {
+  /** Stabile ID innerhalb des Falls (für Reihenfolge/Auswahl). */
+  id: string
+  kind: MediaKind
+  /** SHA-256 der Datei (image/video). */
+  media?: string
+  /** MIME-Typ der Datei, z. B. image/png. */
+  mime?: string
+  /** SHA-256 des Vorschaubilds (Videos). */
+  poster?: string
+  /** Externer Dateipfad (nur video-ref). */
+  path?: string
+  /** Overlay-Markierungen auf DIESEM Bild (Koordinaten 0..1). */
+  annotations?: Annotation[]
+}
+
+// ── Herkunft (v2) ────────────────────────────────────────────────────────────
+
+/**
+ * Woher ein Fall stammt. Paket-Fälle sind schreibgeschützt; ihr Lernstand liegt
+ * trotzdem beim Nutzer (Snapshot.learning), damit Paket-Updates ihn nicht berühren.
+ */
+export type CaseOrigin =
+  | { kind: 'own' }
+  | {
+      kind: 'package'
+      packageId: string
+      packageVersion: string
+      /** ID des Falls im Paket — für Updates (Abgleich alter ↔ neuer Paketstand). */
+      sourceId: string
+    }
+
+/** Ein installiertes Fallpaket (Metadaten). */
+export interface PackageInfo {
+  id: string
+  name: string
+  version: string
+  /** Epoch-ms der Installation. */
+  installedAt: number
+}
+
+// ── Lernstand (v2) ───────────────────────────────────────────────────────────
+
+/** Selbstbewertung einer Antwort: 1 Wieder · 2 Schwer · 3 Gut · 4 Leicht. */
+export type ReviewResult = 1 | 2 | 3 | 4
+
+/** Eine protokollierte Antwort im Übungsmodus. */
+export interface ReviewEntry {
+  /** Epoch-ms. */
+  at: number
+  result: ReviewResult
+}
+
+/**
+ * Lernstand eines Falls. Liegt bewusst NICHT im Fall, sondern in
+ * Snapshot.learning (caseId → LearningState): Paket-Fälle sind schreibgeschützt,
+ * der Lernfortschritt aber gehört dem Nutzer.
+ */
+export interface LearningState {
+  /** Alle Antworten, chronologisch. */
+  reviews: ReviewEntry[]
+  /** Nächster Wiederholungstermin (Epoch-ms). Fehlt = noch nie geübt. */
+  due?: number
+  /** Aktueller Abstand in Tagen. */
+  intervalDays?: number
+  /** Leichtigkeitsfaktor (SM-2). */
+  ease?: number
+}
+
+/**
+ * Ein Fall: Bildfolge + Metadaten. Ohne Bilder (`items: []`) ist er ein Textfall
+ * (z. B. eine Klassifikation).
+ */
 export interface Case {
   id: string
   title: string
-  /** Beschreibung / Lernhinweis (durchsuchbar). */
+  /** Inhalte der strukturierten Felder: FieldDef.id → Text. */
+  fields: Record<string, string>
+  /** Geordnete Bildfolge; [] = Textfall. Das erste Element ist das Titelbild. */
+  items: MediaItem[]
+  /** Eigener Fall oder aus einem Paket (dann schreibgeschützt). */
+  origin: CaseOrigin
+  /** @deprecated v1-Übergang — wird in Schritt 4 durch `fields` ersetzt. */
   description: string
-  /** Persönliche Notizen, visuell abgesetzt (goldgelb), durchsuchbar. */
+  /** @deprecated v1-Übergang — wird in Schritt 4 durch `fields` ersetzt. */
   notes: string
-  /** Data-URL (base64) des Bildes; null bei reinen Notizen. */
+  /** @deprecated v1-Übergang — wird in Schritt 3 durch `items` ersetzt. */
   image: string | null
   /**
    * Zugewiesene Tag-Gruppen-Werte: groupId → gewählte Werte.
@@ -57,6 +180,7 @@ export interface Case {
    * manuell eingegeben; der Pfad bricht, wenn die Datei verschoben/umbenannt
    * wird oder auf einem anderen Rechner liegt. Schließt sich mit `videoData`
    * aus: ein Video-Fall ist entweder referenziert ODER eingebettet, nie beides.
+   * @deprecated v1-Übergang — wird in Schritt 3 durch `items` (video-ref) ersetzt.
    */
   videoPath?: string
   /**
@@ -64,6 +188,7 @@ export interface Case {
    * gespeichert (genau wie `image`) und im integrierten Player direkt abspielbar.
    * Vergrößert Datendatei/Export deutlich (Größenwarnung beim Anlegen). Gesetzt
    * ⇒ eingebetteter Video-Fall; schließt sich mit `videoPath` aus.
+   * @deprecated v1-Übergang — wird in Schritt 3 durch `items` (video) ersetzt.
    */
   videoData?: string
   /**
@@ -71,6 +196,7 @@ export interface Case {
    * daten, NICHT ins Bild eingebrannt: jederzeit zeig-/verbergbar und editierbar,
    * Originalbild bleibt unberührt. Koordinaten 0..1 relativ zum Bild, damit sie
    * bei Zoom/Skalierung am Befund sitzen. Additiv & optional (fehlt = keine).
+   * @deprecated v1-Übergang — wandert in Schritt 3 an MediaItem.annotations.
    */
   annotations?: Annotation[]
 }

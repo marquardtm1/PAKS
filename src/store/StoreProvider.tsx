@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { IndexedDBAdapter } from '@/lib/persistence/indexeddb'
+import { IndexedDBAdapter, discardLegacyStorage } from '@/lib/persistence/indexeddb'
 import { PersistenceManager } from '@/lib/persistence/manager'
 import {
   FileSystemAdapter,
@@ -248,6 +248,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
+    // Format-1-Daten (alte DBs) still verwerfen — best effort, blockiert den
+    // Start nicht und kann nicht fehlschlagen.
+    void discardLegacyStorage()
     void (async () => {
       try {
         let loaded = await persistence.load()

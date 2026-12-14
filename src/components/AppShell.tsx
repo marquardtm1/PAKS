@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
-import { uid } from '@/lib/id'
+import { createCase } from '@/lib/case'
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
@@ -264,20 +264,14 @@ export function AppShell() {
   }
 
   const handleCreate = (data: NewCaseInput) => {
-    const now = Date.now()
-    addCase({ id: uid(), ...data, created: now, updated: now })
+    addCase(createCase(data))
   }
 
   // Batch-Import: alle neuen Fälle in EINEM applyMutation einfügen (ein Persist).
   const handleBatchImport = (inputs: NewCaseInput[]) => {
     if (!inputs.length) return
     const now = Date.now()
-    const newCases = inputs.map((d, i) => ({
-      id: uid(),
-      ...d,
-      created: now + i,
-      updated: now + i,
-    }))
+    const newCases = inputs.map((d, i) => createCase(d, now + i))
     // In Auswahlreihenfolge oben einfügen (erstes Bild zuerst).
     applyMutation((s) => ({ ...s, cases: [...newCases, ...s.cases] }), {
       label:

@@ -17,6 +17,24 @@ export const de = {
   'common.close': 'Schließen',
   'common.save': 'Speichern',
   'common.delete': 'Löschen',
+
+  // ── Erststart-Inhalte (Seed). Fachbegriffe gehören hierher, nicht in den Code.
+  'seed.field.description': 'Beschreibung',
+  'seed.field.notes': 'Notizen',
+  'seed.group.region': 'Region',
+  'seed.group.region.values': 'Gehirn|Kopf/Hals|Wirbelsäule',
+  'seed.group.etiology': 'Ätiologie',
+  'seed.group.etiology.values':
+    'entwicklungsbedingt|exogen|neoplastisch|entzündlich|kardiovaskulär/hämatologisch|strukturell/funktionell',
+  'seed.welcome.title': '👋 Willkommen bei PAKS — so funktioniert es',
+  'seed.welcome.description':
+    'PAKS ist Ihr persönliches, lokales Bildarchiv & Lernsystem. Alle Daten bleiben auf Ihrem Gerät — kein Konto, keine Cloud. So legen Sie los:',
+  'seed.welcome.notes':
+    '1) Bilder importieren – per Drag & Drop, Datei-Auswahl oder Strg+V (Screenshot direkt einfügen).\n' +
+    '2) Taggen – Fälle den Kategorien links zuordnen (z. B. Region, Ätiologie). Kategorien sind in den Einstellungen frei erweiterbar.\n' +
+    '3) Annotieren – in der Großansicht (Doppelklick) Pfeile, Kreise und Rechtecke einzeichnen, beschriften und ein-/ausblenden.\n' +
+    '4) Sichern – oben rechts mit einem Ordner synchronisieren (Sync-Pfeile, Chrome/Edge) oder per Download-Pfeil eine Sicherung speichern. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen“ verloren.\n\n' +
+    'Diesen Textfall können Sie löschen, sobald Sie startklar sind (Mülleimer-Symbol auf der Kachel).',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

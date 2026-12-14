@@ -12,4 +12,14 @@ export const en: Record<MessageKey, string | null> = {
   'common.close': 'Close',
   'common.save': 'Save',
   'common.delete': 'Delete',
+
+  'seed.field.description': null,
+  'seed.field.notes': null,
+  'seed.group.region': null,
+  'seed.group.region.values': null,
+  'seed.group.etiology': null,
+  'seed.group.etiology.values': null,
+  'seed.welcome.title': null,
+  'seed.welcome.description': null,
+  'seed.welcome.notes': null,
 }
