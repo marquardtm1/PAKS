@@ -25,6 +25,7 @@ import type {
   TagGroup,
 } from '@/lib/types'
 import { DEFAULT_LOCALE } from '@/i18n/translate'
+import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 
 /**
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
@@ -180,10 +181,23 @@ function normalize(data: Record<string, unknown>): Snapshot {
 }
 
 function normalizeCase(raw: Record<string, unknown>): Case {
-  const c = raw as unknown as Case
+  // Übergang innerhalb von v2 (nur Entwicklungsstände vor Schritt 4): Fälle
+  // trugen Beschreibung/Notizen noch als eigene Felder. Sie wandern in die
+  // Standardfelder, sofern dort noch nichts steht; die alten Schlüssel fallen weg.
+  const { description, notes, ...rest } = raw
+  const fields: Record<string, string> = isRecord(raw.fields)
+    ? { ...(raw.fields as Record<string, string>) }
+    : {}
+  if (typeof description === 'string' && description.trim() && !fields[DESCRIPTION_FIELD_ID]) {
+    fields[DESCRIPTION_FIELD_ID] = description
+  }
+  if (typeof notes === 'string' && notes.trim() && !fields[NOTES_FIELD_ID]) {
+    fields[NOTES_FIELD_ID] = notes
+  }
+  const c = rest as unknown as Case
   return {
     ...c,
-    fields: isRecord(raw.fields) ? (raw.fields as Record<string, string>) : {},
+    fields,
     items: Array.isArray(raw.items) ? (raw.items as Case['items']) : [],
     origin: isRecord(raw.origin) ? (raw.origin as CaseOrigin) : OWN_ORIGIN,
     groupValues: isRecord(raw.groupValues)

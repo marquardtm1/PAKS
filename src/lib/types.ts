@@ -154,10 +154,6 @@ export interface Case {
   items: MediaItem[]
   /** Eigener Fall oder aus einem Paket (dann schreibgeschützt). */
   origin: CaseOrigin
-  /** @deprecated v1-Übergang — wird in Schritt 4 durch `fields` ersetzt. */
-  description: string
-  /** @deprecated v1-Übergang — wird in Schritt 4 durch `fields` ersetzt. */
-  notes: string
   /**
    * Zugewiesene Tag-Gruppen-Werte: groupId → gewählte Werte.
    * Mehrwertig, damit ein Fall z. B. mehrere Regionen tragen kann.

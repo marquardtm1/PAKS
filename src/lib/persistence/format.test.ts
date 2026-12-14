@@ -9,6 +9,7 @@ import {
   serialize,
 } from './format'
 import { createSeedSnapshot } from '@/lib/seed'
+import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 
 describe('Snapshot-Format 2', () => {
   it('übersteht serialize → deserialize unverändert (bis auf savedAt)', () => {
@@ -56,5 +57,21 @@ describe('Snapshot-Format 2', () => {
       groupValues: {},
       freeTags: [],
     })
+  })
+
+  it('übernimmt Beschreibung/Notizen früher Entwicklungsstände in die Standardfelder', () => {
+    const snap = fromParsed({
+      magic: SNAPSHOT_MAGIC,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      cases: [
+        { id: 'a', title: 'A', description: 'Beschr.', notes: 'Notiz' },
+        { id: 'b', title: 'B', notes: 'alt', fields: { [NOTES_FIELD_ID]: 'neu' } },
+      ],
+    })
+    expect(snap.cases[0].fields).toEqual({ [DESCRIPTION_FIELD_ID]: 'Beschr.', [NOTES_FIELD_ID]: 'Notiz' })
+    expect('notes' in snap.cases[0]).toBe(false)
+    expect('description' in snap.cases[0]).toBe(false)
+    // Vorhandene Feldwerte gewinnen.
+    expect(snap.cases[1].fields).toEqual({ [NOTES_FIELD_ID]: 'neu' })
   })
 })

@@ -101,7 +101,7 @@ export function AppShell() {
   const visibleCases = useMemo(() => {
     if (!snapshot) return []
     return sortCases(
-      filterCases(snapshot.cases, query, filter, caseSensitive),
+      filterCases(snapshot.cases, query, filter, caseSensitive, snapshot.fieldDefs),
       sortKey,
       sortDir,
     )
@@ -409,6 +409,7 @@ export function AppShell() {
           <Sidebar
             cases={snapshot.cases}
             tagGroups={snapshot.tagGroups}
+            fieldDefs={snapshot.fieldDefs}
             activeFilter={filter}
             onFilterChange={setFilter}
             mutate={applyMutation}
@@ -438,6 +439,7 @@ export function AppShell() {
           cases={visibleCases}
           totalCases={snapshot.cases.length}
           tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
           view={view}
           onViewChange={setView}
           sortKey={snapshot.settings.sortKey}
@@ -465,6 +467,7 @@ export function AppShell() {
         <CaseFormModal
           mode="case"
           tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           onSubmit={handleCreate}
           onClose={() => setAddOpen(false)}
@@ -476,6 +479,7 @@ export function AppShell() {
           cases={viewerCases}
           index={viewerIndex}
           tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
@@ -494,9 +498,10 @@ export function AppShell() {
       {editCase && (
         <CaseFormModal
           mode={
-            isVideoCase(editCase) ? 'video' : isTextCase(editCase) ? 'note' : 'case'
+            isVideoCase(editCase) ? 'video' : isTextCase(editCase) ? 'text' : 'case'
           }
           tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           initial={editCase}
           onSubmit={(data) => updateCase(editCase.id, data)}
@@ -546,6 +551,7 @@ export function AppShell() {
         <Slideshow
           cases={slideshowCases}
           tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           updateSettings={updateSettings}
           onClose={() => setSlideshowCases(null)}

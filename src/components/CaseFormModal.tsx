@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Case, Settings, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
+import { NOTES_FIELD_ID, cleanFieldValues, visibleFields } from '@/lib/fields'
+import { FIELD_ROWS_DEFAULT } from '@/lib/fieldOps'
 import { cleanFilename, splitFilename } from '@/lib/image'
 import { extractVideoThumbnail, normalizeVideoPath } from '@/lib/video'
 import { buildItem, primaryItem } from '@/lib/caseMedia'
@@ -13,8 +15,7 @@ import { MediaDropZone } from './MediaDropZone'
 export type NewCaseInput = Pick<
   Case,
   | 'title'
-  | 'description'
-  | 'notes'
+  | 'fields'
   | 'items'
   | 'groupValues'
   | 'freeTags'
@@ -59,13 +60,63 @@ function inputClassError(hasError: boolean): string {
   ].join(' ')
 }
 
+/** Eingabe für ein strukturiertes Feld (ein- oder mehrzeilig, Höhe aus der Felddefinition). */
+function FieldInput({
+  def,
+  value,
+  onChange,
+  privateTitle,
+}: {
+  def: FieldDef
+  value: string
+  onChange: (text: string) => void
+  privateTitle: string
+}) {
+  const id = `cf-field-${def.id}`
+  const isNotes = def.id === NOTES_FIELD_ID
+  const fieldClass = isNotes
+    ? 'bg-note-bg border-note-border text-note focus:border-note w-full rounded-[var(--radius-card)] border px-2.5 py-2 text-[13px] outline-none transition-colors'
+    : inputClass
+  return (
+    <div>
+      <label
+        className={
+          isNotes
+            ? 'mb-1.5 block text-xs font-semibold tracking-[0.06em] text-[color:var(--color-note)] uppercase'
+            : labelClass
+        }
+        htmlFor={id}
+      >
+        {isNotes && '📝 '}
+        {def.name}
+        {def.private && (
+          <span className="ml-1.5 normal-case" title={privateTitle} aria-label={privateTitle}>
+            🔒
+          </span>
+        )}
+      </label>
+      {def.multiline ? (
+        <textarea
+          id={id}
+          rows={def.rows ?? FIELD_ROWS_DEFAULT}
+          className={`${fieldClass} resize-y`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input id={id} className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </div>
+  )
+}
+
 /** Kurzer roter Hinweistext unter einem Pflichtfeld; rendert nichts ohne Fehler. */
 function FieldHint({ message }: { message?: string }) {
   if (!message) return null
   return <p className="text-danger mt-1 text-[11px] font-medium">{message}</p>
 }
 
-type FormRegister = 'case' | 'note' | 'video'
+export type FormRegister = 'case' | 'text' | 'video'
 
 type DropZoneId = 'image' | 'embed' | 'videoForThumbnail' | 'thumbnail'
 const ZONE_KIND: Record<DropZoneId, 'image' | 'video'> = {
@@ -78,7 +129,6 @@ const ZONE_KIND: Record<DropZoneId, 'image' | 'video'> = {
 const REGISTER_TABS: { key: FormRegister; label: string }[] = [
   { key: 'case', label: '🩻 Bild' },
   { key: 'video', label: '🎬 Video' },
-  { key: 'note', label: '📝 Notiz' },
 ]
 
 /** Video-Untermodus: eingebettet (abspielbar) oder per Pfad referenziert. */
@@ -93,9 +143,9 @@ const EMBED_WARN_BYTES = 50 * 1024 * 1024
 
 /**
  * Anlege-/Bearbeiten-Formular mit drei Registern: Bild (mit Bild), Video
- * (Verweis + Vorschaubild) und Notiz (ohne Bild). Das aktive Register ist
- * interner Zustand und beim Wechsel verlustfrei: alle gemeinsamen Felder
- * (Titel, Beschreibung, Notizen, Tags) sowie Bild und Video-Pfad bleiben
+ * (Verweis + Vorschaubild) und Textfall (ohne Bild). Das aktive Register ist
+ * interner Zustand und beim Wechsel verlustfrei: alle gemeinsamen Angaben
+ * (Titel, Textfelder, Tags) sowie Bild und Video-Pfad bleiben
  * erhalten; erst beim Speichern bestimmt das aktive Register die Endform des
  * Falls. `mode` ist nur das Start-Register (Default beim Neuanlegen: Bild;
  * beim Bearbeiten: das zum Fall passende Register). Tag-Gruppen werden
@@ -104,6 +154,7 @@ const EMBED_WARN_BYTES = 50 * 1024 * 1024
 export function CaseFormModal({
   mode,
   tagGroups,
+  fieldDefs,
   settings,
   initial,
   onSubmit,
@@ -111,6 +162,7 @@ export function CaseFormModal({
 }: {
   mode: FormRegister
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   settings: Settings
   /** Vorhandener Fall zum Bearbeiten; gesetzt → Edit-Modus (Felder vorbefüllt). */
   initial?: Case
@@ -119,15 +171,20 @@ export function CaseFormModal({
 }) {
   // Aktives Register als interner Zustand → Tab-Wechsel ohne Datenverlust.
   const [register, setRegister] = useState<FormRegister>(mode)
-  const isNote = register === 'note'
+  const isNote = register === 'text'
   const isVideo = register === 'video'
   const isEditing = initial != null
   const t = useT()
   // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
   const initialItem = initial ? primaryItem(initial) : undefined
   const [title, setTitle] = useState(initial?.title ?? '')
-  const [description, setDescription] = useState(initial?.description ?? '')
-  const [notes, setNotes] = useState(initial?.notes ?? '')
+  // Werte ALLER Felder des Falls — auch ausgeblendeter: Sie werden nicht
+  // angezeigt, aber unverändert mitgespeichert (nichts geht verloren).
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => ({
+    ...(initial?.fields ?? {}),
+  }))
+  const setFieldValue = (id: string, text: string) =>
+    setFieldValues((prev) => ({ ...prev, [id]: text }))
   // Bild (Register Bild) bzw. Vorschaubild (Register Video) — beides als
   // Verweis auf eine bereits im Bild-Speicher abgelegte Datei.
   const [image, setImage] = useState<StoredRef | null>(() => {
@@ -211,7 +268,11 @@ export function CaseFormModal({
     // Titel/Notizen aus dem Dateinamen vorbelegen, solange noch leer (nicht
     // überschreiben, falls der Nutzer bereits getippt hat).
     setTitle((prev) => (prev.trim() ? prev : splitTitle))
-    setNotes((prev) => (prev.trim() ? prev : splitNotes))
+    if (splitNotes) {
+      setFieldValues((prev) =>
+        prev[NOTES_FIELD_ID]?.trim() ? prev : { ...prev, [NOTES_FIELD_ID]: splitNotes },
+      )
+    }
   }
 
   // Vorschaubild im Video-Modus manuell setzen (Screenshot per Upload/Paste) —
@@ -427,11 +488,9 @@ export function CaseFormModal({
     const trimmedPath = normalizeVideoPath(videoPath)
     const embedding = isVideo && videoMode === 'embed'
     const referencing = isVideo && videoMode === 'reference'
-    // Notiz-Register speichert kein Bild — vor versehentlichem Bildverlust warnen.
+    // Textfall-Register speichert kein Bild — vor versehentlichem Bildverlust warnen.
     if (isNote && image) {
-      const ok = window.confirm(
-        'Im Notiz-Register wird kein Bild gespeichert — das eingefügte Bild geht verloren. Trotzdem als reine Notiz speichern?',
-      )
+      const ok = window.confirm(t('caseForm.textCaseDropsImageConfirm'))
       if (!ok) return
     }
     // Bildfolge aus dem aktiven Register bauen. Weitere Folgen-Elemente (später:
@@ -460,8 +519,7 @@ export function CaseFormModal({
     }
     onSubmit({
       title: title.trim(),
-      description: description.trim(),
-      notes: notes.trim(),
+      fields: cleanFieldValues(fieldValues),
       items,
       groupValues: cleanedGroups,
       freeTags,
@@ -481,12 +539,12 @@ export function CaseFormModal({
           ? isVideo
             ? 'Video-Fall bearbeiten'
             : isNote
-              ? 'Notiz bearbeiten'
+              ? t('caseForm.titleEditText')
               : 'Fall bearbeiten'
           : isVideo
             ? 'Neuer Video-Fall'
             : isNote
-              ? 'Neue Notiz'
+              ? t('caseForm.titleNewText')
               : 'Neuer Fall'
       }
       onClose={onClose}
@@ -502,7 +560,7 @@ export function CaseFormModal({
       <div className="flex flex-col gap-3.5 p-5">
         {/* Register-Umschalter — Wechsel ist verlustfrei (siehe submit). */}
         <div className="bg-bg border-border flex gap-1 rounded-[var(--radius-card)] border p-1">
-          {REGISTER_TABS.map(({ key, label }) => (
+          {[...REGISTER_TABS, { key: 'text' as const, label: t('caseForm.registerText') }].map(({ key, label }) => (
             <button
               key={key}
               type="button"
@@ -766,34 +824,18 @@ export function CaseFormModal({
           )
         })}
 
-        <div>
-          <label className={labelClass} htmlFor="cf-desc">
-            Beschreibung / Lernhinweis
-          </label>
-          <textarea
-            id="cf-desc"
-            className={`${inputClass} min-h-[70px] resize-y`}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Typische Befundmerkmale, Fallstricke, DD …"
+        {/* Strukturierte Felder (Einstellungen → Felder): sichtbare in ihrer
+            Reihenfolge; ausgeblendete werden nicht gezeigt, ihre Werte aber
+            unverändert mitgespeichert. Das Notizfeld behält sein Goldgelb. */}
+        {visibleFields(fieldDefs).map((def) => (
+          <FieldInput
+            key={def.id}
+            def={def}
+            value={fieldValues[def.id] ?? ''}
+            onChange={(text) => setFieldValue(def.id, text)}
+            privateTitle={t('caseForm.privateField')}
           />
-        </div>
-
-        <div>
-          <label
-            className="mb-1.5 block text-xs font-semibold tracking-[0.06em] text-[color:var(--color-note)] uppercase"
-            htmlFor="cf-notes"
-          >
-            📝 Persönliche Notizen
-          </label>
-          <textarea
-            id="cf-notes"
-            className="bg-note-bg border-note-border text-note focus:border-note min-h-[90px] w-full resize-y rounded-[var(--radius-card)] border px-2.5 py-2 text-[13px] outline-none transition-colors"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Eigene Gedanken, Erinnerungshaken, persönliche Merkhilfen …"
-          />
-        </div>
+        ))}
 
         <div>
           <label className={labelClass} htmlFor="cf-tag">

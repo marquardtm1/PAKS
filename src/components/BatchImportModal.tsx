@@ -3,6 +3,7 @@ import type { Settings, TagGroup } from '@/lib/types'
 import { uid } from '@/lib/id'
 import { cleanFilename, splitFilename } from '@/lib/image'
 import { buildItem } from '@/lib/caseMedia'
+import { NOTES_FIELD_ID, cleanFieldValues } from '@/lib/fields'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { Modal, ModalButton } from './Modal'
@@ -126,8 +127,8 @@ export function BatchImportModal({
     }
     const cases: NewCaseInput[] = items.map((it) => ({
       title: it.title.trim() || it.filename,
-      description: '',
-      notes: it.notes,
+      // Aus dem Dateinamen abgeleitete Notizen landen im Standardfeld „Notizen".
+      fields: cleanFieldValues({ [NOTES_FIELD_ID]: it.notes }),
       items: [buildItem({ kind: 'image', media: it.media, mime: it.mime })],
       groupValues: cleanedGroups,
       freeTags: [],

@@ -13,8 +13,6 @@ export type NewCaseData = Pick<Case, 'title'> &
 /** Neuer eigener Fall mit frischer ID und Zeitstempel `now`. */
 export function createCase(data: NewCaseData, now = Date.now()): Case {
   return {
-    description: '',
-    notes: '',
     groupValues: {},
     freeTags: [],
     fields: {},

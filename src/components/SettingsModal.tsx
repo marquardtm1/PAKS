@@ -1,5 +1,19 @@
 import { useRef, useState } from 'react'
-import type { Settings, TagGroup } from '@/lib/types'
+import type { FieldDef, Settings, TagGroup } from '@/lib/types'
+import {
+  FIELD_ROWS_DEFAULT,
+  FIELD_ROWS_MAX,
+  FIELD_ROWS_MIN,
+  addField,
+  moveField,
+  renameField,
+  setFieldHidden,
+  setFieldMultiline,
+  setFieldPrivate,
+  setFieldRows,
+} from '@/lib/fieldOps'
+import { NOTES_FIELD_ID, orderedFields } from '@/lib/fields'
+import { useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
   addGroup,
@@ -79,6 +93,10 @@ export function SettingsModal({
         >
           + Gruppe hinzufügen
         </button>
+
+        <hr className="border-border my-2" />
+
+        <FieldSettings fieldDefs={snapshot.fieldDefs} mutate={applyMutation} />
 
         <hr className="border-border my-2" />
 
@@ -386,13 +404,14 @@ function ViewerSettings({
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
 }) {
+  const t = useT()
   return (
     <div className="flex flex-col gap-3">
       <h3 className={sectionHeadingClass}>Vollbild-Ansicht</h3>
       <p className="text-text-muted text-xs leading-relaxed">
-        Bestimmt, ob das Notizfeld unter dem Bild beim Öffnen eines Falls
-        standardmäßig auf- oder zugeklappt ist. In der Ansicht selbst lässt es
-        sich jederzeit per Klick auf die Kopfzeile umschalten.
+        Bestimmt, ob die Textfelder unter dem Bild beim Öffnen eines Falls
+        standardmäßig auf- oder zugeklappt sind. In der Ansicht selbst lässt sich
+        das jederzeit per Klick auf die Kopfzeile umschalten.
       </p>
       <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
         <input
@@ -400,7 +419,7 @@ function ViewerSettings({
           checked={settings.notesExpandedByDefault}
           onChange={(e) => updateSettings({ notesExpandedByDefault: e.target.checked })}
         />
-        Notizfeld standardmäßig aufgeklappt
+        {t('settings.viewer.fieldsExpanded')}
       </label>
     </div>
   )
@@ -629,6 +648,136 @@ function GroupEditor({
           placeholder="+ Wert"
           className="bg-bg border-border text-text focus:border-accent w-[80px] rounded-[3px] border px-1.5 py-0.5 text-[11px] outline-none"
         />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Feldverwaltung: strukturierte Textfelder pro Fall. Name, Reihenfolge, ein-
+ * oder mehrzeilig, Höhe, ausgeblendet, privat. Kein Löschen — ausblenden
+ * erhält die Inhalte. Alles über reine Snapshot-Transforms (fieldOps) →
+ * undo-fähig und automatisch gespeichert.
+ */
+function FieldSettings({ fieldDefs, mutate }: { fieldDefs: FieldDef[]; mutate: Mutate }) {
+  const t = useT()
+  const ordered = orderedFields(fieldDefs)
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className={sectionHeadingClass}>{t('settings.fields.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.fields.intro')}</p>
+
+      {ordered.map((def, i) => (
+        <FieldEditor
+          key={def.id}
+          def={def}
+          isFirst={i === 0}
+          isLast={i === ordered.length - 1}
+          mutate={mutate}
+        />
+      ))}
+
+      <button
+        type="button"
+        onClick={() => mutate((s) => addField(s, t('settings.fields.newName')))}
+        className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
+      >
+        {t('settings.fields.add')}
+      </button>
+      <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+        🔒 {t('settings.fields.privateHint')}
+      </p>
+    </div>
+  )
+}
+
+function FieldEditor({
+  def,
+  isFirst,
+  isLast,
+  mutate,
+}: {
+  def: FieldDef
+  isFirst: boolean
+  isLast: boolean
+  mutate: Mutate
+}) {
+  const t = useT()
+  const isNotes = def.id === NOTES_FIELD_ID
+  return (
+    <div
+      className={[
+        'border-border bg-surface-2 rounded-[var(--radius-card)] border p-3',
+        def.hidden ? 'opacity-60' : '',
+      ].join(' ')}
+    >
+      <div className="flex items-center gap-2">
+        <div className="flex flex-col">
+          <ReorderButton
+            label={t('settings.fields.moveUp')}
+            disabled={isFirst}
+            onClick={() => mutate((s) => moveField(s, def.id, -1))}
+          >
+            ▲
+          </ReorderButton>
+          <ReorderButton
+            label={t('settings.fields.moveDown')}
+            disabled={isLast}
+            onClick={() => mutate((s) => moveField(s, def.id, 1))}
+          >
+            ▼
+          </ReorderButton>
+        </div>
+        {isNotes && <span aria-hidden>📝</span>}
+        <EditableText
+          value={def.name}
+          onCommit={(v) => mutate((s) => renameField(s, def.id, v))}
+          className={[
+            'bg-bg border-border focus:border-accent flex-1 rounded-[var(--radius-card)] border px-2 py-1.5 text-[13px] font-semibold outline-none',
+            isNotes ? 'text-note' : 'text-text',
+          ].join(' ')}
+          placeholder={t('settings.fields.namePlaceholder')}
+        />
+      </div>
+
+      <div className="text-text-muted mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-9 text-xs">
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={def.multiline}
+            onChange={(e) => mutate((s) => setFieldMultiline(s, def.id, e.target.checked))}
+          />
+          {t('settings.fields.multiline')}
+        </label>
+        {def.multiline && (
+          <label className="flex items-center gap-1.5">
+            {t('settings.fields.rows')}
+            <input
+              type="number"
+              min={FIELD_ROWS_MIN}
+              max={FIELD_ROWS_MAX}
+              value={def.rows ?? FIELD_ROWS_DEFAULT}
+              onChange={(e) => mutate((s) => setFieldRows(s, def.id, Number(e.target.value)))}
+              className="bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
+            />
+          </label>
+        )}
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={def.hidden}
+            onChange={(e) => mutate((s) => setFieldHidden(s, def.id, e.target.checked))}
+          />
+          {t('settings.fields.hidden')}
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={def.private}
+            onChange={(e) => mutate((s) => setFieldPrivate(s, def.id, e.target.checked))}
+          />
+          🔒 {t('settings.fields.private')}
+        </label>
       </div>
     </div>
   )

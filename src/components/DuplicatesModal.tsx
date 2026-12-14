@@ -12,6 +12,9 @@ import {
   metadataLoss,
   type DuplicateGroup,
 } from '@/lib/duplicates'
+import { leadText } from '@/lib/fields'
+import { useT } from '@/i18n/useT'
+import { useStore } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { TagChip } from './TagChip'
 
@@ -41,6 +44,7 @@ export function DuplicatesModal({
   applyMutation: Mutate
   onClose: () => void
 }) {
+  const t = useT()
   const [status, setStatus] = useState<'scanning' | 'done' | 'error'>('scanning')
   const [groups, setGroups] = useState<DuplicateGroup[]>([])
   // Behalten-Auswahl je Gruppe (Schlüssel = Gruppen-Hash → Fall-ID).
@@ -158,7 +162,7 @@ export function DuplicatesModal({
                 checked={globalMerge}
                 onChange={(e) => setGlobalMergeAll(e.target.checked)}
               />
-              Tags &amp; Notizen übernehmen — Standard für alle Gruppen
+              {t('duplicates.mergeAll')}
               {anyLoss && <span className="text-accent"> (empfohlen)</span>}
             </label>
             <div className="flex gap-2">
@@ -256,6 +260,7 @@ function DeleteConfirmView({
   mergedLossCount: number
   lossGroupCount: number
 }) {
+  const t = useT()
   return (
     <div className="flex flex-col gap-3 p-5">
       <p className="text-text text-[13px]">
@@ -264,9 +269,9 @@ function DeleteConfirmView({
       </p>
       <div className="border-border bg-surface-2 max-h-[45vh] overflow-y-auto rounded-[var(--radius-card)] border">
         <ul className="divide-border divide-y">
-          {titles.map((t, i) => (
-            <li key={i} className="text-text truncate px-3 py-1.5 text-[13px]" title={t}>
-              {t}
+          {titles.map((title, i) => (
+            <li key={i} className="text-text truncate px-3 py-1.5 text-[13px]" title={title}>
+              {title}
             </li>
           ))}
         </ul>
@@ -276,8 +281,10 @@ function DeleteConfirmView({
           {mergedLossCount === 0
             ? `In keiner von ${lossGroupCount} Gruppe(n) mit zusätzlichen Metadaten ` +
               `werden diese übernommen — sie gehen verloren.`
-            : `In ${mergedLossCount} von ${lossGroupCount} Gruppe(n) mit zusätzlichen ` +
-              `Metadaten werden Tags & Notizen auf den behaltenen Fall übertragen.`}
+            : t('duplicates.mergedSummary', {
+                merged: mergedLossCount,
+                total: lossGroupCount,
+              })}
         </p>
       )}
       <p className="text-text-muted text-xs">Rückgängig per Strg+Z möglich.</p>
@@ -306,6 +313,7 @@ function DuplicateGroupView({
   onKeep: (id: string) => void
   onToggleMerge: (v: boolean) => void
 }) {
+  const t = useT()
   const lossActive = hasOthers && hasLoss(loss)
 
   return (
@@ -338,17 +346,17 @@ function DuplicateGroupView({
               checked={merge}
               onChange={(e) => onToggleMerge(e.target.checked)}
             />
-            Tags &amp; Notizen dieser Gruppe übernehmen
+            {t('duplicates.mergeGroup')}
           </label>
           <div className={merge ? 'text-text mt-1' : 'text-danger mt-1'}>
             {merge ? '↪ Wird übernommen' : '⚠ Geht beim Löschen verloren'}:{' '}
             {loss.tags.length > 0 && (
               <>
                 Tags <span className="font-semibold">{loss.tags.join(', ')}</span>
-                {loss.notes && ' · '}
+                {loss.texts && ' · '}
               </>
             )}
-            {loss.notes && <span className="font-semibold">Notiz</span>}
+            {loss.texts && <span className="font-semibold">{t('duplicates.lossTexts')}</span>}
             {!merge && (
               <span className="text-text-muted">
                 {' '}
@@ -375,7 +383,8 @@ function DuplicateCaseCard({
 }) {
   const chips = caseChips(c, tagGroups)
   const coverUrl = useMediaUrl(coverHash(c))
-  const note = c.notes.trim()
+  const fieldDefs = useStore().snapshot?.fieldDefs ?? []
+  const note = leadText(c, fieldDefs)
   const dated = c.fileModified != null
   const dateMs = c.fileModified ?? c.created
 

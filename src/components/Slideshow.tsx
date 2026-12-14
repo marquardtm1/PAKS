@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Case, Settings, SlideshowOrder, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, Settings, SlideshowOrder, TagGroup } from '@/lib/types'
+import { filledVisibleFields } from '@/lib/fields'
+import { FieldsPanel } from './FieldTexts'
 import { caseChips } from '@/lib/tags'
 import { coverHash } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
@@ -22,12 +24,14 @@ import { TagChip } from './TagChip'
 export function Slideshow({
   cases,
   tagGroups,
+  fieldDefs,
   settings,
   updateSettings,
   onClose,
 }: {
   cases: Case[]
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
   onClose: () => void
@@ -215,7 +219,8 @@ export function Slideshow({
   if (!current) return null
 
   const chips = metaShown ? caseChips(current, tagGroups) : []
-  const hasNotes = current.notes.trim() !== ''
+  const fieldEntries = metaShown ? filledVisibleFields(current, fieldDefs) : []
+  const hasNotes = fieldEntries.length > 0
   const concealed = metaMode === 'hidden' && !revealed
 
   return (
@@ -331,27 +336,12 @@ export function Slideshow({
               ))}
             </div>
           )}
-          {hasNotes && (
-            <div className="border-border/50 border-t">
-              <button
-                type="button"
-                onClick={() => setNotesOpen((v) => !v)}
-                aria-expanded={notesOpen}
-                className="text-text-muted hover:text-text flex w-full items-center gap-2 py-2 text-left text-[13px] font-semibold tracking-[0.04em] uppercase transition-colors"
-              >
-                <span className="text-xs">{notesOpen ? '▾' : '▸'}</span>
-                📝 Notizen
-              </button>
-              {notesOpen && (
-                <div
-                  data-scrollable
-                  className="max-h-[24vh] overflow-y-auto pb-2 text-[16px] leading-relaxed whitespace-pre-wrap text-white"
-                >
-                  {current.notes}
-                </div>
-              )}
-            </div>
-          )}
+          <FieldsPanel
+            entries={fieldEntries}
+            open={notesOpen}
+            onToggle={() => setNotesOpen((v) => !v)}
+            maxHeightClass="max-h-[24vh]"
+          />
         </div>
       )}
 

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Case, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, TagGroup } from '@/lib/types'
+import { leadText, visibleNotes } from '@/lib/fields'
+import { useT } from '@/i18n/useT'
 import { caseChips } from '@/lib/tags'
 import { coverHash, isTextCase, isVideoCase, primaryAnnotations } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
@@ -25,6 +27,7 @@ import { TagChip } from './TagChip'
 export function CaseCard({
   c,
   tagGroups,
+  fieldDefs,
   selected,
   list,
   onSelect,
@@ -36,6 +39,7 @@ export function CaseCard({
 }: {
   c: Case
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   selected: boolean
   /** Listen-Modus: horizontale Zeile mit festem Thumbnail (konstante Höhe). */
   list: boolean
@@ -50,7 +54,9 @@ export function CaseCard({
   // Hervorhebung, solange ein Kategorie-Wert über der Kachel schwebt.
   const [tagDropActive, setTagDropActive] = useState(false)
   const chips = caseChips(c, tagGroups)
-  const hasNote = c.notes.trim() !== ''
+  const t = useT()
+  const hasNote = visibleNotes(c, fieldDefs) !== ''
+  const noteText = leadText(c, fieldDefs) || t('viewer.noText')
   const isVideo = isVideoCase(c)
   const hasAnnotations = primaryAnnotations(c).length > 0
   const isNote = isTextCase(c)
@@ -94,7 +100,6 @@ export function CaseCard({
   // Bilder werden im quadratischen Rahmen via object-cover zugeschnitten, statt
   // die Zeile in die Höhe zu ziehen, wie es ein vollbreites Quadrat täte).
   if (list) {
-    const noteText = c.notes.trim() || c.description.trim() || '(kein Text)'
     return (
       <button
         {...commonProps}
@@ -150,7 +155,6 @@ export function CaseCard({
   }
 
   if (isNote) {
-    const noteText = c.notes.trim() || c.description.trim() || '(kein Text)'
     return (
       <button
         {...commonProps}

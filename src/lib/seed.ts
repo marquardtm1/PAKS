@@ -92,9 +92,6 @@ function demoCases(locale: Locale): Case[] {
       fields: { [DESCRIPTION_FIELD_ID]: description, [NOTES_FIELD_ID]: notes },
       items: [],
       origin: { kind: 'own' },
-      // v1-Übergang: die Oberfläche liest bis Schritt 4 noch diese Felder.
-      description,
-      notes,
       groupValues: {},
       freeTags: [],
       created: now,

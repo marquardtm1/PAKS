@@ -1,5 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Annotation, AnnotationColor, Case, TagGroup } from '@/lib/types'
+import type { Annotation, AnnotationColor, Case, FieldDef, TagGroup } from '@/lib/types'
+import { filledVisibleFields } from '@/lib/fields'
+import { useT } from '@/i18n/useT'
+import { FieldTextList, FieldsPanel } from './FieldTexts'
 import { caseChips } from '@/lib/tags'
 import { normalizeVideoPath, toFileUrl } from '@/lib/video'
 import {
@@ -44,6 +47,7 @@ export function Lightbox({
   cases,
   index,
   tagGroups,
+  fieldDefs,
   notesDefaultOpen,
   onIndexChange,
   onEdit,
@@ -58,6 +62,7 @@ export function Lightbox({
   cases: Case[]
   index: number
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   notesDefaultOpen: boolean
   onIndexChange: (i: number) => void
   onEdit: (c: Case) => void
@@ -74,6 +79,7 @@ export function Lightbox({
   canRedo: boolean
   onClose: () => void
 }) {
+  const t = useT()
   const c = cases[index]
   // Bild-/Video-URLs aus dem Bild-Speicher (Hooks vor jedem frühen return).
   const coverUrl = useMediaUrl(c ? coverHash(c) : undefined)
@@ -327,7 +333,9 @@ export function Lightbox({
   if (!c) return null
 
   const chips = caseChips(c, tagGroups)
-  const hasNotes = c.notes.trim() !== ''
+  // Ausgefüllte, sichtbare Felder (Beschreibung, Notizen, eigene Felder).
+  const fieldEntries = filledVisibleFields(c, fieldDefs)
+  const hasNotes = fieldEntries.length > 0
   const zoomed = transform.scale > 1
 
   // Reiner Bild-Fall (kein Video): nur hier sind Annotationen möglich.
@@ -683,9 +691,16 @@ export function Lightbox({
         ) : (
           <div
             data-scrollable
-            className="max-h-full max-w-[640px] overflow-y-auto px-2 text-[16px] leading-relaxed whitespace-pre-wrap text-white"
+            className="max-h-full max-w-[640px] overflow-y-auto px-2"
           >
-            {c.notes.trim() || c.description.trim() || '(kein Text)'}
+            {hasNotes ? (
+              <FieldTextList
+                entries={fieldEntries}
+                textClassName="text-[16px] leading-relaxed text-white"
+              />
+            ) : (
+              <div className="text-[16px] text-white">{t('viewer.noText')}</div>
+            )}
           </div>
         )}
 
@@ -746,28 +761,15 @@ export function Lightbox({
             </div>
           )}
 
-          {/* Notizfeld bei Bild- und Video-Fällen mit Notiz — bei reinen Notizen
-              ist der Text bereits der zentrale Inhalt oben. */}
-          {(hasCover || isEmbeddedVideo(c)) && hasNotes && (
-            <div className="border-border/50 border-t">
-              <button
-                type="button"
-                onClick={() => setNotesOpen((v) => !v)}
-                aria-expanded={notesOpen}
-                className="text-text-muted hover:text-text flex w-full items-center gap-2 py-2.5 text-left text-[13px] font-semibold tracking-[0.04em] uppercase transition-colors"
-              >
-                <span className="text-xs">{notesOpen ? '▾' : '▸'}</span>
-                📝 Notizen
-              </button>
-              {notesOpen && (
-                <div
-                  data-scrollable
-                  className="max-h-[30vh] overflow-y-auto pb-3 text-[16px] leading-relaxed whitespace-pre-wrap text-white"
-                >
-                  {c.notes}
-                </div>
-              )}
-            </div>
+          {/* Textfelder bei Bild- und Video-Fällen — bei Textfällen sind die
+              Felder bereits der zentrale Inhalt oben. */}
+          {(hasCover || isEmbeddedVideo(c)) && (
+            <FieldsPanel
+              entries={fieldEntries}
+              open={notesOpen}
+              onToggle={() => setNotesOpen((v) => !v)}
+              maxHeightClass="max-h-[30vh]"
+            />
           )}
 
           {/* „Markierungen": eine Zeile je beschrifteter (+ gerade editierter/

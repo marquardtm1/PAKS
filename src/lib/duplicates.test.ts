@@ -28,3 +28,19 @@ describe('findDuplicateGroups', () => {
     expect(await findDuplicateGroups([one, ref1, ref2, createCase({ title: 't' })])).toEqual([])
   })
 })
+
+describe('mergeInto / metadataLoss über Felder', () => {
+  it('übernimmt Texte feldweise mit Herkunft, ohne Doppelungen', async () => {
+    const { mergeInto, metadataLoss } = await import('./duplicates')
+    const keep = createCase({ title: 'K', fields: { n: 'gleich' } })
+    const other = createCase({ title: 'O', fields: { n: 'gleich', d: 'neu', h: 'versteckt' } })
+    expect(metadataLoss(keep, [other]).texts).toBe(true)
+    const merged = mergeInto(keep, [other])
+    expect(merged.fields).toEqual({
+      n: 'gleich',
+      d: '[aus „O"]\nneu',
+      h: '[aus „O"]\nversteckt',
+    })
+    expect(metadataLoss(merged, [other]).texts).toBe(false)
+  })
+})

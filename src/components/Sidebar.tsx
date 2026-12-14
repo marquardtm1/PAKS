@@ -1,5 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Case, TagGroup, Theme } from '@/lib/types'
+import type { Case, FieldDef, TagGroup, Theme } from '@/lib/types'
+import { NOTES_FIELD_ID } from '@/lib/fields'
+import { useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
   filterEquals,
@@ -39,6 +41,7 @@ const MIN_BOTTOM_HEIGHT = 72
 export function Sidebar({
   cases,
   tagGroups,
+  fieldDefs,
   activeFilter,
   onFilterChange,
   mutate,
@@ -59,6 +62,7 @@ export function Sidebar({
 }: {
   cases: Case[]
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   activeFilter: ActiveFilter
   onFilterChange: (f: ActiveFilter) => void
   mutate: Mutate
@@ -77,7 +81,10 @@ export function Sidebar({
   bottomHeight: number
   onCommitBottomHeight: (h: number) => void
 }) {
-  const counts = viewCounts(cases)
+  const t = useT()
+  const counts = viewCounts(cases, fieldDefs)
+  // „Mit Notizen" folgt dem Notizfeld: Name wie konfiguriert, ausgeblendet → weg.
+  const notesField = fieldDefs.find((d) => d.id === NOTES_FIELD_ID && !d.hidden)
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
@@ -250,7 +257,7 @@ export function Sidebar({
             onClick={() => onFilterChange({ kind: 'videos' })}
           />
           <FilterRow
-            label="Notizen"
+            label={t('sidebar.typeText')}
             count={counts.noteOnly}
             active={activeFilter.kind === 'noteonly'}
             onClick={() => onFilterChange({ kind: 'noteonly' })}
@@ -260,12 +267,14 @@ export function Sidebar({
         {/* Block „Filter": Eigenschaften (typ-unabhängig), per Trennlinie abgesetzt. */}
         <div className="border-border mb-2 border-t pt-2">
           <ZoneLabel>Filter</ZoneLabel>
-          <FilterRow
-            label="Mit Notizen"
-            count={counts.withNotes}
-            active={activeFilter.kind === 'notes'}
-            onClick={() => onFilterChange({ kind: 'notes' })}
-          />
+          {notesField && (
+            <FilterRow
+              label={t('sidebar.withField', { name: notesField.name })}
+              count={counts.withNotes}
+              active={activeFilter.kind === 'notes'}
+              onClick={() => onFilterChange({ kind: 'notes' })}
+            />
+          )}
           <FilterRow
             label="Ohne Tags"
             count={counts.untagged}

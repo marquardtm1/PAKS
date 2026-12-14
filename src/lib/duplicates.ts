@@ -20,7 +20,7 @@ export interface DuplicateGroup {
 }
 
 /**
- * Findet Gruppen bitweise identischer Bilder im Bestand. Reine Notizen (ohne
+ * Findet Gruppen bitweise identischer Bilder im Bestand. Textfälle (ohne
  * Bild) werden ignoriert. Ergebnis: nur echte Gruppen (>= 2 Fälle), die
  * größten zuerst, damit die lohnendsten Aufräum-Fälle oben stehen.
  */
@@ -50,7 +50,8 @@ export function tagCount(c: Case): number {
   return n
 }
 
-const hasNote = (c: Case): boolean => c.notes.trim() !== ''
+/** Hat der Fall irgendeinen Feldtext (auch in ausgeblendeten Feldern)? */
+const hasText = (c: Case): boolean => Object.values(c.fields).some((t) => t.trim() !== '')
 
 /** Datum für den Tie-Break: echtes Dateidatum, sonst Anlagezeit (älter = kleiner). */
 const ageKey = (c: Case): number => c.fileModified ?? c.created
@@ -63,7 +64,7 @@ function tagLabels(c: Case): string[] {
 }
 
 /**
- * „Bestpflege"-Reihenfolge: meiste Tags zuerst, dann mit Notiz, bei Gleichstand
+ * „Bestpflege"-Reihenfolge: meiste Tags zuerst, dann mit Text, bei Gleichstand
  * der mit dem älteren Datum. Liefert den Default-Behalten-Fall einer Gruppe.
  */
 export function defaultKeepId(group: DuplicateGroup): string {
@@ -71,8 +72,8 @@ export function defaultKeepId(group: DuplicateGroup): string {
     const ta = tagCount(a)
     const tb = tagCount(b)
     if (ta !== tb) return tb - ta
-    const na = hasNote(a) ? 1 : 0
-    const nb = hasNote(b) ? 1 : 0
+    const na = hasText(a) ? 1 : 0
+    const nb = hasText(b) ? 1 : 0
     if (na !== nb) return nb - na
     return ageKey(a) - ageKey(b)
   })[0].id
@@ -82,29 +83,35 @@ export function defaultKeepId(group: DuplicateGroup): string {
 export interface MetadataLoss {
   /** Tag-Labels, die nur die zu löschenden Fälle tragen. */
   tags: string[]
-  /** true, wenn ein zu löschender Fall eine Notiz hat, die der Behaltene nicht enthält. */
-  notes: boolean
+  /**
+   * true, wenn ein zu löschender Fall in irgendeinem Feld Text hat, den der
+   * Behaltene im selben Feld nicht enthält.
+   */
+  texts: boolean
 }
 
 export function metadataLoss(keep: Case, others: Case[]): MetadataLoss {
   const keepTags = new Set(tagLabels(keep))
   const lostTags = new Set<string>()
-  let notes = false
+  let texts = false
   for (const o of others) {
     for (const t of tagLabels(o)) if (!keepTags.has(t)) lostTags.add(t)
-    const note = o.notes.trim()
-    if (note && !keep.notes.includes(note)) notes = true
+    for (const [fieldId, raw] of Object.entries(o.fields)) {
+      const text = raw.trim()
+      if (text && !(keep.fields[fieldId] ?? '').includes(text)) texts = true
+    }
   }
-  return { tags: Array.from(lostTags), notes }
+  return { tags: Array.from(lostTags), texts }
 }
 
-const hasLoss = (loss: MetadataLoss): boolean => loss.tags.length > 0 || loss.notes
+const hasLoss = (loss: MetadataLoss): boolean => loss.tags.length > 0 || loss.texts
 
 /**
- * Vereinigt Tags + Notizen der `others` in `keep`: Gruppen-Werte und freie Tags
- * werden vereinigt (keine Dubletten), Notizen aneinandergehängt (durch Leerzeile
- * getrennt, identischer Text nicht doppelt). Überschreibt nichts am Behaltenen,
- * nur Ergänzungen. `updated` wird aufgefrischt.
+ * Vereinigt Tags + Feldtexte der `others` in `keep`: Gruppen-Werte und freie
+ * Tags werden vereinigt (keine Dubletten), Texte feldweise aneinandergehängt
+ * (durch Leerzeile getrennt, identischer Text nicht doppelt) — in ALLEN Feldern,
+ * auch ausgeblendeten, damit nichts verloren geht. Überschreibt nichts am
+ * Behaltenen, nur Ergänzungen. `updated` wird aufgefrischt.
  */
 export function mergeInto(keep: Case, others: Case[]): Case {
   const groupValues: Record<string, string[]> = {}
@@ -112,7 +119,10 @@ export function mergeInto(keep: Case, others: Case[]): Case {
     groupValues[gid] = [...vals]
   }
   const freeTags = [...keep.freeTags]
-  const noteParts = keep.notes.trim() ? [keep.notes.trim()] : []
+  const parts: Record<string, string[]> = {}
+  for (const [fieldId, raw] of Object.entries(keep.fields)) {
+    if (raw.trim()) parts[fieldId] = [raw.trim()]
+  }
 
   for (const o of others) {
     for (const [gid, vals] of Object.entries(o.groupValues)) {
@@ -120,16 +130,22 @@ export function mergeInto(keep: Case, others: Case[]): Case {
       for (const v of vals) if (!target.includes(v)) target.push(v)
     }
     for (const t of o.freeTags) if (!freeTags.includes(t)) freeTags.push(t)
-    const note = o.notes.trim()
-    // Übernommene Notiz mit Quell-Titel als Präfix versehen, damit später
-    // nachvollziehbar bleibt, von welchem Duplikat der Teil stammt.
-    if (note && !noteParts.some((p) => p.includes(note))) {
-      const source = o.title.trim() || '(ohne Titel)'
-      noteParts.push(`[aus „${source}"]\n${note}`)
+    for (const [fieldId, raw] of Object.entries(o.fields)) {
+      const text = raw.trim()
+      if (!text) continue
+      const target = parts[fieldId] ?? (parts[fieldId] = [])
+      // Übernommenen Text mit Quell-Titel als Präfix versehen, damit später
+      // nachvollziehbar bleibt, von welchem Duplikat der Teil stammt.
+      if (!target.some((p) => p.includes(text))) {
+        const source = o.title.trim() || '(ohne Titel)'
+        target.push(`[aus „${source}"]\n${text}`)
+      }
     }
   }
 
-  return { ...keep, groupValues, freeTags, notes: noteParts.join('\n\n'), updated: Date.now() }
+  const fields: Record<string, string> = {}
+  for (const [fieldId, list] of Object.entries(parts)) fields[fieldId] = list.join('\n\n')
+  return { ...keep, groupValues, freeTags, fields, updated: Date.now() }
 }
 
-export { hasNote, hasLoss }
+export { hasText, hasLoss }

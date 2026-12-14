@@ -1,4 +1,4 @@
-import type { Case, SortDir, SortKey, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, SortDir, SortKey, TagGroup } from '@/lib/types'
 import { CaseCard } from './CaseCard'
 import type { TagDragData } from '@/lib/dnd'
 
@@ -16,6 +16,7 @@ export function CaseGrid({
   cases,
   totalCases,
   tagGroups,
+  fieldDefs,
   view,
   onViewChange,
   sortKey,
@@ -37,6 +38,7 @@ export function CaseGrid({
   cases: Case[]
   totalCases: number
   tagGroups: TagGroup[]
+  fieldDefs: FieldDef[]
   view: ViewMode
   onViewChange: (v: ViewMode) => void
   sortKey: SortKey
@@ -188,6 +190,7 @@ export function CaseGrid({
               key={c.id}
               c={c}
               tagGroups={tagGroups}
+              fieldDefs={fieldDefs}
               selected={selectedIds.has(c.id)}
               list={view === 'list'}
               onSelect={onCardSelect}

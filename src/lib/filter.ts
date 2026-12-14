@@ -2,8 +2,9 @@
  * Reine Filter-/Such-Logik. Keine UI, kein State — nur Eingabe → Ausgabe,
  * damit sie testbar bleibt und Header/Sidebar/Grid dieselbe Quelle teilen.
  */
-import type { Case } from '@/lib/types'
+import type { Case, FieldDef } from '@/lib/types'
 import { isImageCase, isTextCase, isVideoCase } from '@/lib/caseMedia'
+import { searchableFieldTexts, visibleNotes } from '@/lib/fields'
 
 /**
  * Welcher Sidebar-Filter aktiv ist. Zwei Familien, die sich (vorerst) gegenseitig
@@ -43,17 +44,24 @@ export function filterEquals(a: ActiveFilter, b: ActiveFilter): boolean {
   return true
 }
 
-/** Alle Suchziele eines Falls als ein Textblock (Schreibung erhalten). */
-function searchableText(c: Case): string {
+/**
+ * Alle Suchziele eines Falls als ein Textblock (Schreibung erhalten): Titel,
+ * die SICHTBAREN Felder, freie Tags und Kategorie-Werte. Ausgeblendete Felder
+ * werden nicht durchsucht.
+ */
+function searchableText(c: Case, fieldDefs: FieldDef[]): string {
   const groupValues = Object.values(c.groupValues).flat()
-  return [c.title, c.description, c.notes, ...c.freeTags, ...groupValues].join('\n')
+  return [c.title, ...searchableFieldTexts(c, fieldDefs), ...c.freeTags, ...groupValues].join(
+    '\n',
+  )
 }
 
 export function filterCases(
   cases: Case[],
   query: string,
   filter: ActiveFilter,
-  caseSensitive = false,
+  caseSensitive: boolean,
+  fieldDefs: FieldDef[],
 ): Case[] {
   const raw = query.trim()
   // Teilwortsuche in beiden Modi; bei caseSensitive ohne Schreibungs-Normalisierung,
@@ -61,7 +69,7 @@ export function filterCases(
   const q = caseSensitive ? raw : raw.toLowerCase()
   return cases.filter((c) => {
     if (q) {
-      const text = searchableText(c)
+      const text = searchableText(c, fieldDefs)
       const haystack = caseSensitive ? text : text.toLowerCase()
       if (!haystack.includes(q)) return false
     }
@@ -77,7 +85,7 @@ export function filterCases(
         // Textfall: weder Bild noch Video.
         return isTextCase(c)
       case 'notes':
-        return c.notes.trim() !== ''
+        return visibleNotes(c, fieldDefs) !== ''
       case 'untagged':
         return isUntagged(c)
       case 'group':
@@ -96,7 +104,7 @@ export interface ViewCounts {
   untagged: number
 }
 
-export function viewCounts(cases: Case[]): ViewCounts {
+export function viewCounts(cases: Case[], fieldDefs: FieldDef[]): ViewCounts {
   let images = 0
   let videos = 0
   let noteOnly = 0
@@ -107,7 +115,7 @@ export function viewCounts(cases: Case[]): ViewCounts {
     if (isVideoCase(c)) videos++
     else if (isImageCase(c)) images++
     else noteOnly++
-    if (c.notes.trim() !== '') withNotes++
+    if (visibleNotes(c, fieldDefs) !== '') withNotes++
     if (isUntagged(c)) untagged++
   }
   return { all: cases.length, images, videos, noteOnly, withNotes, untagged }

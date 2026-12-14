@@ -38,6 +38,43 @@ export const de = {
     '✓ Video eingebettet — im Detail abspielbar. Andere Datei wählen zum Ersetzen.',
   'caseForm.videoEmbeddedWithSize':
     '✓ Video eingebettet (~{mb} MB) — im Detail abspielbar. Andere Datei wählen zum Ersetzen.',
+  'caseForm.registerText': '📝 Textfall',
+  'caseForm.titleNewText': 'Neuer Textfall',
+  'caseForm.titleEditText': 'Textfall bearbeiten',
+  'caseForm.textCaseDropsImageConfirm':
+    'Im Register „Textfall“ wird kein Bild gespeichert — das eingefügte Bild geht verloren. Trotzdem als Textfall speichern?',
+  'caseForm.privateField': 'Privates Feld — wird nie an andere weitergegeben',
+
+  // ── Seitenleiste
+  'sidebar.typeText': 'Textfälle',
+  'sidebar.withField': 'Mit {name}',
+
+  // ── Felder in Großansicht/Diashow
+  'viewer.noText': '(kein Text)',
+
+  // ── Einstellungen: Feldverwaltung
+  'settings.fields.heading': 'Felder',
+  'settings.fields.intro':
+    'Textfelder pro Fall. Die Reihenfolge gilt für Formular und Ansicht. Felder werden nicht gelöscht, sondern ausgeblendet — ihre Inhalte bleiben erhalten und kommen beim Einblenden zurück.',
+  'settings.fields.add': '+ Feld hinzufügen',
+  'settings.fields.newName': 'Neues Feld',
+  'settings.fields.namePlaceholder': 'Feldname',
+  'settings.fields.moveUp': 'Feld nach oben',
+  'settings.fields.moveDown': 'Feld nach unten',
+  'settings.fields.multiline': 'Mehrzeilig',
+  'settings.fields.rows': 'Höhe (Zeilen)',
+  'settings.fields.hidden': 'Ausgeblendet',
+  'settings.fields.private': 'Privat',
+  'settings.fields.privateHint':
+    'Private Felder bleiben in Ihren eigenen Daten und Sicherungen, werden aber nie an andere weitergegeben (z. B. in Fallpaketen). Privat heißt nicht verschlüsselt.',
+  'settings.viewer.fieldsExpanded': 'Textfelder unter dem Bild standardmäßig aufgeklappt',
+
+  // ── Duplikate
+  'duplicates.mergeAll': 'Tags & Texte übernehmen — Standard für alle Gruppen',
+  'duplicates.mergeGroup': 'Tags & Texte dieser Gruppe übernehmen',
+  'duplicates.mergedSummary':
+    'In {merged} von {total} Gruppe(n) mit zusätzlichen Metadaten werden Tags & Texte auf den behaltenen Fall übertragen.',
+  'duplicates.lossTexts': 'Text',
 
   // ── Erststart-Inhalte (Seed). Fachbegriffe gehören hierher, nicht in den Code.
   'seed.field.description': 'Beschreibung',
