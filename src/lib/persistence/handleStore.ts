@@ -1,9 +1,8 @@
 /**
- * Persistenz des FileSystemFileHandle (Weg B).
+ * Merkt sich den verbundenen Sync-Ordner (FileSystemDirectoryHandle).
  *
- * Ein `FileSystemFileHandle` ist strukturiert-klonbar und lässt sich daher in
- * IndexedDB ablegen — so „erinnert" sich die App nach einem Reload an die zuletzt
- * verbundene Datendatei. Der Handle allein gibt aber KEIN Schreibrecht: das muss
+ * Ein Handle ist strukturiert-klonbar und lässt sich daher in IndexedDB ablegen —
+ * so „erinnert" sich die App nach einem Reload an den zuletzt verbundenen Ordner. Der Handle allein gibt aber KEIN Schreibrecht: das muss
  * nach jedem Neustart per Nutzergeste neu erteilt werden (siehe filesystem.ts /
  * Reconnect-Band).
  *
@@ -15,7 +14,8 @@
 
 const DB_NAME = 'paks-v2-handles'
 const STORE_NAME = 'handles'
-const HANDLE_KEY = 'current'
+/** Eigener Schlüssel: ein früher (Entwicklungsstand) gemerkter Datei-Handle wird ignoriert. */
+const HANDLE_KEY = 'folder'
 const DB_VERSION = 1
 
 function openDb(): Promise<IDBDatabase> {
@@ -47,7 +47,7 @@ function tx<T>(
 }
 
 /** Zuletzt verbundenen Handle merken. */
-export async function saveHandle(handle: FileSystemFileHandle): Promise<void> {
+export async function saveHandle(handle: FileSystemDirectoryHandle): Promise<void> {
   const db = await openDb()
   try {
     await tx(db, 'readwrite', (store) => store.put(handle, HANDLE_KEY))
@@ -56,16 +56,16 @@ export async function saveHandle(handle: FileSystemFileHandle): Promise<void> {
   }
 }
 
-/** Gemerkten Handle laden (null, wenn nie eine Datei verbunden war). */
-export async function loadHandle(): Promise<FileSystemFileHandle | null> {
+/** Gemerkten Ordner laden (null, wenn nie einer verbunden war). */
+export async function loadHandle(): Promise<FileSystemDirectoryHandle | null> {
   const db = await openDb()
   try {
     const stored = await tx<unknown>(db, 'readonly', (store) =>
       store.get(HANDLE_KEY),
     )
-    // Defensive: nur echte File-Handles zurückgeben.
-    if (stored && typeof (stored as FileSystemHandle).kind === 'string') {
-      return stored as FileSystemFileHandle
+    // Defensive: nur echte Ordner-Handles zurückgeben.
+    if (stored && (stored as FileSystemHandle).kind === 'directory') {
+      return stored as FileSystemDirectoryHandle
     }
     return null
   } finally {

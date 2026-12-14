@@ -1,4 +1,5 @@
 import { useStore } from '@/store/StoreProvider'
+import { useT } from '@/i18n/useT'
 
 /**
  * Kompakter Datei-Status in der Kopfzeile (Punkt + Kurztext). Zeigt nur etwas an,
@@ -10,6 +11,7 @@ import { useStore } from '@/store/StoreProvider'
  */
 export function FileSaveIndicator() {
   const { fileStatus, fileSaveState, fileName } = useStore()
+  const t = useT()
 
   if (
     fileStatus !== 'connected' &&
@@ -25,26 +27,26 @@ export function FileSaveIndicator() {
 
   if (fileStatus === 'needs-reconnect') {
     color = '#d29922'
-    label = 'Nicht synchronisiert'
+    label = t('sync.state.needsReconnect')
   } else if (fileStatus === 'error') {
     color = '#f85149'
-    label = 'Schreibfehler'
+    label = t('sync.state.error')
   } else if (fileSaveState === 'saving') {
     color = '#d29922'
-    label = 'Speichert …'
+    label = t('sync.state.saving')
     pulse = true
   } else {
     color = '#3fb950'
-    label = 'Synchronisiert'
+    label = t('sync.state.connected')
   }
 
-  // Tooltip: konkrete Datei nennen. Browser geben aus Sicherheitsgründen nur den
-  // Dateinamen preis, nicht den vollständigen Pfad (File System Access API) —
+  // Tooltip: konkreten Ordner nennen. Browser geben aus Sicherheitsgründen nur den
+  // Namen preis, nicht den vollständigen Pfad (File System Access API) —
   // das wird im Tooltip kurz erwähnt, damit der Name nicht als „falsch"
   // missverstanden wird.
   const title = fileName
-    ? `Datendatei: ${fileName}\n(Der Browser gibt nur den Dateinamen preis, nicht den vollständigen Pfad.)`
-    : 'Status der Synchronisierung'
+    ? t('sync.indicatorTitle', { name: fileName })
+    : t('sync.indicatorTitleNone')
 
   return (
     <div

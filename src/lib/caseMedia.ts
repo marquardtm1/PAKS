@@ -77,6 +77,13 @@ export function referencedHashes(c: Pick<Case, 'items'>): string[] {
   return out
 }
 
+/** Alle Bild-Schlüssel, auf die irgendein Fall verweist. */
+export function allReferencedHashes(cases: Pick<Case, 'items'>[]): Set<string> {
+  const out = new Set<string>()
+  for (const c of cases) for (const hash of referencedHashes(c)) out.add(hash)
+  return out
+}
+
 /** Eingaben für ein neues Folgen-Element. */
 export type NewItem =
   | { kind: 'image'; media: string; mime: string }

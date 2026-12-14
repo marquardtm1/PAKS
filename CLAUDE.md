@@ -308,6 +308,13 @@ Nach dem Zeichnen einer Annotation erscheint unter dem Bild die Beschriftungszei
 - **Ansatzpunkte (vor dem Bauen abwägen):** feste/reservierte Höhe für den Fußbereich (Liste scrollt intern) · Liste als Overlay/Seitenleiste statt im Fluss unter dem Bild · Bühnenhöhe nur bei Bildwechsel neu bemessen, nicht bei Listenänderungen.
 - Zusammenhang: Das Annotations-Overlay ist seit dem v2-Umbau exakt an die gemessene Bildgröße gebunden — ein Größensprung verschiebt also nichts gegeneinander, ist aber optisch störend.
 
+### 35. Eigene Notizen zu Paket-Fällen (eigene Ebene neben dem Fall) — ❌ OFFEN
+Gehört zur **Paket-Funktion**. Paket-Fälle sind inhaltlich schreibgeschützt (v2-Schritt 5: Titel, Felder, Bilder samt Markierungen geschützt; nur Tags änderbar). Nutzer sollen trotzdem **eigene Notizen** zu einem Paket-Fall festhalten können.
+- **Ablage:** in einer **eigenen Ebene neben dem Fall**, analog zum Lernstand (`Snapshot.learning`, caseId → Eintrag) — **nicht im Fall selbst**. So **überstehen** die Notizen jede **Paket-Aktualisierung** (die den Fall-Inhalt ersetzt).
+- **Zuordnung:** über die Fall-ID bzw. stabil über `origin.sourceId` (falls ein Update Fall-IDs neu vergibt) — beim Bau klären.
+- **Weitergabe:** persönliche Ebene → wie der Lernstand **nicht** Teil von `stripForSharing`-Ausgaben; in Sicherung/Sync-Ordner enthalten.
+- **Anzeige:** in Formular/Großansicht neben den (schreibgeschützten) Paket-Feldern, klar als „eigene Notiz" erkennbar.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).

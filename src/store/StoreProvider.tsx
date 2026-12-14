@@ -10,16 +10,18 @@ import {
 import { IndexedDBAdapter, discardLegacyStorage } from '@/lib/persistence/indexeddb'
 import { PersistenceManager } from '@/lib/persistence/manager'
 import {
-  FileSystemAdapter,
-  defaultDataFilename,
+  FolderAdapter,
+  FolderMediaMirror,
   ensureReadwritePermission,
   isAbortError,
-  supportsFileSystemAccess,
-} from '@/lib/persistence/filesystem'
+  supportsFolderSync,
+} from '@/lib/persistence/folder'
+import { mediaService } from '@/lib/persistence/mediaService'
+import { translate } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
-import { isTextCase, isVideoCase } from '@/lib/caseMedia'
+import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { protectPackageCases, pruneLearning } from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
 
@@ -72,7 +74,7 @@ function errorMessage(error: unknown): string {
  * Bilddaten zu teuer). Wirft bei Abweichung.
  */
 async function writeAndVerify(
-  adapter: FileSystemAdapter,
+  adapter: FolderAdapter,
   snapshot: Snapshot,
 ): Promise<void> {
   await adapter.save(snapshot)
@@ -83,7 +85,7 @@ async function writeAndVerify(
     readBack.tagGroups.length !== snapshot.tagGroups.length
   ) {
     throw new Error(
-      'Überprüfung nach dem Schreiben fehlgeschlagen — die Datei ist unvollständig.',
+      'Überprüfung nach dem Schreiben fehlgeschlagen — paks.json ist unvollständig.',
     )
   }
 }
@@ -155,20 +157,18 @@ interface StoreValue {
    */
   redo: () => string | null
 
-  // ── Weg B: lebende Datendatei ──────────────────────────────────────────────
-  /** Aktueller Zustand der Datei-Anbindung. */
+  // ── Weg B: Sync-Ordner (paks.json + media/) ────────────────────────────────
+  /** Aktueller Zustand der Ordner-Anbindung. */
   fileStatus: FileStatus
-  /** Name der verbundenen/zuletzt bekannten Datei (für die Anzeige). */
+  /** Name des verbundenen/zuletzt bekannten Ordners (für die Anzeige). */
   fileName: string | null
-  /** Letzte Datei-Fehlermeldung (bei fileStatus 'error'). */
+  /** Letzte Fehlermeldung (bei fileStatus 'error'). */
   fileError: string | null
-  /** Neue Datendatei anlegen und den aktuellen Stand hineinschreiben (Migration). */
-  connectNewFile: () => Promise<void>
-  /** Bestehende Datendatei öffnen und verbinden. */
-  openExistingFile: () => Promise<void>
-  /** Schreibrecht nach Reload erneut erteilen und Datei wieder anbinden. */
+  /** Ordner wählen und verbinden (leer → Stand hineinschreiben, sonst abgleichen). */
+  connectFolder: () => Promise<void>
+  /** Schreibrecht nach Reload erneut erteilen und Ordner wieder anbinden. */
   reconnectFile: () => Promise<void>
-  /** Datei-Anbindung lösen (Cache/IndexedDB bleibt source of safety). */
+  /** Ordner-Anbindung lösen (der Browser-Speicher bleibt vollständig). */
   disconnectFile: () => Promise<void>
   /** Live-Status des Datei-Schreibens (für den Indikator in der Kopfzeile). */
   fileSaveState: FileSaveState
@@ -254,7 +254,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // ── Weg B: lebende Datei ──────────────────────────────────────────────────
   const [fileStatus, setFileStatus] = useState<FileStatus>(() =>
-    supportsFileSystemAccess() ? 'none' : 'unsupported',
+    supportsFolderSync() ? 'none' : 'unsupported',
   )
   const [fileName, setFileName] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -271,6 +271,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Verhindert ein doppeltes Wiederherstellen unter StrictMode (Ref überlebt das
   // simulierte Doppel-Mount, anders als der Effekt selbst).
   const fileRestoreAttempted = useRef(false)
+  // Gab es seit dem letzten erfolgreichen Schreiben einen Fehler? Dann beim
+  // nächsten Erfolg fehlende Bilder in den Ordner nachkopieren.
+  const hadFileErrorRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -425,31 +428,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return entry.label
   }, [schedulePersist])
 
-  // Datei-Schreibfehler (z. B. Stick abgezogen): nur Status setzen — der Cache-
+  // Schreibfehler (z. B. Stick abgezogen): nur Status setzen — der Browser-
   // Spiegel hat den Stand bereits, es gehen keine Daten verloren.
   const handleFileError = useCallback((e: unknown) => {
+    hadFileErrorRef.current = true
     setFileStatus('error')
     setFileError(errorMessage(e))
     setFileSaveState('error')
   }, [])
 
-  // Manager-Callbacks einmal verdrahten. Sie feuern nur, wenn eine Datei
-  // angehängt ist (der Manager prüft das). onFileWriteSuccess hebt einen vorigen
-  // Schreibfehler auf (Auto-Recover, sobald der Stick wieder da ist).
+  // Nach einem Schreibfehler: Bilder nachkopieren, die in der Zwischenzeit nur im
+  // Browser gelandet sind (paks.json wurde soeben erfolgreich geschrieben).
+  const pushMissingMedia = useCallback(async () => {
+    const mirror = mediaService.attachedMirror
+    const current = snapshotRef.current
+    if (!mirror || !current) return
+    try {
+      await mediaService.pushTo(mirror, allReferencedHashes(current.cases))
+    } catch (e) {
+      handleFileError(e)
+    }
+  }, [handleFileError])
+
+  // Manager-Callbacks einmal verdrahten. Sie feuern nur, wenn ein Ordner
+  // verbunden ist. onFileWriteSuccess hebt einen vorigen Schreibfehler auf
+  // (Auto-Recover, sobald der Stick wieder da ist).
   useEffect(() => {
     persistence.onFileError = handleFileError
+    mediaService.onMirrorError = handleFileError
     persistence.onFileWriteStart = () => setFileSaveState('saving')
     persistence.onFileWriteSuccess = () => {
       setFileSaveState('saved')
       setFileStatus((s) => (s === 'error' ? 'connected' : s))
       setFileError(null)
+      if (hadFileErrorRef.current) {
+        hadFileErrorRef.current = false
+        void pushMissingMedia()
+      }
     }
     return () => {
       persistence.onFileError = null
+      mediaService.onMirrorError = null
       persistence.onFileWriteStart = null
       persistence.onFileWriteSuccess = null
     }
-  }, [handleFileError])
+  }, [handleFileError, pushMissingMedia])
 
   // Konflikt-Dialog als Promise: setzt den Dialog-State und wartet auf die
   // Auswahl des Nutzers (Brücke zwischen async-Verbindungsablauf und Modal).
@@ -467,162 +490,157 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     resolve?.(choice)
   }, [])
 
-  // Eine bereits berechtigte Datei anbinden: Inhalt mit dem aktuellen Stand
-  // abgleichen, bei Abweichung den Konflikt-Dialog (savedAt-informiert) zeigen,
-  // dann attachen. Gibt true zurück, wenn angebunden wurde (false = abgebrochen).
-  // Geteilt von activateHandle (Reconnect/Start) und openExistingFile.
+  /**
+   * Nicht mehr verwendete Bilder entfernen (Browser + Ordner). Nur ohne
+   * Rückgängig-Verlauf: sonst könnte Rückgängig einen gelöschten Fall ohne Bild
+   * zurückholen. In der Praxis also nur direkt nach dem Start.
+   */
+  const cleanupUnreferencedMedia = useCallback(async () => {
+    if (undoStack.current.length > 0 || redoStack.current.length > 0) return
+    const current = snapshotRef.current
+    if (!current) return
+    try {
+      const removed = await mediaService.removeUnreferenced(allReferencedHashes(current.cases))
+      if (removed.browser + removed.folder > 0) {
+        console.info(
+          `[PAKS] Nicht mehr verwendete Bilder entfernt: ${removed.browser} im Browser, ${removed.folder} im Ordner.`,
+        )
+      }
+    } catch (e) {
+      // Bereinigung ist Komfort — ein Fehler hier darf nichts blockieren.
+      console.warn('[PAKS] Bereinigung nicht verwendeter Bilder fehlgeschlagen:', e)
+    }
+  }, [])
+
+  // Einen berechtigten Ordner anbinden: Stand mit dem aktuellen abgleichen, bei
+  // Abweichung den Konflikt-Dialog zeigen, Bilder in beide Richtungen ergänzen,
+  // dann verbinden. Gibt true zurück, wenn verbunden wurde (false = abgebrochen).
+  // Reihenfolge beim Schreiben: erst Bilder, dann paks.json — der Stand im
+  // Ordner verweist so nie auf eine fehlende Datei.
   const reconcileAndAttach = useCallback(
-    async (
-      adapter: FileSystemAdapter,
-      handle: FileSystemFileHandle,
-    ): Promise<boolean> => {
+    async (dir: FileSystemDirectoryHandle): Promise<boolean> => {
       const current = snapshotRef.current
       if (!current) return false
-      const fileSnap = await adapter.load()
-      if (fileSnap == null) {
-        // Leere/neue Datei → aktuellen Stand hineinschreiben (mit Verify).
-        await writeAndVerify(adapter, current)
-      } else if (snapshotsDiffer(fileSnap, current)) {
+      const adapter = new FolderAdapter(dir)
+      const folderSnap = await adapter.load()
+      let useFolder = false
+      if (folderSnap != null && snapshotsDiffer(folderSnap, current)) {
         const choice = await askConflict({
-          fileName: handle.name,
-          fileCaseCount: fileSnap.cases.length,
-          fileSavedAt: fileSnap.savedAt,
+          fileName: dir.name,
+          fileCaseCount: folderSnap.cases.length,
+          fileSavedAt: folderSnap.savedAt,
           localCaseCount: current.cases.length,
           localSavedAt: localSavedAtRef.current,
         })
         if (choice === 'cancel') return false
-        if (choice === 'file') {
-          applyMutation(() => fileSnap, {
-            replaceAll: true,
-            recordUndo: false,
-            label: 'Datei-Stand übernommen',
-          })
-        } else {
+        useFolder = choice === 'file'
+      }
+      setFileSaveState('saving')
+      const mirror = await FolderMediaMirror.open(dir)
+      if (useFolder && folderSnap) {
+        applyMutation(() => folderSnap, {
+          replaceAll: true,
+          recordUndo: false,
+          label: 'Ordner-Stand übernommen',
+        })
+      } else {
+        await mediaService.pushTo(mirror, allReferencedHashes(current.cases))
+        // Leerer Ordner oder Browser-Stand gewählt → hineinschreiben (mit Prüfung).
+        // Gleicher Stand → paks.json bleibt, wie sie ist.
+        if (folderSnap == null || snapshotsDiffer(folderSnap, current)) {
           await writeAndVerify(adapter, current)
         }
       }
-      // (Gleicher Stand → direkt anbinden, ohne zu schreiben.)
       persistence.attachFile(adapter)
-      setFileName(handle.name)
+      mediaService.attachMirror(mirror)
+      setFileName(dir.name)
       setFileError(null)
       setFileSaveState('saved')
       setFileStatus('connected')
+      // Im Hintergrund: Bilder, die nur im Ordner liegen, in den Browser holen —
+      // damit der Browser auch nach „Synchronisierung beenden" vollständig ist.
+      const after = snapshotRef.current
+      if (after) {
+        void mediaService
+          .pullFrom(mirror, allReferencedHashes(after.cases))
+          .catch((e) => console.warn('[PAKS] Bilder aus dem Ordner übernehmen fehlgeschlagen:', e))
+      }
+      void cleanupUnreferencedMedia()
       return true
     },
-    [applyMutation, askConflict],
+    [applyMutation, askConflict, cleanupUnreferencedMedia],
   )
 
-  // Bereits berechtigte Datei (Reconnect/Start) anbinden.
-  const activateHandle = useCallback(
-    async (handle: FileSystemFileHandle) => {
-      await reconcileAndAttach(new FileSystemAdapter(handle), handle)
-    },
-    [reconcileAndAttach],
-  )
-
-  // Neue Datendatei anlegen und den aktuellen Stand hineinschreiben (Migration
-  // des Bestands). Die Quelle (IndexedDB) bleibt unangetastet, bis das Verify-
-  // Gate den Schreibvorgang bestätigt hat.
-  const connectNewFile = useCallback(async () => {
-    if (!supportsFileSystemAccess()) return
-    const current = snapshotRef.current
-    if (!current) return
+  // Ordner wählen: neuer (leerer) Ordner → aktueller Stand wird hineingeschrieben;
+  // Ordner mit paks.json → abgleichen (bei Abweichung fragt PAKS, welcher gilt).
+  // Im Auswahl-Dialog lässt sich auch direkt ein neuer Ordner anlegen.
+  const connectFolder = useCallback(async () => {
+    if (!supportsFolderSync()) return
+    if (!snapshotRef.current) return
+    const locale = snapshotRef.current.settings.locale
     try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: defaultDataFilename(),
-        types: [
-          { description: 'PAKS-Datendatei', accept: { 'application/json': ['.json'] } },
-        ],
-      })
-      const adapter = new FileSystemAdapter(handle)
-      await writeAndVerify(adapter, current)
-      await saveHandle(handle)
-      persistence.attachFile(adapter)
-      setFileName(handle.name)
-      setFileError(null)
-      setFileSaveState('saved')
-      setFileStatus('connected')
-    } catch (e) {
-      if (isAbortError(e)) return
-      setFileError(errorMessage(e))
-      window.alert('Datei konnte nicht angelegt werden: ' + errorMessage(e))
-    }
-  }, [])
-
-  // Bestehende Datei öffnen: Schreibrecht anfordern, dann über reconcileAndAttach
-  // abgleichen/anbinden (bei Abweichung Konflikt-Dialog).
-  const openExistingFile = useCallback(async () => {
-    if (!supportsFileSystemAccess()) return
-    const current = snapshotRef.current
-    if (!current) return
-    try {
-      const [handle] = await window.showOpenFilePicker({
-        multiple: false,
-        types: [
-          { description: 'PAKS-Datendatei', accept: { 'application/json': ['.json'] } },
-        ],
-      })
-      if (!handle) return
-      const permission = await ensureReadwritePermission(handle, true)
+      const dir = await window.showDirectoryPicker({ id: 'paks-sync', mode: 'readwrite' })
+      const permission = await ensureReadwritePermission(dir, true)
       if (permission !== 'granted') {
-        setFileError('Schreibrecht für die Datei wurde nicht erteilt.')
-        window.alert('Ohne Schreibrecht kann PAKS nicht mit der Datei synchronisieren.')
+        setFileError(translate(locale, 'sync.noPermission'))
+        window.alert(translate(locale, 'sync.noPermission'))
         return
       }
-      const attached = await reconcileAndAttach(new FileSystemAdapter(handle), handle)
-      if (attached) await saveHandle(handle)
+      const attached = await reconcileAndAttach(dir)
+      if (attached) await saveHandle(dir)
     } catch (e) {
       if (isAbortError(e)) return
+      setFileSaveState('idle')
       setFileError(errorMessage(e))
-      window.alert('Synchronisieren mit der Datei fehlgeschlagen: ' + errorMessage(e))
+      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e) }))
     }
   }, [reconcileAndAttach])
 
   // Nach Reload: Schreibrecht erneut anfordern (braucht die Nutzergeste dieses
-  // Klicks) und die zuletzt verbundene Datei wieder anbinden.
+  // Klicks) und den zuletzt verbundenen Ordner wieder anbinden.
   const reconnectFile = useCallback(async () => {
     try {
-      const handle = await loadHandle()
-      if (!handle) {
+      const dir = await loadHandle()
+      if (!dir) {
         setFileStatus('none')
         setFileName(null)
         return
       }
-      const permission = await ensureReadwritePermission(handle, true)
+      const permission = await ensureReadwritePermission(dir, true)
       if (permission !== 'granted') {
-        setFileName(handle.name)
+        setFileName(dir.name)
         setFileStatus('needs-reconnect')
         return
       }
-      await activateHandle(handle)
+      await reconcileAndAttach(dir)
     } catch (e) {
       setFileError(errorMessage(e))
       setFileStatus('error')
     }
-  }, [activateHandle])
+  }, [reconcileAndAttach])
 
-  // Anbindung lösen: Datei-Senke abhängen und die gemerkte Datei vergessen. Der
-  // IndexedDB-Spiegel trägt die Daten unverändert weiter. Die Manager-Callbacks
-  // bleiben gesetzt (sie feuern ohne angehängte Datei ohnehin nicht).
+  // Synchronisierung beenden: Ordner abhängen und vergessen. Der Browser-Spiegel
+  // trägt die Daten unverändert weiter.
   const disconnectFile = useCallback(async () => {
     persistence.detachFile()
+    mediaService.detachMirror()
     await clearHandle()
     setFileName(null)
     setFileError(null)
     setFileSaveState('idle')
-    setFileStatus(supportsFileSystemAccess() ? 'none' : 'unsupported')
+    setFileStatus(supportsFolderSync() ? 'none' : 'unsupported')
   }, [])
 
-  // Nach dem Cache-Load (status 'ready'): zuvor verbundene Datei wiederherstellen.
+  // Nach dem Laden (status 'ready'): zuvor verbundenen Ordner wiederherstellen.
   // Ohne Nutzergeste lässt sich das Schreibrecht nicht erzwingen — ist es nicht
   // (mehr) erteilt, wird das Reconnect-Band gezeigt (needs-reconnect). Die App
-  // läuft derweil voll aus dem Cache. Nur einmal versucht (fileRestoreAttempted).
+  // läuft derweil voll aus dem Browser. Nur einmal versucht (fileRestoreAttempted).
   useEffect(() => {
     if (status !== 'ready' || fileRestoreAttempted.current) return
     fileRestoreAttempted.current = true
-    if (!supportsFileSystemAccess()) {
-      // Kein Weg B → nichts wiederherzustellen; Status ist sofort verlässlich.
+    if (!supportsFolderSync()) {
       setFileRestoreSettled(true)
+      void cleanupUnreferencedMedia()
       return
     }
     // Einmal-Garantie liegt allein bei fileRestoreAttempted (Ref überlebt das
@@ -633,26 +651,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // wurde. StoreProvider ist ein dauerhafter Root und unmountet nicht mitten in
     // der Sitzung, daher ist der Guard unnötig.
     void (async () => {
+      let attached = false
       try {
-        const handle = await loadHandle()
-        if (!handle) return
-        const permission = await ensureReadwritePermission(handle, false)
+        const dir = await loadHandle()
+        if (!dir) return
+        const permission = await ensureReadwritePermission(dir, false)
         if (permission === 'granted') {
-          await activateHandle(handle)
+          // reconcileAndAttach räumt nach dem Verbinden selbst auf.
+          attached = await reconcileAndAttach(dir)
         } else {
-          setFileName(handle.name)
+          setFileName(dir.name)
           setFileStatus('needs-reconnect')
         }
       } catch (e) {
         setFileError(errorMessage(e))
         setFileStatus('error')
       } finally {
-        // In jedem Zweig (keine Datei / verbunden / needs-reconnect / Fehler) ist
-        // der Startversuch jetzt abgeschlossen → Start-Dialog darf entscheiden.
+        // In jedem Zweig ist der Startversuch jetzt abgeschlossen → Start-Dialog
+        // darf entscheiden. Ohne verbundenen Ordner nur den Browser bereinigen.
         setFileRestoreSettled(true)
+        if (!attached) void cleanupUnreferencedMedia()
       }
     })()
-  }, [status, activateHandle])
+  }, [status, reconcileAndAttach, cleanupUnreferencedMedia])
 
   const acceptDisclaimer = useCallback(() => {
     updateSettings({ disclaimerAccepted: true })
@@ -740,8 +761,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         fileStatus,
         fileName,
         fileError,
-        connectNewFile,
-        openExistingFile,
+        connectFolder,
         reconnectFile,
         disconnectFile,
         fileSaveState,

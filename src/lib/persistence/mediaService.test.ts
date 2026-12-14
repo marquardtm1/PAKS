@@ -9,6 +9,15 @@ beforeEach(() => {
 
 class MemoryMirror implements MediaMirror {
   files = new Map<string, Blob>()
+  has(hash: string) {
+    return this.files.has(hash)
+  }
+  hashes() {
+    return [...this.files.keys()]
+  }
+  async delete(hash: string) {
+    this.files.delete(hash)
+  }
   async put(hash: string, data: Blob) {
     this.files.set(hash, data)
   }

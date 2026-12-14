@@ -40,7 +40,14 @@ declare global {
     types?: FilePickerAcceptType[]
   }
 
+  interface DirectoryPickerOptions {
+    id?: string
+    mode?: 'read' | 'readwrite'
+    startIn?: FileSystemHandle | 'desktop' | 'documents' | 'downloads'
+  }
+
   interface Window {
+    showDirectoryPicker(options?: DirectoryPickerOptions): Promise<FileSystemDirectoryHandle>
     showOpenFilePicker(
       options?: OpenFilePickerOptions,
     ): Promise<FileSystemFileHandle[]>

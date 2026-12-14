@@ -1,8 +1,9 @@
 import type { FileConflict } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
+import { useT } from '@/i18n/useT'
 
 /**
- * Konflikt-Dialog beim Verbinden einer Datei, deren Inhalt vom aktuellen lokalen
+ * Konflikt-Dialog beim Verbinden eines Ordners, dessen Inhalt vom aktuellen lokalen
  * Stand abweicht (z. B. die Stick-Datei wurde an einem anderen Rechner neuer
  * gespeichert). Zeigt beide Seiten mit Fallzahl + Speicherzeit und hebt die
  * neuere hervor, damit der Nutzer informiert entscheidet. Bewusst KEIN
@@ -16,43 +17,41 @@ export function ConflictDialog({
   conflict: FileConflict
   onResolve: (choice: 'file' | 'local' | 'cancel') => void
 }) {
+  const t = useT()
   const fileNewer = isNewer(conflict.fileSavedAt, conflict.localSavedAt)
   const localNewer = isNewer(conflict.localSavedAt, conflict.fileSavedAt)
 
   return (
     <Modal
-      title="Unterschiedlicher Stand"
+      title={t('sync.conflict.title')}
       onClose={() => onResolve('cancel')}
       maxWidth={560}
       footer={
         <>
-          <ModalButton onClick={() => onResolve('cancel')}>Abbrechen</ModalButton>
+          <ModalButton onClick={() => onResolve('cancel')}>{t('common.cancel')}</ModalButton>
           <ModalButton onClick={() => onResolve('local')}>
-            Browser-Stand behalten
+            {t('sync.conflict.keepBrowser')}
           </ModalButton>
           <ModalButton variant="primary" onClick={() => onResolve('file')}>
-            Datei-Stand übernehmen
+            {t('sync.conflict.useFolder')}
           </ModalButton>
         </>
       }
     >
       <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-[13px] leading-relaxed">
-          Die Datei „{conflict.fileName}" unterscheidet sich vom aktuellen Stand im
-          Browser. Wählen Sie, welcher Stand gilt — der andere wird dabei
-          überschrieben. Im Zweifel: abbrechen, zuerst eine Sicherung speichern und
-          dann erneut synchronisieren.
+          {t('sync.conflict.body', { name: conflict.fileName })}
         </p>
 
         <div className="grid grid-cols-2 gap-3">
           <SideCard
-            label="Datei"
+            label={t('sync.conflict.sideFolder')}
             caseCount={conflict.fileCaseCount}
             savedAt={conflict.fileSavedAt}
             newer={fileNewer}
           />
           <SideCard
-            label="Browser"
+            label={t('sync.conflict.sideBrowser')}
             caseCount={conflict.localCaseCount}
             savedAt={conflict.localSavedAt}
             newer={localNewer}
@@ -60,9 +59,7 @@ export function ConflictDialog({
         </div>
 
         <p className="text-text-muted text-[12px] leading-relaxed opacity-80">
-          „Datei-Stand übernehmen" ersetzt den Stand im Browser durch den Inhalt
-          der Datei. „Browser-Stand behalten" überschreibt die Datei mit Ihrem
-          aktuellen Stand. In beiden Fällen wird danach synchronisiert.
+          {t('sync.conflict.explain')}
         </p>
       </div>
     </Modal>
@@ -80,6 +77,7 @@ function SideCard({
   savedAt: string | null
   newer: boolean
 }) {
+  const t = useT()
   return (
     <div
       className={[
@@ -91,15 +89,19 @@ function SideCard({
         <span className="text-text text-[13px] font-semibold">{label}</span>
         {newer && (
           <span className="text-accent text-[10px] font-semibold tracking-[0.08em] uppercase">
-            neuer
+            {t('sync.conflict.newer')}
           </span>
         )}
       </div>
       <div className="text-text mt-2 text-[13px]">
-        {caseCount} {caseCount === 1 ? 'Fall' : 'Fälle'}
+        {t(caseCount === 1 ? 'sync.conflict.caseOne' : 'sync.conflict.caseOther', {
+          count: caseCount,
+        })}
       </div>
       <div className="text-text-muted mt-0.5 text-[12px]">
-        {savedAt ? `gespeichert ${formatWhen(savedAt)}` : 'Speicherzeit unbekannt'}
+        {savedAt
+          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt) })
+          : t('sync.conflict.savedUnknown')}
       </div>
     </div>
   )

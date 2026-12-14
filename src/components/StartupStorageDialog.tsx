@@ -4,7 +4,8 @@ import { useStore } from '@/store/StoreProvider'
 import { hasOwnData } from '@/lib/seed'
 import { downloadSnapshot } from '@/lib/persistence/json'
 import { Modal, ModalButton } from './Modal'
-import { DownloadIcon } from './StorageIcons'
+import { DownloadIcon, SyncIcon } from './StorageIcons'
+import { useT } from '@/i18n/useT'
 
 /**
  * Start-Dialog beim App-Öffnen, wenn KEINE lebende Datei verbunden ist (Weg B).
@@ -22,7 +23,7 @@ import { DownloadIcon } from './StorageIcons'
  * Erscheint ausschließlich bei fileStatus 'none'/'unsupported' — bei 'connected'
  * ist alles gesichert, bei 'needs-reconnect'/'error' besitzt das Reconnect-Band
  * die Aktion (keine Doppelung). Nutzt die bestehenden Funktionen
- * (connectNewFile/openExistingFile, downloadSnapshot) — kein neuer Pfad.
+ * (connectFolder, downloadSnapshot) — kein neuer Pfad.
  */
 export function StartupStorageDialog() {
   const {
@@ -31,9 +32,9 @@ export function StartupStorageDialog() {
     fileStatus,
     fileRestoreSettled,
     updateSettings,
-    connectNewFile,
-    openExistingFile,
+    connectFolder,
   } = useStore()
+  const t = useT()
 
   const [open, setOpen] = useState(false)
   const [variant, setVariant] = useState<'welcome' | 'warning'>('welcome')
@@ -103,13 +104,9 @@ export function StartupStorageDialog() {
     setOpen(false)
   }
 
-  const onConnectNew = () => {
+  const onConnect = () => {
     ackDisclaimer()
-    void connectNewFile()
-  }
-  const onOpenExisting = () => {
-    ackDisclaimer()
-    void openExistingFile()
+    void connectFolder()
   }
   const onExport = () => {
     ackDisclaimer()
@@ -172,13 +169,13 @@ export function StartupStorageDialog() {
             </span>{' '}
             (flüchtiger Speicher) und {caseCount === 1 ? 'geht' : 'gehen'} bei
             „Browserdaten löschen" verloren. Sichern Sie {caseCount === 1 ? 'ihn' : 'sie'}{' '}
-            — am besten dauerhaft, indem Sie mit einer Datei synchronisieren.
+            — am besten dauerhaft, indem Sie mit einem Ordner synchronisieren.
           </p>
         ) : (
           <p className="text-text">
             Ihre Fälle werden vollständig <strong>lokal</strong> gespeichert — kein
             Konto, keine Cloud. Für dauerhafte Sicherung können Sie{' '}
-            <strong>mit einer Datei synchronisieren</strong> (auf Festplatte oder
+            <strong>mit einem Ordner synchronisieren</strong> (auf Festplatte oder
             USB-Stick); jede Änderung landet dann sofort darin. Ohne
             Synchronisierung liegen die Daten nur im Browser und gehen bei
             „Browserdaten löschen" verloren.
@@ -187,11 +184,9 @@ export function StartupStorageDialog() {
 
         {supported && (
           <div className="flex flex-wrap gap-2">
-            <ModalButton variant="primary" onClick={onConnectNew} disabled={blocked}>
-              Neue Datendatei anlegen …
-            </ModalButton>
-            <ModalButton onClick={onOpenExisting} disabled={blocked}>
-              Vorhandene Datendatei wählen …
+            <ModalButton variant="primary" onClick={onConnect} disabled={blocked}>
+              <SyncIcon size={14} />
+              {t('sync.chooseFolder')}
             </ModalButton>
           </div>
         )}
@@ -209,8 +204,8 @@ export function StartupStorageDialog() {
 
         {!supported && (
           <p className="text-text-muted text-[12px] leading-relaxed">
-            <strong>Mit einer Datei synchronisieren</strong> (jede Änderung landet
-            sofort in der Datei) ist nur in Chrome oder Edge möglich. In diesem
+            <strong>Mit einem Ordner synchronisieren</strong> (jede Änderung landet
+            sofort im Ordner) ist nur in Chrome oder Edge möglich. In diesem
             Browser speichern Sie regelmäßig eine Sicherung — und stellen sie bei
             Bedarf in den Einstellungen über „Sicherung laden" wieder her.
           </p>

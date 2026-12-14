@@ -137,32 +137,22 @@ function LiveFileSettings() {
     fileStatus,
     fileName,
     fileError,
-    connectNewFile,
-    openExistingFile,
+    connectFolder,
     reconnectFile,
     disconnectFile,
   } = useStore()
+  const t = useT()
+  const endSync = () => confirmEndSync(disconnectFile, t('sync.endConfirm'))
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Mit Datei synchronisieren</h3>
+      <h3 className={sectionHeadingClass}>{t('sync.title')}</h3>
 
       {fileStatus === 'unsupported' ? (
-        <p className="text-text-muted text-xs leading-relaxed">
-          Synchronisieren mit einer Datei ist nur in Chrome oder Edge möglich. In
-          diesem Browser sichern Sie Ihre Daten über „Sicherung speichern" weiter
-          unten.
-        </p>
+        <p className="text-text-muted text-xs leading-relaxed">{t('sync.settings.unsupported')}</p>
       ) : (
         <>
-          <p className="text-text-muted text-xs leading-relaxed">
-            Wählen Sie eine Datendatei, mit der PAKS synchronisiert: Jede Änderung
-            wird sofort und fortlaufend hineingeschrieben — ideal auf einem
-            USB-Stick für den Gerätewechsel ohne Cloud. Eine Kopie bleibt
-            zusätzlich im Browser erhalten. Nach jedem Neustart muss das
-            Schreibrecht einmal per Klick neu erteilt werden. Legen Sie nur
-            anonymisierte Bilder ab (keine Patientendaten).
-          </p>
+          <p className="text-text-muted text-xs leading-relaxed">{t('sync.settings.intro')}</p>
 
           {(fileStatus === 'connected' ||
             fileStatus === 'needs-reconnect' ||
@@ -170,14 +160,14 @@ function LiveFileSettings() {
             <div className="border-border bg-surface-2 flex items-center gap-2 rounded-[var(--radius-card)] border px-3 py-2 text-[13px]">
               <StatusDot status={fileStatus} />
               <span className="text-text min-w-0 flex-1 truncate">
-                {fileName ?? 'Datendatei'}
+                {fileName ?? t('sync.folderFallback')}
               </span>
               <span className="text-text-muted shrink-0 text-[12px]">
                 {fileStatus === 'connected'
-                  ? 'synchronisiert'
+                  ? t('sync.state.connected')
                   : fileStatus === 'needs-reconnect'
-                    ? 'nicht synchronisiert'
-                    : 'Schreibfehler'}
+                    ? t('sync.state.needsReconnect')
+                    : t('sync.state.error')}
               </span>
             </div>
           )}
@@ -188,34 +178,27 @@ function LiveFileSettings() {
 
           <div className="flex flex-wrap gap-2">
             {fileStatus === 'none' && (
-              <>
-                <ModalButton variant="primary" onClick={() => void connectNewFile()}>
-                  Neue Datendatei anlegen …
-                </ModalButton>
-                <ModalButton onClick={() => void openExistingFile()}>
-                  Vorhandene Datendatei wählen …
-                </ModalButton>
-              </>
+              <ModalButton variant="primary" onClick={() => void connectFolder()}>
+                <SyncIcon size={14} />
+                {t('sync.chooseFolder')}
+              </ModalButton>
             )}
             {(fileStatus === 'needs-reconnect' || fileStatus === 'error') && (
               <ModalButton variant="primary" onClick={() => void reconnectFile()}>
                 <SyncIcon size={14} />
-                Erneut synchronisieren
+                {t('sync.again')}
               </ModalButton>
             )}
             {fileStatus !== 'none' && (
-              <ModalButton onClick={() => confirmEndSync(disconnectFile)}>
+              <ModalButton onClick={endSync}>
                 <SyncOffIcon size={14} />
-                Synchronisierung beenden
+                {t('sync.end')}
               </ModalButton>
             )}
           </div>
 
           <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
-            „Neue Datendatei anlegen" schreibt Ihren aktuellen Bestand in eine neue
-            Datei. „Vorhandene Datendatei wählen" synchronisiert mit einer bereits
-            angelegten Datei — unterscheiden sich die Stände, fragt PAKS, welcher
-            gilt. Speichern Sie zusätzlich gelegentlich eine Sicherung.
+            {t('sync.settings.footnote')}
           </p>
         </>
       )}

@@ -1,11 +1,12 @@
 import type { FileStatus } from '@/store/StoreProvider'
+import { useT } from '@/i18n/useT'
 
 /**
- * Band für die lebende Datei (Weg B), sichtbar bei:
+ * Band für den Sync-Ordner, sichtbar bei:
  *  - needs-reconnect: nach Reload bekannt, aber Schreibrecht muss per Klick neu
  *    erteilt werden (Eigenheit der File System Access API — geht nicht ohne Geste).
  *  - error: letzter Schreibvorgang scheiterte (z. B. Stick abgezogen). Wichtig:
- *    die Daten sind NICHT verloren — der IndexedDB-Spiegel hält den Stand; das
+ *    die Daten sind NICHT verloren — der Browser-Speicher hält den Stand; das
  *    Band bietet nur das erneute Verbinden an.
  *
  * Bei allen anderen Zuständen rendert die Komponente nichts.
@@ -21,10 +22,11 @@ export function FileReconnectBanner({
   fileError: string | null
   onReconnect: () => void
 }) {
+  const t = useT()
   if (status !== 'needs-reconnect' && status !== 'error') return null
 
   const isError = status === 'error'
-  const name = fileName ? `„${fileName}"` : 'die Datendatei'
+  const name = fileName ? `„${fileName}“` : t('sync.banner.folderFallback')
 
   return (
     <div className="border-warning/40 bg-warning/10 flex items-start gap-3 border-b px-5 py-2.5 text-[13px]">
@@ -32,20 +34,15 @@ export function FileReconnectBanner({
       <div className="text-text flex-1 leading-relaxed">
         {isError ? (
           <>
-            <strong>Synchronisierung mit {name} unterbrochen.</strong> Ihre Daten
-            sind sicher im Browser-Speicher — erneut synchronisieren, damit
-            Änderungen wieder in die Datei geschrieben werden.
+            <strong>{t('sync.banner.errorTitle', { name })}</strong> {t('sync.banner.errorBody')}
             {fileError && (
-              <span className="text-text-muted block text-[12px] opacity-80">
-                {fileError}
-              </span>
+              <span className="text-text-muted block text-[12px] opacity-80">{fileError}</span>
             )}
           </>
         ) : (
           <>
-            <strong>Synchronisierung fortsetzen.</strong> Nach einem Neustart muss
-            das Schreibrecht für {name} einmal per Klick erneut erteilt werden.
-            Bis dahin speichert PAKS nur im Browser.
+            <strong>{t('sync.banner.resumeTitle')}</strong>{' '}
+            {t('sync.banner.resumeBody', { name })}
           </>
         )}
       </div>
@@ -54,7 +51,7 @@ export function FileReconnectBanner({
         onClick={onReconnect}
         className="bg-surface-2 border-border text-text hover:border-accent shrink-0 self-center rounded-[var(--radius-card)] border px-3 py-1 text-[12px] transition-colors"
       >
-        {isError ? 'Erneut synchronisieren' : 'Synchronisieren'}
+        {isError ? t('sync.again') : t('sync.resume')}
       </button>
     </div>
   )
