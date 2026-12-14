@@ -1,9 +1,13 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+
+/** Offene Modals in Öffnungsreihenfolge — Esc gilt nur dem obersten. */
+const openModals: object[] = []
 
 /**
  * Generischer Modal-Rahmen: abgedunkeltes Overlay, Panel mit Kopfzeile +
- * Schließen-Button, Esc und Klick auf den Hintergrund schließen. In der Shell
- * ist immer höchstens ein Modal offen.
+ * Schließen-Button, Esc und Klick auf den Hintergrund schließen. Liegen zwei
+ * Modals übereinander (z. B. Paket installieren aus den Einstellungen), schließt
+ * Esc nur das oberste.
  */
 export function Modal({
   title,
@@ -25,14 +29,23 @@ export function Modal({
    */
   dismissable?: boolean
 }) {
+  const token = useRef({}).current
+  useEffect(() => {
+    openModals.push(token)
+    return () => {
+      const i = openModals.indexOf(token)
+      if (i >= 0) openModals.splice(i, 1)
+    }
+  }, [token])
+
   useEffect(() => {
     if (!dismissable) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && openModals[openModals.length - 1] === token) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, dismissable])
+  }, [onClose, dismissable, token])
 
   return (
     <div

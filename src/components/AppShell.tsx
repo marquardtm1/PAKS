@@ -22,6 +22,7 @@ import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
 import { PracticeSession } from './PracticeSession'
 import { PackageCreateDialog } from './PackageCreateDialog'
+import { PackageInstallDialog, type PackageInstallIntent } from './PackageInstallDialog'
 import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
 import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
@@ -83,6 +84,7 @@ export function AppShell() {
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
   const [packageCreateOpen, setPackageCreateOpen] = useState(false)
+  const [packageInstall, setPackageInstall] = useState<PackageInstallIntent | null>(null)
   const [practiceRun, setPracticeRun] = useState<{
     queue: string[]
     config: SessionConfig
@@ -183,7 +185,7 @@ export function AppShell() {
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
-    packageCreateOpen
+    packageCreateOpen || packageInstall !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -479,6 +481,7 @@ export function AppShell() {
             }
             onAddCase={() => setAddOpen(true)}
             onOpenImport={() => setImportOpen(true)}
+            onInstallPackage={() => setPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
             practiceCounts={practiceCounts}
@@ -648,7 +651,22 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           applyMutation={applyMutation}
+          onInstallPackage={setPackageInstall}
+          onNotify={(text) => setToast({ text, id: Date.now() })}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {packageInstall && (
+        <PackageInstallDialog
+          snapshot={snapshot}
+          intent={packageInstall}
+          applyMutation={applyMutation}
+          onDone={(text) => {
+            setPackageInstall(null)
+            setToast({ text, id: Date.now() })
+          }}
+          onClose={() => setPackageInstall(null)}
         />
       )}
 

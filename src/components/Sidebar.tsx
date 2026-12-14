@@ -51,6 +51,7 @@ export function Sidebar({
   onToggleCaseSensitive,
   onAddCase,
   onOpenImport,
+  onInstallPackage,
   onOpenSlideshow,
   onOpenPractice,
   practiceCounts,
@@ -75,6 +76,7 @@ export function Sidebar({
   onToggleCaseSensitive: () => void
   onAddCase: () => void
   onOpenImport: () => void
+  onInstallPackage: () => void
   onOpenSlideshow: () => void
   onOpenPractice: () => void
   /** Heute fällig / neu im aktuellen Set (Zähler hinter „Üben"). */
@@ -345,6 +347,7 @@ export function Sidebar({
           <ZoneLabel>Hinzufügen</ZoneLabel>
           <SidebarActionRow icon={<PlusIcon />} label="Fall hinzufügen" primary onClick={onAddCase} />
           <SidebarActionRow icon={<ImportIcon />} label="Import" onClick={onOpenImport} />
+          <SidebarActionRow icon={<PackageIcon />} label={t('package.sidebarInstall')} onClick={onInstallPackage} />
         </div>
 
         <div className="border-border border-t py-2">

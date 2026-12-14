@@ -33,6 +33,8 @@ import { loadBackup, saveBackup } from '@/lib/backupActions'
 import { splitFilename } from '@/lib/image'
 import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
+import { PackageManager } from './PackageManager'
+import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
 
@@ -53,6 +55,8 @@ export function SettingsModal({
   settings,
   updateSettings,
   applyMutation,
+  onInstallPackage,
+  onNotify,
   onClose,
 }: {
   snapshot: Snapshot
@@ -60,6 +64,8 @@ export function SettingsModal({
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
   applyMutation: Mutate
+  onInstallPackage: (intent: PackageInstallIntent) => void
+  onNotify: (message: string) => void
   onClose: () => void
 }) {
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
@@ -124,6 +130,15 @@ export function SettingsModal({
         <hr className="border-border my-2" />
 
         <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
+
+        <hr className="border-border my-2" />
+
+        <PackageManager
+          snapshot={snapshot}
+          applyMutation={applyMutation}
+          onInstall={onInstallPackage}
+          onNotify={onNotify}
+        />
       </div>
     </Modal>
   )
