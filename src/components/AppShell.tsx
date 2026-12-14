@@ -21,6 +21,7 @@ import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
 import { PracticeSession } from './PracticeSession'
+import { PackageCreateDialog } from './PackageCreateDialog'
 import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
 import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
@@ -81,6 +82,7 @@ export function AppShell() {
   // Übungsmodus: Start-Dialog offen · laufende Sitzung (key erzwingt Neustart,
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
+  const [packageCreateOpen, setPackageCreateOpen] = useState(false)
   const [practiceRun, setPracticeRun] = useState<{
     queue: string[]
     config: SessionConfig
@@ -180,7 +182,8 @@ export function AppShell() {
   const overlayOpen =
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
-    slideshowCases !== null || practiceSetupOpen || practiceRun !== null
+    slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
+    packageCreateOpen
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -481,6 +484,7 @@ export function AppShell() {
             practiceCounts={practiceCounts}
             onOpenGallery={() => notifyComingSoon('Stichwort-Galerie')}
             onFindDuplicates={() => setDuplicatesOpen(true)}
+            onCreatePackage={() => setPackageCreateOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             theme={snapshot.settings.theme}
             onToggleTheme={toggleTheme}
@@ -547,6 +551,20 @@ export function AppShell() {
           onRedo={runRedo}
           canRedo={canRedo}
           onClose={() => setViewerIndex(null)}
+        />
+      )}
+
+      {packageCreateOpen && (
+        <PackageCreateDialog
+          snapshot={snapshot}
+          viewCases={visibleCases}
+          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          applyMutation={applyMutation}
+          onDone={(text) => {
+            setPackageCreateOpen(false)
+            setToast({ text, id: Date.now() })
+          }}
+          onClose={() => setPackageCreateOpen(false)}
         />
       )}
 

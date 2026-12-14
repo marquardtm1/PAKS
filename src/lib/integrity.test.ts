@@ -200,3 +200,22 @@ describe('Gelöschte Paket-Fälle merken', () => {
     expect(trackDeletedPackageCases(prev, next)).toBe(next)
   })
 })
+
+describe('Globales Rückgängig behält selbst erstellte Pakete', () => {
+  it('dreht die Liste nicht zurück (sonst neue Paket-ID bei der nächsten Version)', () => {
+    const a = createCase({ title: 'a' })
+    const meta = {
+      id: 'p',
+      name: 'P',
+      kind: 'cases' as const,
+      version: '1.0',
+      author: '',
+      description: '',
+      license: 'x',
+      createdAt: 1,
+    }
+    const before = snap([a])
+    const current = snap([{ ...a, title: 'b' }], { authoredPackages: [meta] })
+    expect(restoreForUndo(before, current, false).authoredPackages).toEqual([meta])
+  })
+})

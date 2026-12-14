@@ -133,12 +133,19 @@ export function trackDeletedPackageCases(prev: Snapshot, next: Snapshot): Snapsh
  * Einstellungen bleiben. Der Lernstand wird NICHT zurückgedreht (er hat einen
  * eigenen Rückgängig-Verlauf in der Übungssitzung): aktuelle Einträge gewinnen,
  * Einträge aus `target` ergänzen (z. B. für einen wiederhergestellten Fall).
- * Eigene Notizen sind Inhalt und kommen — wie die Fälle — aus `target`.
+ * Eigene Notizen sind Inhalt und kommen — wie die Fälle — aus `target`;
+ * die Liste selbst erstellter Pakete bleibt aktuell.
  * `full` (Rücknahme eines ganzen Stands, z. B. Sicherung laden) stellt alles
  * außer den Einstellungen exakt wieder her.
  */
 export function restoreForUndo(target: Snapshot, current: Snapshot, full: boolean): Snapshot {
   const base: Snapshot = { ...target, settings: current.settings }
   if (full) return base
-  return pruneOrphans({ ...base, learning: { ...target.learning, ...current.learning } })
+  // Selbst erstellte Pakete gehören zur Identität (gleiche Paket-ID für neue
+  // Versionen) und werden nicht zurückgedreht.
+  return pruneOrphans({
+    ...base,
+    authoredPackages: current.authoredPackages,
+    learning: { ...target.learning, ...current.learning },
+  })
 }
