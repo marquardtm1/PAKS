@@ -76,6 +76,9 @@ export const DEFAULT_SETTINGS: Settings = {
   slideshowMetaHidden: false,
   slideshowAuto: false,
   slideshowAutoDrill: true,
+  practiceNewPerDay: 10,
+  practiceTitleRoleMedia: 'answer',
+  practiceTitleRoleText: 'question',
 }
 
 /** Herkunft „eigener Fall" — Default für alles, was der Nutzer selbst anlegt. */

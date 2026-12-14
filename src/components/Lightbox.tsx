@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor, Case, FieldDef, TagGroup } from '@/lib/types'
 import { filledVisibleFields } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
@@ -23,13 +23,9 @@ import {
   computeAnnotationIndices,
   hasLabel,
 } from '@/lib/annotations'
-import { AnnotationLayer, type ToolKind } from './AnnotationLayer'
+import type { ToolKind } from './AnnotationLayer'
+import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
-
-// Zoom-Grenzen + Schritt pro Rad-Rasterung (nicht endlos rein/raus).
-const MAX_ZOOM = 4
-const ZOOM_STEP = 1.2
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /**
  * Vollbild-Ansicht eines Falls (PowerPoint-artig). Öffnet sich beim Klick auf
@@ -92,18 +88,8 @@ export function Lightbox({
   // feuert viele kleine deltaY-Events — wir blättern höchstens einmal je Fenster.
   const wheelLockRef = useRef(0)
 
-  // Zoom/Pan-Zustand des aktuellen Bildes. State rendert das Transform,
-  // transformRef hält denselben Wert für die Event-Handler bereit (kein Stale-
-  // Closure, ohne den Wheel-Listener bei jedem Zoom neu zu registrieren).
-  const [transform, setTransform] = useState({ scale: 1, tx: 0, ty: 0 })
-  const transformRef = useRef(transform)
-  transformRef.current = transform
-  const imgRef = useRef<HTMLImageElement>(null)
-  const imageAreaRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(
-    null,
-  )
-  const [dragging, setDragging] = useState(false)
+  // Bildbühne (Zoom/Verschieben/Overlay) — Strg+Rad wird an sie weitergereicht.
+  const stageRef = useRef<MediaStageHandle>(null)
   // Pointer-Down-Zustand für den Hintergrund-Klick (Schließen neben dem Bild) —
   // hier oben deklariert, damit der Hook nicht hinter dem Early-Return steht.
   const backdropDownRef = useRef<{ x: number; y: number; onBackdrop: boolean } | null>(
@@ -128,76 +114,16 @@ export function Lightbox({
   const [labelDraft, setLabelDraft] = useState('')
   // Esc soll verwerfen (nicht committen) — Flag, das der Blur-Commit respektiert.
   const labelCancelRef = useRef(false)
-  // Natürliche Bildmaße aus onLoad — die SVG-viewBox braucht sie für die
-  // uniforme Abbildung (siehe AnnotationLayer).
-  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(
-    null,
-  )
-  // Im Wheel-/Pan-Handler ohne erneutes Registrieren lesbar.
+  // Im Wheel-Handler ohne erneutes Registrieren lesbar.
   const drawModeRef = useRef(drawMode)
   drawModeRef.current = drawMode
 
-  // Pan-Versatz so begrenzen, dass das Bild den sichtbaren Bereich nicht ins
-  // Leere verlässt: max. Versatz = halber Überhang über die Bildfläche.
-  const clampOffset = useCallback((tx: number, ty: number, scale: number) => {
-    const img = imgRef.current
-    const area = imageAreaRef.current
-    if (!img || !area) return { tx, ty }
-    const ir = img.getBoundingClientRect()
-    const ar = area.getBoundingClientRect()
-    const renderedScale = transformRef.current.scale || 1
-    const baseW = ir.width / renderedScale
-    const baseH = ir.height / renderedScale
-    const ovX = Math.max(0, (baseW * scale - ar.width) / 2)
-    const ovY = Math.max(0, (baseH * scale - ar.height) / 2)
-    return { tx: clamp(tx, -ovX, ovX), ty: clamp(ty, -ovY, ovY) }
-  }, [])
-
-  // Bei jedem Bildwechsel zurück auf 100 % (Zoom/Pan gehören zum einzelnen Bild)
-  // und Annotations-Auswahl zurücksetzen.
+  // Bei jedem Bildwechsel die Annotations-Auswahl zurücksetzen (Zoom/Pan setzt
+  // die Bühne selbst über resetKey zurück).
   useEffect(() => {
-    setTransform({ scale: 1, tx: 0, ty: 0 })
     setSelectedAnnIds([])
     setEditingAnnId(null)
   }, [index])
-
-  // Natürliche Bildmaße (für die SVG-viewBox) robust pro angezeigtem Bild
-  // ermitteln. Wichtig fürs Zurückblättern: ein bereits gecachtes/decodiertes
-  // Bild feuert oft KEIN erneutes onLoad — dann ist `complete` aber schon true,
-  // und wir lesen die Maße direkt. Sonst null setzen; onLoad liefert sie nach.
-  useEffect(() => {
-    const el = imgRef.current
-    if (el?.complete && el.naturalWidth) {
-      setNaturalSize({ w: el.naturalWidth, h: el.naturalHeight })
-    } else {
-      setNaturalSize(null)
-    }
-  }, [coverUrl])
-
-  // Dargestellte Größe des Bildes (Layout-Box, vom Zoom-Transform unberührt).
-  // Das Annotations-Overlay wird EXAKT auf diese Box gelegt: so hat es immer
-  // dasselbe Seitenverhältnis wie das Bild, die Abbildung Bild→Bildschirm ist in
-  // x und y gleich (keine verzerrten Pfeilspitzen, gleichmäßige Strichstärke),
-  // und die gespeicherten 0..1-Koordinaten beziehen sich wirklich aufs Bild.
-  const [imgBox, setImgBox] = useState<{ w: number; h: number } | null>(null)
-  useLayoutEffect(() => {
-    const el = imgRef.current
-    if (!el || !naturalSize) {
-      setImgBox(null)
-      return
-    }
-    const apply = () => {
-      const w = el.clientWidth
-      const h = el.clientHeight
-      setImgBox((prev) =>
-        w > 0 && h > 0 ? (prev && prev.w === w && prev.h === h ? prev : { w, h }) : null,
-      )
-    }
-    apply()
-    const ro = new ResizeObserver(apply)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [coverUrl, naturalSize])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -290,26 +216,8 @@ export function Lightbox({
     if (!root) return
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
-        const img = imgRef.current
-        if (!img) return // reiner Notiz-Fall: kein Bild-Zoom
-        e.preventDefault() // Browser-Seiten-Zoom unterdrücken
-        const cur = transformRef.current
-        const factor = e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP
-        const newScale = clamp(cur.scale * factor, 1, MAX_ZOOM)
-        if (newScale === cur.scale) return
-        // Zoom zum Cursor: der Punkt unter der Maus bleibt stehen.
-        const ir = img.getBoundingClientRect()
-        const vx = e.clientX - (ir.left + ir.width / 2)
-        const vy = e.clientY - (ir.top + ir.height / 2)
-        const r = newScale / cur.scale
-        let tx = cur.tx + (1 - r) * vx
-        let ty = cur.ty + (1 - r) * vy
-        if (newScale === 1) {
-          tx = 0
-          ty = 0
-        }
-        const cl = clampOffset(tx, ty, newScale)
-        setTransform({ scale: newScale, tx: cl.tx, ty: cl.ty })
+        // Bild-Zoom in der Bühne; ohne Bild (Notiz/Video) Browser-Default.
+        stageRef.current?.zoomWheel(e)
         return
       }
       // Im Zeichen-Modus nicht blättern (Strg+Rad-Zoom oben bleibt erlaubt).
@@ -326,7 +234,7 @@ export function Lightbox({
     }
     root.addEventListener('wheel', onWheel, { passive: false })
     return () => root.removeEventListener('wheel', onWheel)
-  }, [index, hasPrev, hasNext, onIndexChange, clampOffset])
+  }, [index, hasPrev, hasNext, onIndexChange])
 
   // Set kann sich unter der Ansicht ändern (Filter/Löschen) — der Aufrufer
   // klemmt den Index, hier nur defensiv abfangen.
@@ -336,7 +244,6 @@ export function Lightbox({
   // Ausgefüllte, sichtbare Felder (Beschreibung, Notizen, eigene Felder).
   const fieldEntries = filledVisibleFields(c, fieldDefs)
   const hasNotes = fieldEntries.length > 0
-  const zoomed = transform.scale > 1
 
   // Reiner Bild-Fall (kein Video): nur hier sind Annotationen möglich.
   const isImageCase = caseKind(c) === 'image'
@@ -428,6 +335,13 @@ export function Lightbox({
     }
     setSelectedAnnIds([id])
   }
+  // „Lösung"-Kennzeichen einer Form umschalten (eine Mutation, undo-fähig).
+  const toggleSolution = (id: string) => {
+    onAnnotationsChange(
+      c.id,
+      annotations.map((a) => (a.id === id ? { ...a, solution: a.solution ? undefined : true } : a)),
+    )
+  }
   // Farbklick: ausgewählte Form(en) umfärben (sonst nur Farbe fürs nächste Zeichnen).
   const pickColor = (color: AnnotationColor) => {
     setAnnColor(color)
@@ -449,41 +363,6 @@ export function Lightbox({
         ),
       )
     }
-  }
-
-  // Pan ist im Zeichen-Modus AUS, außer beim Auswahl/Bewegen-Werkzeug — dort soll
-  // man wie in der normalen Lightbox zoomen/pannen, ohne den Modus zu verlassen.
-  const panAllowed = !drawMode || tool === 'select'
-
-  // Bild im gezoomten Zustand mit der Maus verschieben (Pan). PointerCapture
-  // hält den Drag auch außerhalb des Bildes; bei 100 % bzw. wenn Pan nicht
-  // erlaubt ist (Zeichen-Werkzeug aktiv), aus.
-  function onStagePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!panAllowed || transformRef.current.scale <= 1) return
-    e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      tx: transformRef.current.tx,
-      ty: transformRef.current.ty,
-    }
-    setDragging(true)
-  }
-  function onStagePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    const d = dragRef.current
-    if (!d) return
-    const cl = clampOffset(
-      d.tx + (e.clientX - d.x),
-      d.ty + (e.clientY - d.y),
-      transformRef.current.scale,
-    )
-    setTransform((t) => ({ ...t, tx: cl.tx, ty: cl.ty }))
-  }
-  function onStagePointerUp() {
-    if (!dragRef.current) return
-    dragRef.current = null
-    setDragging(false)
   }
 
   // Klick auf den leeren dunklen Hintergrund neben dem Bild schließt die
@@ -592,7 +471,6 @@ export function Lightbox({
 
       {/* Bildbereich mit seitlichen Navigationspfeilen */}
       <div
-        ref={imageAreaRef}
         data-lb-backdrop
         onPointerDownCapture={onAreaPointerDownCapture}
         onPointerUp={onAreaPointerUp}
@@ -619,75 +497,24 @@ export function Lightbox({
             className="max-h-full max-w-full bg-black object-contain select-none"
           />
         ) : hasCover ? (
-          // Stage-Wrapper trägt das Transform und stapelt Bild + Annotations-
-          // Overlay im selben Grid-Feld (place-items-center). Beide skalieren über
-          // max-h/max-w auf dieselbe Box (object-contain bzw. intrinsische SVG-
-          // Maße) → sie überlagern sich exakt und zoomen/pannen gemeinsam.
-          //
-          // grid-template-rows/-cols: minmax(0,1fr) — KRITISCH für hohe Bilder:
-          // ein auto-Track würde sich an der intrinsischen Bildhöhe bemessen und
-          // max-height ignorieren (zirkulär), das Bild liefe unten aus der Bühne
-          // (overflow-hidden schneidet ab). Der 1fr-Track ist an die definite
-          // Bühnenhöhe gebunden → max-h/max-w-full greifen zusammen, das Bild
-          // passt vollständig hinein, und img wie SVG schrumpfen aspektgetreu auf
-          // dieselbe Box (Overlay bleibt deckungsgleich).
-          <div
-            data-lb-backdrop
-            className="absolute inset-y-0 inset-x-16 grid [grid-template-columns:minmax(0,1fr)] [grid-template-rows:minmax(0,1fr)] place-items-center"
-            onPointerDown={onStagePointerDown}
-            onPointerMove={onStagePointerMove}
-            onPointerUp={onStagePointerUp}
-            onPointerCancel={onStagePointerUp}
-            onDoubleClick={() =>
-              !drawMode && setTransform({ scale: 1, tx: 0, ty: 0 })
-            }
-            style={{
-              transform: `translate(${transform.tx}px, ${transform.ty}px) scale(${transform.scale})`,
-              cursor:
-                panAllowed && zoomed
-                  ? dragging
-                    ? 'grabbing'
-                    : 'grab'
-                  : 'default',
-              transition: dragging ? 'none' : 'transform 80ms ease-out',
-              willChange: 'transform',
-              touchAction: 'none',
+          <MediaStage
+            ref={stageRef}
+            src={coverUrl}
+            alt={c.title}
+            resetKey={c.id}
+            annotations={annotations}
+            annotationsVisible={annotationsVisible}
+            indices={annIndices}
+            editing={{
+              drawMode,
+              tool,
+              color: annColor,
+              strokeWidth: annWidth,
+              selectedIds: selectedAnnIds,
+              onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
+              onCreate: addAnnotation,
             }}
-          >
-            <img
-              ref={imgRef}
-              src={coverUrl ?? undefined}
-              alt={c.title}
-              draggable={false}
-              onLoad={(e) =>
-                setNaturalSize({
-                  w: e.currentTarget.naturalWidth,
-                  h: e.currentTarget.naturalHeight,
-                })
-              }
-              className="col-start-1 row-start-1 block max-h-full max-w-full object-contain select-none"
-            />
-            {naturalSize && imgBox && (
-              <AnnotationLayer
-                className="col-start-1 row-start-1"
-                annotations={annotations}
-                visible={annotationsVisible}
-                naturalW={naturalSize.w}
-                naturalH={naturalSize.h}
-                boxW={imgBox.w}
-                boxH={imgBox.h}
-                zoomScale={transform.scale}
-                drawMode={drawMode}
-                tool={tool}
-                color={annColor}
-                strokeWidth={annWidth}
-                selectedIds={selectedAnnIds}
-                indices={annIndices}
-                onSelect={(id) => setSelectedAnnIds(id ? [id] : [])}
-                onCreate={addAnnotation}
-              />
-            )}
-          </div>
+          />
         ) : (
           <div
             data-scrollable
@@ -834,6 +661,22 @@ export function Lightbox({
                           )}
                         </button>
                       )}
+                      {/* „Lösung"-Kennzeichen (für spätere Übungsarten wie Befund finden). */}
+                      <button
+                        type="button"
+                        onClick={() => toggleSolution(a.id)}
+                        aria-pressed={!!a.solution}
+                        title={t(a.solution ? 'viewer.solutionOn' : 'viewer.solutionOff')}
+                        className={[
+                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                          a.solution
+                            ? 'border-accent text-accent bg-accent/10'
+                            : 'border-border text-text-muted opacity-50 hover:opacity-100',
+                        ].join(' ')}
+                      >
+                        <TargetIcon />
+                        {t('viewer.solution')}
+                      </button>
                     </li>
                   )
                 })}
@@ -1202,6 +1045,15 @@ function EyeIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function TargetIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4" />
     </svg>
   )
 }

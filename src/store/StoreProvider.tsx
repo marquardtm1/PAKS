@@ -22,7 +22,7 @@ import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleSto
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
-import { protectPackageCases, pruneLearning } from '@/lib/integrity'
+import { protectPackageCases, pruneLearning, restoreForUndo } from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
 
 /**
@@ -206,6 +206,8 @@ export type CasePatch = Partial<Case> | ((current: Case) => Partial<Case>)
 interface UndoEntry {
   snapshot: Snapshot
   label: string
+  /** Rücknahme eines ganzen Stands (replaceAll) → auch Lernstand exakt zurück. */
+  full?: boolean
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
@@ -346,7 +348,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // werden geteilt.
       if (opts?.recordUndo !== false) {
         const stack = undoStack.current
-        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung' })
+        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.replaceAll })
         if (stack.length > UNDO_LIMIT) stack.shift()
         setCanUndo(true)
         // Eine neue echte Mutation kappt den Redo-Pfad — sonst entstünden
@@ -392,12 +394,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Aktuellen Stand für ein späteres Redo sichern (statt verwerfen). Das Label
     // der rückgenommenen Aktion wandert mit, damit der Redo-Toast dazu passt.
     if (current) {
-      redoStack.current.push({ snapshot: current, label: entry.label })
+      redoStack.current.push({ snapshot: current, label: entry.label, full: entry.full })
       if (redoStack.current.length > UNDO_LIMIT) redoStack.current.shift()
       setCanRedo(true)
     }
+    // Aktuelle Settings und (außer bei ganzen Ständen) den Lernstand behalten.
     const restored: Snapshot = current
-      ? { ...entry.snapshot, settings: current.settings }
+      ? restoreForUndo(entry.snapshot, current, !!entry.full)
       : entry.snapshot
     snapshotRef.current = restored
     setSnapshot(restored)
@@ -414,12 +417,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!entry) return null
     const current = snapshotRef.current
     if (current) {
-      undoStack.current.push({ snapshot: current, label: entry.label })
+      undoStack.current.push({ snapshot: current, label: entry.label, full: entry.full })
       if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift()
       setCanUndo(true)
     }
+    // Aktuelle Settings und (außer bei ganzen Ständen) den Lernstand behalten.
     const restored: Snapshot = current
-      ? { ...entry.snapshot, settings: current.settings }
+      ? restoreForUndo(entry.snapshot, current, !!entry.full)
       : entry.snapshot
     snapshotRef.current = restored
     setSnapshot(restored)

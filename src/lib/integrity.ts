@@ -90,3 +90,17 @@ export function pruneLearning(s: Snapshot): Snapshot {
   for (const id of ids) if (existing.has(id)) learning[id] = s.learning[id]
   return { ...s, learning }
 }
+
+/**
+ * Stand für globales Rückgängig/Wiederherstellen: Daten aus `target`, aktuelle
+ * Einstellungen bleiben. Der Lernstand wird NICHT zurückgedreht (er hat einen
+ * eigenen Rückgängig-Verlauf in der Übungssitzung): aktuelle Einträge gewinnen,
+ * Einträge aus `target` ergänzen (z. B. für einen wiederhergestellten Fall).
+ * `full` (Rücknahme eines ganzen Stands, z. B. Sicherung laden) stellt alles
+ * außer den Einstellungen exakt wieder her.
+ */
+export function restoreForUndo(target: Snapshot, current: Snapshot, full: boolean): Snapshot {
+  const base: Snapshot = { ...target, settings: current.settings }
+  if (full) return base
+  return pruneLearning({ ...base, learning: { ...target.learning, ...current.learning } })
+}
