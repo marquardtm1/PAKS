@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { FieldDef, Settings, TagGroup } from '@/lib/types'
+import type { FieldDef, PracticeRole, Settings, TagGroup } from '@/lib/types'
 import {
   FIELD_ROWS_DEFAULT,
   FIELD_ROWS_MAX,
@@ -10,11 +10,13 @@ import {
   setFieldHidden,
   setFieldMultiline,
   setFieldPlaceholder,
+  setFieldPracticeRole,
   setFieldPrivate,
   setFieldRows,
 } from '@/lib/fieldOps'
 import { NOTES_FIELD_ID, effectivePlaceholder, orderedFields } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
+import { practiceRoleOf } from '@/lib/practice/roles'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
   addGroup,
@@ -110,6 +112,10 @@ export function SettingsModal({
         <hr className="border-border my-2" />
 
         <ViewerSettings settings={settings} updateSettings={updateSettings} />
+
+        <hr className="border-border my-2" />
+
+        <PracticeSettings settings={settings} updateSettings={updateSettings} />
 
         <hr className="border-border my-2" />
 
@@ -755,6 +761,13 @@ function FieldEditor({
           />
           🔒 {t('settings.fields.private')}
         </label>
+        <label className="flex items-center gap-1.5" title={t('settings.fields.practiceRoleHint')}>
+          {t('settings.fields.practiceRole')}
+          <PracticeRoleSelect
+            value={practiceRoleOf(def)}
+            onChange={(role) => mutate((s) => setFieldPracticeRole(s, def.id, role))}
+          />
+        </label>
       </div>
 
       <label className="text-text-muted mt-2 flex items-center gap-2 pl-9 text-xs">
@@ -765,6 +778,77 @@ function FieldEditor({
           onCommit={(v) => mutate((s) => setFieldPlaceholder(s, def.id, v))}
           placeholder={t('settings.fields.placeholderHint')}
           className="bg-bg border-border text-text focus:border-accent min-w-0 flex-1 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
+        />
+      </label>
+    </div>
+  )
+}
+
+const PRACTICE_ROLES: readonly PracticeRole[] = ['question', 'answer', 'none']
+
+/** Auswahl Frage / Auflösung / Nicht zeigen (Felder und Titel). */
+function PracticeRoleSelect({
+  value,
+  onChange,
+}: {
+  value: PracticeRole
+  onChange: (role: PracticeRole) => void
+}) {
+  const t = useT()
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as PracticeRole)}
+      className="bg-bg border-border text-text focus:border-accent rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
+    >
+      {PRACTICE_ROLES.map((r) => (
+        <option key={r} value={r}>
+          {t(`practice.role.${r}`)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/** Einstellungen zum Übungsmodus (Wiederholung mit Selbstbewertung). */
+function PracticeSettings({
+  settings,
+  updateSettings,
+}: {
+  settings: Settings
+  updateSettings: (patch: Partial<Settings>) => void
+}) {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className={sectionHeadingClass}>{t('settings.practice.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.practice.intro')}</p>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.newPerDay')}
+        {/* Übernahme beim Verlassen bzw. Enter. */}
+        <EditableText
+          value={String(settings.practiceNewPerDay)}
+          inputMode="numeric"
+          accept={(v) => /^\d+$/.test(v) && +v <= 999}
+          onCommit={(v) => updateSettings({ practiceNewPerDay: Number(v) })}
+          className="bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none"
+        />
+      </label>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+        {t('settings.practice.newPerDayHint')}
+      </p>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.titleMedia')}
+        <PracticeRoleSelect
+          value={settings.practiceTitleRoleMedia}
+          onChange={(r) => updateSettings({ practiceTitleRoleMedia: r })}
+        />
+      </label>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.titleText')}
+        <PracticeRoleSelect
+          value={settings.practiceTitleRoleText}
+          onChange={(r) => updateSettings({ practiceTitleRoleText: r })}
         />
       </label>
     </div>

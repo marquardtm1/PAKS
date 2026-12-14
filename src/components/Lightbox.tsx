@@ -335,6 +335,13 @@ export function Lightbox({
     }
     setSelectedAnnIds([id])
   }
+  // „Lösung"-Kennzeichen einer Form umschalten (eine Mutation, undo-fähig).
+  const toggleSolution = (id: string) => {
+    onAnnotationsChange(
+      c.id,
+      annotations.map((a) => (a.id === id ? { ...a, solution: a.solution ? undefined : true } : a)),
+    )
+  }
   // Farbklick: ausgewählte Form(en) umfärben (sonst nur Farbe fürs nächste Zeichnen).
   const pickColor = (color: AnnotationColor) => {
     setAnnColor(color)
@@ -654,6 +661,22 @@ export function Lightbox({
                           )}
                         </button>
                       )}
+                      {/* „Lösung"-Kennzeichen (für spätere Übungsarten wie Befund finden). */}
+                      <button
+                        type="button"
+                        onClick={() => toggleSolution(a.id)}
+                        aria-pressed={!!a.solution}
+                        title={t(a.solution ? 'viewer.solutionOn' : 'viewer.solutionOff')}
+                        className={[
+                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                          a.solution
+                            ? 'border-accent text-accent bg-accent/10'
+                            : 'border-border text-text-muted opacity-50 hover:opacity-100',
+                        ].join(' ')}
+                      >
+                        <TargetIcon />
+                        {t('viewer.solution')}
+                      </button>
                     </li>
                   )
                 })}
@@ -1022,6 +1045,15 @@ function EyeIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function TargetIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4" />
     </svg>
   )
 }

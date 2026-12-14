@@ -160,6 +160,20 @@ export const de = {
   'practice.grade.hard': 'Schwer',
   'practice.grade.good': 'Gut',
   'practice.grade.easy': 'Leicht',
+  'practice.role.question': 'Frage',
+  'practice.role.answer': 'Auflösung',
+  'practice.role.none': 'Nicht zeigen',
+  'settings.fields.practiceRole': 'Beim Üben',
+  'settings.fields.practiceRoleHint': 'Frage = vor dem Aufdecken sichtbar · Auflösung = erst nach dem Aufdecken. Unabhängig von „Ausgeblendet".',
+  'settings.practice.heading': 'Übungsmodus',
+  'settings.practice.intro': 'Beim Üben sehen Sie zuerst die Frage (Bild ohne Markierungen und die Felder mit der Rolle „Frage"). Mit der Leertaste decken Sie die Auflösung auf und bewerten sich selbst. Welche Felder Frage oder Auflösung sind, legen Sie oben bei den Feldern fest.',
+  'settings.practice.newPerDay': 'Neue Fälle pro Tag',
+  'settings.practice.newPerDayHint': 'Wie viele noch nie geübte Fälle täglich hinzukommen (0–999). Sie werden zufällig gewählt und unter die fälligen gemischt.',
+  'settings.practice.titleMedia': 'Titel bei Bild- und Videofällen',
+  'settings.practice.titleText': 'Titel bei Textfällen',
+  'viewer.solution': 'Lösung',
+  'viewer.solutionOn': 'Als Lösung markiert (für spätere Übungsarten, z. B. Befund finden) – Klick hebt die Markierung auf',
+  'viewer.solutionOff': 'Als Lösung markieren (für spätere Übungsarten, z. B. Befund finden)',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de
