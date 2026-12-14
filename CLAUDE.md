@@ -46,7 +46,8 @@ Seit dem v2-Umbau (Branch `v2-datenmodell`, Dezember 2026). **Keine Migration vo
 - **Fall (`Case`):** `items: MediaItem[]` (Bildfolge; leer = **Textfall**), `fields: Record<feldId, string>`, `groupValues`, `freeTags`, `origin` (`own` | `package` mit `packageId/packageVersion/sourceId`). Markierungen hängen **pro Bild** am `MediaItem` (`annotations`).
 - **Bilder:** inhaltsadressiert über SHA-256 (`MediaItem.media`, `poster`); die Bytes liegen NICHT im Stand, sondern im Bild-Speicher (`mediaService`: IndexedDB + optional Ordner-Spiegel). Dieselbe Datei wird nur einmal abgelegt.
 - **Felder (`FieldDef`):** frei definierbare Textfelder (Name, Reihenfolge, ein-/mehrzeilig, Höhe, Platzhalter, ausgeblendet, privat). Standardfelder „Beschreibung" (`field-description`) und „Notizen" (`field-notes`, goldgelb, Filter „Mit Notizen") sind normale, umbenenn-/ausblendbare Felder. Platzhalter fehlt = Beispieltext aus der Sprachdatei; `''` = keiner.
-- **Lernstand:** `Snapshot.learning` (caseId → `LearningState`), bewusst **neben** dem Fall, damit Paket-Fälle schreibgeschützt bleiben können. Lernstände gelöschter Fälle entfernt `pruneLearning`.
+- **Lernstand:** `Snapshot.learning` (caseId → `LearningState`: Plan `due`/`intervalDays`/`ease`/`reps`/`lapses` + Verlauf `reviews` mit Stufe, Übungsart, Dauer, optionalen Antwortdaten, `scheduled`), bewusst **neben** dem Fall, damit Paket-Fälle schreibgeschützt bleiben können. Lernstände gelöschter Fälle entfernt `pruneLearning`. **Globales Rückgängig/Wiederherstellen dreht den Lernstand nicht zurück** (`restoreForUndo`; nur die Rücknahme eines ganzen Stands, z. B. Sicherung laden, stellt ihn exakt wieder her) — die Übungssitzung hat ihren eigenen Rückgängig-Verlauf.
+- **Übungs-Rollen:** `FieldDef.practiceRole` (`question` | `answer` | `none`, fehlt = Auflösung; unabhängig von „ausgeblendet"); Titel-Rolle je Falltyp in `settings.practiceTitleRoleMedia`/`practiceTitleRoleText`; `Annotation.solution` kennzeichnet Lösungs-Markierungen (für die spätere Übungsart „Befund finden").
 - **Zentrale Schutzregeln** (`integrity.ts`, in `applyMutation` für JEDEN Änderungsweg): Paket-Fälle sind **inhaltlich schreibgeschützt** (Titel, Felder, Bilder samt Markierungen, Herkunft) — **Tags bleiben änderbar** (Kategorie-Operationen wirken auf alle Fälle), Löschen erlaubt. Ganze Stände (`MutationOptions.replaceAll`: Sicherung laden, Ordner-Stand übernehmen, später Paket installieren/aktualisieren) umgehen den Schutz. Eine spätere Paket-Aktualisierung muss die eigenen Tags erhalten.
 - **Weitergabe:** `stripForSharing()` (`sharing.ts`) ist der EINZIGE Weg nach außen (Pakete, Bild-Export): entfernt private Felder samt Werten und verwaiste Feldwerte; Lernstand ist nie Teil der Weitergabe. **Ausgeblendet ≠ privat.** Sicherung und Sync-Ordner enthalten dagegen bewusst alles (eigene Daten).
 - **Sync-Ordner (Weg B, `persistence/folder.ts`):** ein Knopf „Ordner wählen …". Leerer Ordner → Stand + Bilder werden hineingeschrieben; Ordner mit `paks.json` → Abgleich, bei Abweichung Konflikt-Dialog (Ordner- oder Browser-Stand). Schreibreihenfolge: **erst Bilder, dann `paks.json`** (Stand verweist nie auf fehlende Datei). Bilder nur im Ordner werden im Hintergrund in den Browser geholt. Schreibfehler (Stick weg) → Status „Schreibfehler", Daten bleiben im Browser, fehlende Bilder werden beim nächsten erfolgreichen Schreiben nachkopiert. Nach Neustart muss das Schreibrecht per Klick neu erteilt werden (Reconnect-Band).
@@ -76,7 +77,7 @@ Ein funktionierender Prototyp existiert als einzelne HTML-Datei (`radlearn_proto
 
 ## Nächste Feature-Prioritäten
 
-> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-14 (v2-Umbau).
+> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-14 (v2-Umbau, Übungsmodus).
 > Der Status spiegelt den tatsächlichen Code-Stand; die Priorisierung der noch
 > offenen Punkte bleibt wie nummeriert.
 
@@ -129,11 +130,16 @@ Senkt die Migrations-Hürde für Radiologen, die ihre Fälle bereits in PowerPoi
 
 ### 5. Shuffle-Modus in der Diashow — ❌ OFFEN (Diashow selbst noch nicht gebaut)
 
-### 6. Spaced Repetition (SM-2) — ❌ OFFEN
-- Pro Fall: Wiederholungsdatum, Intervall, Easiness-Factor
-- Nach Diashow-Karte: Selbstbewertung 1–4 (Wieder / Schwer / Gut / Leicht)
-- „Fällige Fälle heute" als Filter in der Sidebar
-- Kein komplexes Scheduling – einfache SM-2-Implementierung reicht
+### 6. Spaced Repetition (SM-2) — ✅ ERLEDIGT (Übungsmodus)
+Code in `src/lib/practice/` (rein, getestet) + `PracticeStartDialog` / `PracticeSession` / `PracticeSummary`.
+- **Planung (`scheduler.ts`):** SM-2-Variante mit 4 Stufen (Wieder/Schwer/Gut/Leicht). Neu: 1 → heute, 2/3 → morgen, 4 → in 4 Tagen. Gelernt: Wieder → heute (Abstand 1, Faktor −0,2, `lapses`+1), Schwer = I·1,2, Gut = max(Schwer+1, I·E), Leicht = max(Gut+1, I·E·1,3); Faktor 1,3–∞ (Start 2,5), max. 3650 Tage. War die letzte geplante Antwort heute „Wieder", plant jede Stufe ab „Schwer" für morgen. Termine sind Tagesanfänge (lokal).
+- **Sitzungsliste (`queue.ts`):** „Fällige Fälle" = fällige nach Fälligkeitstag (innerhalb des Tags gemischt) + **neue Fälle zufällig gewählt** (Tagesgrenze `settings.practiceNewPerDay`, Standard 10, über den ganzen Bestand gezählt) und **über die fälligen verteilt** (kein Block; gegen Import-Ballung, trainiert Unterscheidung). „Alle aus der Auswahl" = freies Üben, optional gemischt, **protokolliert nur** (`scheduled: false`), Plan unverändert.
+- **Ablauf (`session.ts`, Reducer):** aufgabenneutral; Frage → Leertaste → Auflösung → Bewertung 1–4. „Wieder" hängt den Fall ans Ende, bis mind. „Schwer". Eigener Rückgängig-Verlauf (stellt den vorherigen Lernstand exakt wieder her, auch aus der Übersicht). Dauer je Antwort. Abschlussübersicht: erster Versuch je Fall pro Kategorie, nicht gewusste Fälle, übersprungene, Dauer.
+- **Austauschbarer Aufgabentyp (`tasks.ts`):** `PracticeTask` legt Auflösung (sofort/am Ende), Planungswirkung, Ergebnis-Kategorien (nicht gewusst / erneut zeigen), Eignung und Bewertung inkl. Antwortdaten fest. Jetzt nur „Selbstbewertung" (nur „sofort"; Textfälle nur mit Frage-Inhalt). **Später „Befund finden" (Detektion):** verborgener Lösungskreis (`Annotation.solution`), Kreuz setzen, „unauffällig" für Normalfälle, Treffer/Übersehen/Fehlalarm, Auflösung sofort oder am Ende, Lernkurve über die Fallzahl — dockt ohne Umbau an (im Test mit Probe-Typ abgedeckt).
+- **Oberfläche:** Seitenleiste „Werkzeuge → Üben" mit Zähler „fällig · neu" für das aktive Set (Mehrfachauswahl, sonst aktuelle Ansicht). Start-Dialog (Quelle, Modus, Mischen, Übungsart, Auflösung). Vollbild-Sitzung: Bild ohne Markierungen + Frage-Felder/-Titel; Aufdecken zeigt Markierungen + Auflösung; Bewertungsknöpfe mit nächstem Termin; Strg+Z, Esc → Übersicht; Strg+Rad zoomt (`MediaStage`, aus der Lightbox gelöst). Videos und Textfälle laufen mit. Übersicht: Kacheln der nicht gewussten Fälle (Klick → Lightbox), „Nicht gewusste erneut üben" (frei).
+- **Einstellungen:** Feldrolle je Feld, Abschnitt „Übungsmodus" (neue Fälle/Tag, Titel-Rollen), „Lösung"-Schalter in der Markierungsliste der Lightbox.
+- **Prüfschalter (nur Entwicklung):** `?heute=JJJJ-MM-TT` verschiebt das Datum (`practiceNow`).
+- **Offen:** Gratis/Premium-Aufteilung; Übungsart „Befund finden"; Statistik/Lernkurve über die Zeit.
 
 ### 7. Vorkuratierte Basisbibliothek — ❌ OFFEN (nur Demo-Seed vorhanden)
 - Normalbefunde + typische Pathologien als mitgelieferter JSON-Seed
@@ -362,7 +368,8 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **v2 nach master mergen** — erst nach vollständigem Nutzertest; Checkliste unten („v2-Merge-Checkliste"). Danach Bestand neu importieren.
 - **Übersetzung:** verbliebene fest kodierte deutsche Texte vor dem Beta-Start in `de.ts`/`en.ts` umziehen, englische Texte ergänzen.
 - **Paket-Funktion** (installieren/aktualisieren über `replaceAll`, eigene Tags erhalten, #35 eigene Notizen) — Grundlagen (Herkunft, Schreibschutz, `stripForSharing`) stehen.
-- **Lern-Engine** (Diashow/Shuffle #5, SM-2 #6, Quiz #11) auf Basis von `Snapshot.learning`.
+- **Übungsmodus** (Branch `uebungsmodus`, #6) nach Nutzertest nach master mergen.
+- **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
 ## v2-Merge-Checkliste (vor dem Merge nach master — master geht sofort live)
 
