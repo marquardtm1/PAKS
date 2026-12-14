@@ -15,7 +15,7 @@ Eine **lokal-first Web-App** für Radiologen zum Anlegen, Taggen und Wiederholen
 Drei Use Cases:
 1. **Spaced Repetition** – eigene Fälle aktiv wiederholen
 2. **Persönliches Bildarchiv** – schneller Zugriff auf eigene Referenzbilder statt PACS-Suche
-3. **Kuratierte Basisbibliothek** – vorkuratierte Normalbefunde / Radiopaedia-Material als Seed
+3. **Kuratierte Basisbibliothek** – vorkuratierte Normalbefunde aus eigenem Material als Seed
 
 ---
 
@@ -143,8 +143,9 @@ Code in `src/lib/practice/` (rein, getestet) + `PracticeStartDialog` / `Practice
 
 ### 7. Vorkuratierte Basisbibliothek — ❌ OFFEN (nur Demo-Seed vorhanden)
 - Normalbefunde + typische Pathologien als mitgelieferter JSON-Seed
-- Lizenz: nur CC-lizenziertes Material (Radiopaedia CC BY-NC-SA) oder eigenes Material
-- Nutzer kann Seed-Fälle behalten, editieren oder löschen
+- Lizenz: **nur eigenes Material oder Inhalte mit ausdrücklicher Erlaubnis zur kommerziellen Nutzung.** Keine nicht-kommerziell lizenzierten Inhalte (z. B. CC BY-NC-SA), da PAKS und Pakete an zahlende Kunden gehen (siehe #38).
+- Auslieferung später als Paket (Paket-Funktion), dann schreibgeschützt; eigene Tags, Lernstand und eigene Notizen bleiben über Updates erhalten.
+- Nutzer kann Fälle der Basisbibliothek behalten oder löschen (als Paket-Fälle inhaltlich schreibgeschützt)
 
 ### 8. Kachelgröße: skalierbares justified Grid (UI-Komfort) — ❌ OFFEN
 Ein **Regler über dem Kachel-Grid** (analog Windows Explorer „Symbol → große Kachel") steuert die **Zeilenhöhe** der Kacheln.
