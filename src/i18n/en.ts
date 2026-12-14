@@ -291,4 +291,13 @@ export const en: Record<MessageKey, string | null> = {
   'package.manager.uninstalled': null,
   'package.manager.undoInstall': null,
   'package.manager.undoUninstall': null,
+  'caseForm.titlePackageCase': null,
+  'caseForm.packageLocked': null,
+  'caseForm.personalNote': null,
+  'caseForm.personalNotePlaceholder': null,
+  'caseForm.undoPackageCase': null,
+  'card.fromPackage': null,
+  'viewer.packageLocked': null,
+  'sidebar.origin': null,
+  'sidebar.originOwn': null,
 }

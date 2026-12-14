@@ -1,4 +1,4 @@
-import { NOTES_FIELD_ID, type FieldEntry } from '@/lib/fields'
+import { NOTES_FIELD_ID, PERSONAL_NOTE_ID, type FieldEntry } from '@/lib/fields'
 
 /**
  * Texte der ausgefüllten, sichtbaren Felder eines Falls (Großansicht/Diashow).
@@ -12,7 +12,8 @@ export function FieldTextList({
   entries: FieldEntry[]
   textClassName: string
 }) {
-  const showNames = entries.length > 1
+  // Die eigene Notiz trägt immer ihren Namen (sonst nicht vom Paket-Text unterscheidbar).
+  const showNames = entries.length > 1 || entries.some((e) => e.def.id === PERSONAL_NOTE_ID)
   return (
     <div className="flex flex-col gap-3">
       {entries.map(({ def, text }) => (
@@ -21,7 +22,7 @@ export function FieldTextList({
             <div
               className={[
                 'mb-0.5 text-[11px] font-semibold tracking-[0.06em] uppercase',
-                def.id === NOTES_FIELD_ID ? 'text-note' : 'text-text-muted',
+                def.id === NOTES_FIELD_ID || def.id === PERSONAL_NOTE_ID ? 'text-note' : 'text-text-muted',
               ].join(' ')}
             >
               {def.name}

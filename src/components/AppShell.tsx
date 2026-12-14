@@ -29,6 +29,8 @@ import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
 import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
 import { selfRatingTask } from '@/lib/practice/tasks'
 import { SettingsModal } from './SettingsModal'
+import { useT } from '@/i18n/useT'
+import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
 import { DuplicatesModal } from './DuplicatesModal'
 
@@ -38,6 +40,7 @@ import { DuplicatesModal } from './DuplicatesModal'
  * Detail-Ansicht, Diashow und Galerie folgen in späteren Schritten.
  */
 export function AppShell() {
+  const t = useT()
   const {
     status,
     error,
@@ -120,11 +123,18 @@ export function AppShell() {
   const visibleCases = useMemo(() => {
     if (!snapshot) return []
     return sortCases(
-      filterCases(snapshot.cases, query, filter, caseSensitive, snapshot.fieldDefs),
+      filterCases(snapshot.cases, query, filter, caseSensitive, snapshot.fieldDefs, snapshot.personalNotes),
       sortKey,
       sortDir,
     )
   }, [snapshot, query, filter, caseSensitive, sortKey, sortDir])
+
+  // Paket-ID → Name (Kachel-Abzeichen, gesperrtes Formular, Lightbox).
+  const packages = snapshot?.packages
+  const packageNames = useMemo(
+    () => new Map((packages ?? []).map((p) => [p.id, p.name])),
+    [packages],
+  )
 
   // Set, durch das die Lightbox navigiert: ganzes gefiltertes Set oder nur die
   // Auswahl (in Anzeige-Reihenfolge). Abgeleitet → Löschen/Filtern im offenen
@@ -468,6 +478,8 @@ export function AppShell() {
             cases={snapshot.cases}
             tagGroups={snapshot.tagGroups}
             fieldDefs={snapshot.fieldDefs}
+            packages={snapshot.packages}
+            personalNotes={snapshot.personalNotes}
             activeFilter={filter}
             onFilterChange={setFilter}
             mutate={applyMutation}
@@ -522,6 +534,8 @@ export function AppShell() {
           onCardDragStart={handleCardDragStart}
           onCardTagDrop={handleCardTagDrop}
           onClearSelection={clearSelection}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
         />
       </div>
 
@@ -542,6 +556,8 @@ export function AppShell() {
           index={viewerIndex}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
@@ -593,6 +609,7 @@ export function AppShell() {
           learning={snapshot.learning}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          personalNotes={snapshot.personalNotes}
           suspended={practiceViewer !== null || editCase !== null}
           onLearningChange={saveLearning}
           onOpenCases={(ids, index) => setPracticeViewer({ ids, index })}
@@ -615,6 +632,8 @@ export function AppShell() {
           index={practiceViewerIndex}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
           onEdit={setEditCase}
@@ -639,7 +658,33 @@ export function AppShell() {
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           initial={editCase}
-          onSubmit={(data) => updateCase(editCase.id, data)}
+          packageName={
+            editCase.origin.kind === 'package' ? (packageNames.get(editCase.origin.packageId) ?? '') : undefined
+          }
+          personalNote={snapshot.personalNotes[editCase.id]?.text}
+          onSubmit={(data, note) => {
+            if (editCase.origin.kind !== 'package') {
+              updateCase(editCase.id, data)
+              return
+            }
+            // Paket-Fall: Tags + eigene Notiz in EINER Mutation (ein Rückgängig-Schritt).
+            const id = editCase.id
+            applyMutation(
+              (s) =>
+                setPersonalNote(
+                  {
+                    ...s,
+                    cases: s.cases.map((x) =>
+                      x.id === id ? { ...x, groupValues: data.groupValues, freeTags: data.freeTags } : x,
+                    ),
+                  },
+                  id,
+                  note ?? '',
+                  Date.now(),
+                ),
+              { label: t('caseForm.undoPackageCase') },
+            )
+          }}
           onClose={() => setEditCase(null)}
         />
       )}

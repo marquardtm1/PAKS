@@ -324,6 +324,15 @@ export const de = {
   'package.manager.uninstalled': 'Paket „{name}“ deinstalliert.',
   'package.manager.undoInstall': 'Paket installiert',
   'package.manager.undoUninstall': 'Paket deinstalliert',
+  'caseForm.titlePackageCase': 'Paket-Fall',
+  'caseForm.packageLocked': 'Dieser Fall stammt aus dem Paket „{name}“ und ist inhaltlich schreibgeschützt. Ändern können Sie die Tags und Ihre eigene Notiz.',
+  'caseForm.personalNote': 'Eigene Notiz',
+  'caseForm.personalNotePlaceholder': 'Nur für Sie – bleibt bei Paket-Aktualisierungen erhalten und wird nie weitergegeben.',
+  'caseForm.undoPackageCase': 'Paket-Fall bearbeitet',
+  'card.fromPackage': 'Aus dem Paket „{name}“ (schreibgeschützt)',
+  'viewer.packageLocked': 'Paket-Fall: Markierungen sind schreibgeschützt',
+  'sidebar.origin': 'Herkunft',
+  'sidebar.originOwn': 'Eigene Fälle',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

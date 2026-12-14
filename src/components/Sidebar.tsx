@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Case, FieldDef, TagGroup, Theme } from '@/lib/types'
+import type { Case, FieldDef, PackageInfo, TagGroup, Theme } from '@/lib/types'
 import { NOTES_FIELD_ID } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
@@ -8,6 +8,7 @@ import {
   groupValueCounts,
   viewCounts,
   type ActiveFilter,
+  type PersonalNotes,
 } from '@/lib/filter'
 import {
   addGroup,
@@ -42,6 +43,8 @@ export function Sidebar({
   cases,
   tagGroups,
   fieldDefs,
+  packages,
+  personalNotes,
   activeFilter,
   onFilterChange,
   mutate,
@@ -67,6 +70,9 @@ export function Sidebar({
   cases: Case[]
   tagGroups: TagGroup[]
   fieldDefs: FieldDef[]
+  /** Installierte Pakete (Herkunfts-Filter). */
+  packages: PackageInfo[]
+  personalNotes: PersonalNotes
   activeFilter: ActiveFilter
   onFilterChange: (f: ActiveFilter) => void
   mutate: Mutate
@@ -91,7 +97,7 @@ export function Sidebar({
   onCommitBottomHeight: (h: number) => void
 }) {
   const t = useT()
-  const counts = viewCounts(cases, fieldDefs)
+  const counts = viewCounts(cases, fieldDefs, personalNotes)
   // „Mit Notizen" folgt dem Notizfeld: Name wie konfiguriert, ausgeblendet → weg.
   const notesField = fieldDefs.find((d) => d.id === NOTES_FIELD_ID && !d.hidden)
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
@@ -291,6 +297,30 @@ export function Sidebar({
             onClick={() => onFilterChange({ kind: 'untagged' })}
           />
         </div>
+
+        {/* Block „Herkunft": nur mit installierten Paketen. */}
+        {packages.length > 0 && (
+          <div className="border-border mb-2 border-t pt-2">
+            <ZoneLabel>{t('sidebar.origin')}</ZoneLabel>
+            <FilterRow
+              label={t('sidebar.originOwn')}
+              count={counts.own}
+              active={activeFilter.kind === 'origin' && activeFilter.packageId === null}
+              onClick={() => onFilterChange({ kind: 'origin', packageId: null })}
+            />
+            {[...packages]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((p) => (
+                <FilterRow
+                  key={p.id}
+                  label={p.name}
+                  count={counts.byPackage.get(p.id) ?? 0}
+                  active={activeFilter.kind === 'origin' && activeFilter.packageId === p.id}
+                  onClick={() => onFilterChange({ kind: 'origin', packageId: p.id })}
+                />
+              ))}
+          </div>
+        )}
 
         {ordered.map((group) => (
           <GroupSection

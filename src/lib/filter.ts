@@ -2,7 +2,7 @@
  * Reine Filter-/Such-Logik. Keine UI, kein State — nur Eingabe → Ausgabe,
  * damit sie testbar bleibt und Header/Sidebar/Grid dieselbe Quelle teilen.
  */
-import type { Case, FieldDef } from '@/lib/types'
+import type { Case, FieldDef, PersonalNote } from '@/lib/types'
 import { isImageCase, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { searchableFieldTexts, visibleNotes } from '@/lib/fields'
 
@@ -12,6 +12,7 @@ import { searchableFieldTexts, visibleNotes } from '@/lib/fields'
  *  - Typ-Filter (Falltyp): all · images · videos · noteonly
  *  - Eigenschafts-Filter: notes (mit Notiz) · untagged (ohne Tags)
  *  - group: ein einzelner Tag-Wert
+ *  - origin: Herkunft — eigene Fälle (packageId null) oder ein Paket
  * Das spätere Kombinieren (Typ × Eigenschaft × Tag-Werte) ist als eigenes
  * Filter-System im Backlog (CLAUDE.md) beschrieben.
  */
@@ -23,6 +24,21 @@ export type ActiveFilter =
   | { kind: 'notes' }
   | { kind: 'untagged' }
   | { kind: 'group'; groupId: string; value: string }
+  | { kind: 'origin'; packageId: string | null }
+
+/** Eigene Notizen (caseId → Notiz), v. a. zu Paket-Fällen. */
+export type PersonalNotes = Record<string, PersonalNote>
+
+/** Hat der Fall eine Notiz — im Notizfeld oder als eigene Notiz? */
+function hasNotes(c: Case, fieldDefs: FieldDef[], notes: PersonalNotes): boolean {
+  return visibleNotes(c, fieldDefs) !== '' || (notes[c.id]?.text.trim() ?? '') !== ''
+}
+
+function originMatches(c: Case, packageId: string | null): boolean {
+  return packageId === null
+    ? c.origin.kind === 'own'
+    : c.origin.kind === 'package' && c.origin.packageId === packageId
+}
 
 /**
  * Ein Fall ist „ohne Tags", wenn er KEINERLEI Zuordnung trägt: keine Werte in
@@ -41,19 +57,24 @@ export function filterEquals(a: ActiveFilter, b: ActiveFilter): boolean {
   if (a.kind === 'group' && b.kind === 'group') {
     return a.groupId === b.groupId && a.value === b.value
   }
+  if (a.kind === 'origin' && b.kind === 'origin') return a.packageId === b.packageId
   return true
 }
 
 /**
  * Alle Suchziele eines Falls als ein Textblock (Schreibung erhalten): Titel,
- * die SICHTBAREN Felder, freie Tags und Kategorie-Werte. Ausgeblendete Felder
- * werden nicht durchsucht.
+ * die SICHTBAREN Felder, freie Tags, Kategorie-Werte und die eigene Notiz.
+ * Ausgeblendete Felder werden nicht durchsucht.
  */
-function searchableText(c: Case, fieldDefs: FieldDef[]): string {
+function searchableText(c: Case, fieldDefs: FieldDef[], notes: PersonalNotes): string {
   const groupValues = Object.values(c.groupValues).flat()
-  return [c.title, ...searchableFieldTexts(c, fieldDefs), ...c.freeTags, ...groupValues].join(
-    '\n',
-  )
+  return [
+    c.title,
+    ...searchableFieldTexts(c, fieldDefs),
+    ...c.freeTags,
+    ...groupValues,
+    notes[c.id]?.text ?? '',
+  ].join('\n')
 }
 
 export function filterCases(
@@ -62,6 +83,7 @@ export function filterCases(
   filter: ActiveFilter,
   caseSensitive: boolean,
   fieldDefs: FieldDef[],
+  personalNotes: PersonalNotes = {},
 ): Case[] {
   const raw = query.trim()
   // Teilwortsuche in beiden Modi; bei caseSensitive ohne Schreibungs-Normalisierung,
@@ -69,7 +91,7 @@ export function filterCases(
   const q = caseSensitive ? raw : raw.toLowerCase()
   return cases.filter((c) => {
     if (q) {
-      const text = searchableText(c, fieldDefs)
+      const text = searchableText(c, fieldDefs, personalNotes)
       const haystack = caseSensitive ? text : text.toLowerCase()
       if (!haystack.includes(q)) return false
     }
@@ -85,11 +107,13 @@ export function filterCases(
         // Textfall: weder Bild noch Video.
         return isTextCase(c)
       case 'notes':
-        return visibleNotes(c, fieldDefs) !== ''
+        return hasNotes(c, fieldDefs, personalNotes)
       case 'untagged':
         return isUntagged(c)
       case 'group':
         return (c.groupValues[filter.groupId] ?? []).includes(filter.value)
+      case 'origin':
+        return originMatches(c, filter.packageId)
     }
   })
 }
@@ -102,23 +126,36 @@ export interface ViewCounts {
   noteOnly: number
   withNotes: number
   untagged: number
+  /** Eigene Fälle (nicht aus einem Paket). */
+  own: number
+  /** Fälle je Paket-ID. */
+  byPackage: Map<string, number>
 }
 
-export function viewCounts(cases: Case[], fieldDefs: FieldDef[]): ViewCounts {
+export function viewCounts(
+  cases: Case[],
+  fieldDefs: FieldDef[],
+  personalNotes: PersonalNotes = {},
+): ViewCounts {
   let images = 0
   let videos = 0
   let noteOnly = 0
   let withNotes = 0
   let untagged = 0
+  let own = 0
+  const byPackage = new Map<string, number>()
   for (const c of cases) {
+    if (c.origin.kind === 'package') {
+      byPackage.set(c.origin.packageId, (byPackage.get(c.origin.packageId) ?? 0) + 1)
+    } else own++
     // Typ ist eindeutig: Video · Bild · Textfall.
     if (isVideoCase(c)) videos++
     else if (isImageCase(c)) images++
     else noteOnly++
-    if (visibleNotes(c, fieldDefs) !== '') withNotes++
+    if (hasNotes(c, fieldDefs, personalNotes)) withNotes++
     if (isUntagged(c)) untagged++
   }
-  return { all: cases.length, images, videos, noteOnly, withNotes, untagged }
+  return { all: cases.length, images, videos, noteOnly, withNotes, untagged, own, byPackage }
 }
 
 /** Pro Tag-Gruppe: wie oft jeder Wert vorkommt (für die Sidebar-Counts). */

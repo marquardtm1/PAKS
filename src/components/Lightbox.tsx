@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor, Case, FieldDef, TagGroup } from '@/lib/types'
-import { filledVisibleFields } from '@/lib/fields'
+import { filledVisibleFields, withPersonalNote } from '@/lib/fields'
+import type { PersonalNotes } from '@/lib/filter'
 import { useT } from '@/i18n/useT'
 import { FieldTextList, FieldsPanel } from './FieldTexts'
 import { caseChips } from '@/lib/tags'
@@ -54,6 +55,8 @@ export function Lightbox({
   onRedo,
   canRedo,
   onClose,
+  packageNames,
+  personalNotes,
 }: {
   cases: Case[]
   index: number
@@ -74,9 +77,15 @@ export function Lightbox({
   /** Ob ein Redo-Schritt verfügbar ist (für den Toolbar-Button). */
   canRedo: boolean
   onClose: () => void
+  /** Paket-ID → Name (für den Hinweis bei schreibgeschützten Paket-Fällen). */
+  packageNames: Map<string, string>
+  /** Eigene Notizen (caseId → Notiz). */
+  personalNotes: PersonalNotes
 }) {
   const t = useT()
   const c = cases[index]
+  // Paket-Fall: Markierungen sind Inhalt → nicht zeichnen, kein „Lösung"-Schalter.
+  const locked = c?.origin.kind === 'package'
   // Bild-/Video-URLs aus dem Bild-Speicher (Hooks vor jedem frühen return).
   const coverUrl = useMediaUrl(c ? coverHash(c) : undefined)
   const videoUrl = useMediaUrl(c && isEmbeddedVideo(c) ? primaryItem(c)?.media : undefined)
@@ -124,6 +133,10 @@ export function Lightbox({
     setSelectedAnnIds([])
     setEditingAnnId(null)
   }, [index])
+  // Auf einen Paket-Fall geblättert → Zeichen-Modus verlassen.
+  useEffect(() => {
+    if (locked) setDrawMode(false)
+  }, [locked])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -242,7 +255,11 @@ export function Lightbox({
 
   const chips = caseChips(c, tagGroups)
   // Ausgefüllte, sichtbare Felder (Beschreibung, Notizen, eigene Felder).
-  const fieldEntries = filledVisibleFields(c, fieldDefs)
+  const fieldEntries = withPersonalNote(
+    filledVisibleFields(c, fieldDefs),
+    personalNotes[c.id]?.text,
+    t('caseForm.personalNote'),
+  )
   const hasNotes = fieldEntries.length > 0
 
   // Reiner Bild-Fall (kein Video): nur hier sind Annotationen möglich.
@@ -328,6 +345,7 @@ export function Lightbox({
   // Aktiviert ggf. den Zeichen-Modus, damit man sie dort bearbeiten/löschen/
   // umfärben kann.
   const highlightFromList = (id: string) => {
+    if (locked) return
     if (!drawMode) {
       setDrawMode(true)
       setTool('select')
@@ -417,7 +435,15 @@ export function Lightbox({
               <span className="hidden sm:inline">Markierungen</span>
             </HeaderToggle>
           )}
-          {isImageCase && (
+          {locked && (
+            <span
+              className="text-text-muted inline-flex items-center gap-1.5 text-xs"
+              title={t('viewer.packageLocked')}
+            >
+              🔒 <span className="hidden sm:inline">{packageNames.get(c.origin.kind === 'package' ? c.origin.packageId : '') ?? ''}</span>
+            </span>
+          )}
+          {isImageCase && !locked && (
             <HeaderToggle
               active={drawMode}
               onClick={() => {
@@ -635,7 +661,14 @@ export function Lightbox({
                         )}
                       </button>
                       {/* Text: inline editierbar (Klick startet die Bearbeitung). */}
-                      {editingAnnId === a.id ? (
+                      {locked ? (
+                        <span
+                          className="min-w-0 flex-1 truncate px-1 py-1 text-[15px] leading-snug"
+                          style={{ color: hex }}
+                        >
+                          {a.label}
+                        </span>
+                      ) : editingAnnId === a.id ? (
                         <input
                           autoFocus
                           value={labelDraft}
@@ -662,8 +695,10 @@ export function Lightbox({
                         </button>
                       )}
                       {/* „Lösung"-Kennzeichen (für spätere Übungsarten wie Befund finden). */}
+                      {(!locked || a.solution) && (
                       <button
                         type="button"
+                        disabled={locked}
                         onClick={() => toggleSolution(a.id)}
                         aria-pressed={!!a.solution}
                         title={t(a.solution ? 'viewer.solutionOn' : 'viewer.solutionOff')}
@@ -677,6 +712,7 @@ export function Lightbox({
                         <TargetIcon />
                         {t('viewer.solution')}
                       </button>
+                      )}
                     </li>
                   )
                 })}
