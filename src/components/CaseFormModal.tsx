@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
-import { NOTES_FIELD_ID, cleanFieldValues, visibleFields } from '@/lib/fields'
+import {
+  NOTES_FIELD_ID,
+  cleanFieldValues,
+  effectivePlaceholder,
+  visibleFields,
+} from '@/lib/fields'
 import { FIELD_ROWS_DEFAULT } from '@/lib/fieldOps'
 import { cleanFilename, splitFilename } from '@/lib/image'
 import { extractVideoThumbnail, normalizeVideoPath } from '@/lib/video'
@@ -65,11 +70,13 @@ function FieldInput({
   def,
   value,
   onChange,
+  placeholder,
   privateTitle,
 }: {
   def: FieldDef
   value: string
   onChange: (text: string) => void
+  placeholder: string
   privateTitle: string
 }) {
   const id = `cf-field-${def.id}`
@@ -102,9 +109,16 @@ function FieldInput({
           className={`${fieldClass} resize-y`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder || undefined}
         />
       ) : (
-        <input id={id} className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)} />
+        <input
+          id={id}
+          className={fieldClass}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder || undefined}
+        />
       )}
     </div>
   )
@@ -833,6 +847,7 @@ export function CaseFormModal({
             def={def}
             value={fieldValues[def.id] ?? ''}
             onChange={(text) => setFieldValue(def.id, text)}
+            placeholder={effectivePlaceholder(def, t)}
             privateTitle={t('caseForm.privateField')}
           />
         ))}

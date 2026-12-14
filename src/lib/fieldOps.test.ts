@@ -54,3 +54,23 @@ describe('Feld-Operationen', () => {
     expect(setFieldHidden(base, 'gibt-es-nicht', true)).toBe(base)
   })
 })
+
+describe('Platzhalter', () => {
+  it('Standardfelder fallen auf den Sprachdatei-Text zurück, eigener Wert gewinnt', async () => {
+    const { effectivePlaceholder } = await import('./fields')
+    const { setFieldPlaceholder } = await import('./fieldOps')
+    const tr = (k: string) => `<${k}>`
+    const base = createSeedSnapshot()
+    const notes = { ...base.fieldDefs.find((d) => d.id === NOTES_FIELD_ID)!, placeholder: undefined }
+    expect(effectivePlaceholder(notes, tr)).toBe('<seed.field.notes.placeholder>')
+    expect(effectivePlaceholder({ ...notes, placeholder: '' }, tr)).toBe('')
+    expect(effectivePlaceholder({ ...notes, id: 'field-x' }, tr)).toBe('')
+    const s = setFieldPlaceholder(base, NOTES_FIELD_ID, '  Eigener Text ')
+    expect(s.fieldDefs.find((d) => d.id === NOTES_FIELD_ID)!.placeholder).toBe('Eigener Text')
+  })
+
+  it('neue Nutzer bekommen die Beispieltexte ausdrücklich gesetzt', () => {
+    const defs = createSeedSnapshot().fieldDefs
+    expect(defs.every((d) => typeof d.placeholder === 'string' && d.placeholder.length > 0)).toBe(true)
+  })
+})

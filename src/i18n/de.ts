@@ -63,6 +63,8 @@ export const de = {
   'settings.fields.moveDown': 'Feld nach unten',
   'settings.fields.multiline': 'Mehrzeilig',
   'settings.fields.rows': 'Höhe (Zeilen)',
+  'settings.fields.placeholder': 'Platzhalter',
+  'settings.fields.placeholderHint': 'Beispieltext im leeren Feld (leer lassen für keinen)',
   'settings.fields.hidden': 'Ausgeblendet',
   'settings.fields.private': 'Privat',
   'settings.fields.privateHint':
@@ -79,6 +81,8 @@ export const de = {
   // ── Erststart-Inhalte (Seed). Fachbegriffe gehören hierher, nicht in den Code.
   'seed.field.description': 'Beschreibung',
   'seed.field.notes': 'Notizen',
+  'seed.field.description.placeholder': 'Typische Befundmerkmale, Fallstricke, DD …',
+  'seed.field.notes.placeholder': 'Eigene Gedanken, Erinnerungshaken, persönliche Merkhilfen …',
   'seed.group.region': 'Region',
   'seed.group.region.values': 'Gehirn|Kopf/Hals|Wirbelsäule',
   'seed.group.etiology': 'Ätiologie',

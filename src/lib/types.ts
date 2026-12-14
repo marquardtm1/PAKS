@@ -44,6 +44,11 @@ export interface FieldDef {
   multiline: boolean
   /** Sichtbare Höhe in Zeilen (nur mehrzeilig). Fehlt = Standardhöhe. */
   rows?: number
+  /**
+   * Beispieltext im leeren Eingabefeld. Fehlt = Standard (bei den
+   * Standardfeldern der Beispieltext aus der Sprachdatei); '' = keiner.
+   */
+  placeholder?: string
   /** Ausgeblendet: Werte bleiben erhalten, erscheinen aber nicht in Formular/Ansicht/Suche. */
   hidden: boolean
   /**

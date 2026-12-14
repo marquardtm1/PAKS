@@ -62,6 +62,11 @@ export function setFieldRows(s: Snapshot, id: string, rows: number): Snapshot {
   return patchField(s, id, { rows: clamped })
 }
 
+/** Platzhalter setzen; '' entfernt ihn ausdrücklich (auch bei Standardfeldern). */
+export function setFieldPlaceholder(s: Snapshot, id: string, placeholder: string): Snapshot {
+  return patchField(s, id, { placeholder: placeholder.trim() })
+}
+
 export function setFieldHidden(s: Snapshot, id: string, hidden: boolean): Snapshot {
   return patchField(s, id, { hidden })
 }

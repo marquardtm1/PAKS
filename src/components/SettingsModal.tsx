@@ -9,10 +9,11 @@ import {
   renameField,
   setFieldHidden,
   setFieldMultiline,
+  setFieldPlaceholder,
   setFieldPrivate,
   setFieldRows,
 } from '@/lib/fieldOps'
-import { NOTES_FIELD_ID, orderedFields } from '@/lib/fields'
+import { NOTES_FIELD_ID, effectivePlaceholder, orderedFields } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
@@ -752,14 +753,17 @@ function FieldEditor({
         {def.multiline && (
           <label className="flex items-center gap-1.5">
             {t('settings.fields.rows')}
-            <input
-              type="number"
-              min={FIELD_ROWS_MIN}
-              max={FIELD_ROWS_MAX}
-              value={def.rows ?? FIELD_ROWS_DEFAULT}
-              onChange={(e) => mutate((s) => setFieldRows(s, def.id, Number(e.target.value)))}
-              className="bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
+            {/* Übernahme erst beim Verlassen bzw. Enter → ein Rückgängig-Schritt. */}
+            <EditableText
+              value={String(def.rows ?? FIELD_ROWS_DEFAULT)}
+              inputMode="numeric"
+              accept={(v) => /^\d+$/.test(v) && +v >= FIELD_ROWS_MIN && +v <= FIELD_ROWS_MAX}
+              onCommit={(v) => mutate((s) => setFieldRows(s, def.id, Number(v)))}
+              className="bg-bg border-border text-text focus:border-accent w-12 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
             />
+            <span className="opacity-60">
+              ({FIELD_ROWS_MIN}–{FIELD_ROWS_MAX})
+            </span>
           </label>
         )}
         <label className="flex cursor-pointer items-center gap-1.5">
@@ -779,6 +783,17 @@ function FieldEditor({
           🔒 {t('settings.fields.private')}
         </label>
       </div>
+
+      <label className="text-text-muted mt-2 flex items-center gap-2 pl-9 text-xs">
+        <span className="shrink-0">{t('settings.fields.placeholder')}</span>
+        <EditableText
+          value={effectivePlaceholder(def, t)}
+          allowEmpty
+          onCommit={(v) => mutate((s) => setFieldPlaceholder(s, def.id, v))}
+          placeholder={t('settings.fields.placeholderHint')}
+          className="bg-bg border-border text-text focus:border-accent min-w-0 flex-1 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
+        />
+      </label>
     </div>
   )
 }

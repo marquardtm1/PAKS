@@ -35,6 +35,8 @@ export const en: Record<MessageKey, string | null> = {
   'settings.fields.moveDown': null,
   'settings.fields.multiline': null,
   'settings.fields.rows': null,
+  'settings.fields.placeholder': null,
+  'settings.fields.placeholderHint': null,
   'settings.fields.hidden': null,
   'settings.fields.private': null,
   'settings.fields.privateHint': null,
@@ -53,6 +55,8 @@ export const en: Record<MessageKey, string | null> = {
 
   'seed.field.description': null,
   'seed.field.notes': null,
+  'seed.field.description.placeholder': null,
+  'seed.field.notes.placeholder': null,
   'seed.group.region': null,
   'seed.group.region.values': null,
   'seed.group.etiology': null,

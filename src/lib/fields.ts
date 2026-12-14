@@ -10,6 +10,31 @@ import type { Case, FieldDef } from '@/lib/types'
 export const DESCRIPTION_FIELD_ID = 'field-description'
 export const NOTES_FIELD_ID = 'field-notes'
 
+/**
+ * Sprachdatei-Schlüssel des Standard-Platzhalters eines Felds (nur für die
+ * Standardfelder), sonst null.
+ */
+export function defaultPlaceholderKey(
+  fieldId: string,
+): 'seed.field.description.placeholder' | 'seed.field.notes.placeholder' | null {
+  if (fieldId === DESCRIPTION_FIELD_ID) return 'seed.field.description.placeholder'
+  if (fieldId === NOTES_FIELD_ID) return 'seed.field.notes.placeholder'
+  return null
+}
+
+/**
+ * Wirksamer Platzhalter: eigener Wert (auch '' = bewusst keiner), sonst der
+ * Standard aus der Sprachdatei (über `translateKey`), sonst ''.
+ */
+export function effectivePlaceholder(
+  def: FieldDef,
+  translateKey: (key: NonNullable<ReturnType<typeof defaultPlaceholderKey>>) => string,
+): string {
+  if (def.placeholder !== undefined) return def.placeholder
+  const key = defaultPlaceholderKey(def.id)
+  return key ? translateKey(key) : ''
+}
+
 /** Felder in Anzeigereihenfolge (stabil, ohne die Eingabe zu verändern). */
 export function orderedFields(defs: FieldDef[]): FieldDef[] {
   return [...defs].sort((a, b) => a.order - b.order)
