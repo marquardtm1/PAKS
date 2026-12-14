@@ -20,6 +20,16 @@ export const de = {
 
   // ── Anlege-/Bearbeiten-Formular
   'caseForm.storingFile': 'Bild wird abgelegt …',
+  'caseForm.chooseFile': 'Datei wählen …',
+  'caseForm.imageZoneHint': 'Bild hierher ziehen oder mit Strg+V einfügen',
+  'caseForm.imageZoneScreenshot':
+    'Screenshot machen (Win+Shift+S / Cmd+Shift+4), dann Strg+V — bleibt lokal',
+  'caseForm.embedZoneHint':
+    'Videodatei hierher ziehen — sie wird in PAKS gespeichert und ist im Detail abspielbar',
+  'caseForm.referenceZoneHint':
+    'Videodatei hierher ziehen — es wird ein Standbild als Vorschau erzeugt',
+  'caseForm.thumbnailZoneHint':
+    'Eigenen Screenshot hierher ziehen oder mit Strg+V einfügen, um die Vorschau zu überschreiben',
   'caseForm.embedLargeVideoConfirm':
     'Dieses Video ist ca. {mb} MB groß.\n\nEingebettete Videos werden vollständig in PAKS gespeichert (im Browser, im synchronisierten Ordner und in jeder Sicherung). Das vergrößert die Daten stark und verlangsamt das Speichern von Sicherungen.\n\nEmpfehlung: große Videos lieber „Per Pfad referenzieren“.\n\nTrotzdem einbetten?',
   'caseForm.videoEmbedded':

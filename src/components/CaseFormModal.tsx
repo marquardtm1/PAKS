@@ -7,6 +7,7 @@ import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { useT } from '@/i18n/useT'
 import { Modal, ModalButton } from './Modal'
+import { MediaDropZone } from './MediaDropZone'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
 export type NewCaseInput = Pick<
@@ -151,9 +152,8 @@ export function CaseFormModal({
   const [videoPath, setVideoPath] = useState(initialItem?.path ?? '')
   const [extracting, setExtracting] = useState(false)
   const [extractError, setExtractError] = useState<string | null>(null)
-  const [videoDragOver, setVideoDragOver] = useState(false)
   const videoPathRef = useRef<HTMLInputElement>(null)
-  const embedDropRef = useRef<HTMLLabelElement>(null)
+  const embedDropRef = useRef<HTMLDivElement>(null)
   const [groupValues, setGroupValues] = useState<Record<string, string[]>>(
     () => ({ ...(initial?.groupValues ?? {}) }),
   )
@@ -161,7 +161,6 @@ export function CaseFormModal({
     ...(initial?.freeTags ?? []),
   ])
   const [tagInput, setTagInput] = useState('')
-  const [dragOver, setDragOver] = useState(false)
   // Erst nach einem Speicherversuch Pflichtfelder rot markieren (nicht vorher
   // anschreien). Die Fehler werden aus dem aktuellen Zustand abgeleitet, also
   // verschwindet eine Markierung, sobald das Feld ausgefüllt ist.
@@ -444,35 +443,15 @@ export function CaseFormModal({
         {register === 'case' && (
           <div>
             <span className={labelClass}>Bild</span>
-            <label
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOver(true)
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragOver(false)
-                void handleFile(e.dataTransfer.files[0])
-              }}
-              className={[
-                'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-4 text-center transition-colors',
-                MEDIA_ZONE_FIXED,
-                dragOver ? 'border-accent bg-surface-2' : 'border-border',
-              ].join(' ')}
+            <MediaDropZone
+              accept="image/*"
+              onFile={(f) => void handleFile(f)}
+              className={MEDIA_ZONE_FIXED}
             >
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => void handleFile(e.target.files?.[0])}
-              />
               <div className="mb-1 text-2xl">🩻</div>
-              <div className="text-text-muted text-[13px]">
-                Bild hierher ziehen, klicken oder <strong>Strg+V</strong> einfügen
-              </div>
+              <div className="text-text-muted text-[13px]">{t('caseForm.imageZoneHint')}</div>
               <div className="text-text-muted mt-1 text-[11px]">
-                Screenshot machen (Win+Shift+S / Cmd+Shift+4), dann Strg+V — bleibt lokal
+                {t('caseForm.imageZoneScreenshot')}
               </div>
               {imageUrl && (
                 <>
@@ -488,7 +467,7 @@ export function CaseFormModal({
                   )}
                 </>
               )}
-            </label>
+            </MediaDropZone>
           </div>
         )}
 
@@ -523,35 +502,13 @@ export function CaseFormModal({
               /* Einbetten: Videodatei wird in PAKS gespeichert + abspielbar. */
               <div>
                 <span className={labelClass}>Videodatei einbetten</span>
-                <label
-                  ref={embedDropRef}
-                  tabIndex={-1}
-                  onDragOver={(e) => {
-                    e.preventDefault()
-                    setVideoDragOver(true)
-                  }}
-                  onDragLeave={() => setVideoDragOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    setVideoDragOver(false)
-                    void handleEmbedVideoFile(e.dataTransfer.files[0])
-                  }}
-                  className={[
-                    'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
-                    MEDIA_ZONE_FIXED,
-                    videoDragOver
-                      ? 'border-accent bg-surface-2'
-                      : errors.videoData
-                        ? 'border-danger'
-                        : 'border-border',
-                  ].join(' ')}
+                <MediaDropZone
+                  zoneRef={embedDropRef}
+                  accept="video/*"
+                  onFile={(f) => void handleEmbedVideoFile(f)}
+                  error={!!errors.videoData}
+                  className={MEDIA_ZONE_FIXED}
                 >
-                  <input
-                    type="file"
-                    accept="video/*"
-                    className="hidden"
-                    onChange={(e) => void handleEmbedVideoFile(e.target.files?.[0])}
-                  />
                   {videoData ? (
                     <>
                       <video
@@ -573,7 +530,7 @@ export function CaseFormModal({
                       <div className="text-text-muted text-[13px]">
                         {extracting
                           ? 'Video wird eingebettet …'
-                          : 'Videodatei hierher ziehen oder klicken — sie wird in PAKS gespeichert und ist im Detail abspielbar'}
+                          : t('caseForm.embedZoneHint')}
                       </div>
                       <div className="text-text-muted mt-1 text-[11px]">
                         Bleibt lokal. Große Videos (&gt; 50 MB) vergrößern die
@@ -581,7 +538,7 @@ export function CaseFormModal({
                       </div>
                     </>
                   )}
-                </label>
+                </MediaDropZone>
                 <FieldHint message={errors.videoData} />
               </div>
             ) : (
@@ -589,38 +546,20 @@ export function CaseFormModal({
                 {/* Referenzieren: nur Standbild lokal erzeugen, Video bleibt extern. */}
                 <div>
                   <span className={labelClass}>Videodatei → Vorschaubild</span>
-                  <label
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setVideoDragOver(true)
-                    }}
-                    onDragLeave={() => setVideoDragOver(false)}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      setVideoDragOver(false)
-                      void handleVideoFile(e.dataTransfer.files[0])
-                    }}
-                    className={[
-                      'block cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
-                      videoDragOver ? 'border-accent bg-surface-2' : 'border-border',
-                    ].join(' ')}
+                  <MediaDropZone
+                    accept="video/*"
+                    onFile={(f) => void handleVideoFile(f)}
+                    className="block"
                   >
-                    <input
-                      type="file"
-                      accept="video/*"
-                      className="hidden"
-                      onChange={(e) => void handleVideoFile(e.target.files?.[0])}
-                    />
                     <div className="mb-1 text-2xl">🎬</div>
                     <div className="text-text-muted text-[13px]">
-                      Videodatei hierher ziehen oder klicken — es wird ein Standbild
-                      als Vorschau erzeugt
+                      {t('caseForm.referenceZoneHint')}
                     </div>
                     <div className="text-text-muted mt-1 text-[11px]">
                       Das Video wird <strong>nicht gespeichert</strong>, nur das
                       Vorschaubild. Den Pfad bitte unten eintragen.
                     </div>
-                  </label>
+                  </MediaDropZone>
                 </div>
 
                 {/* Pfad — manuell (Browser kann ihn nicht aus der Auswahl lesen). */}
@@ -651,29 +590,11 @@ export function CaseFormModal({
             {/* Vorschaubild: automatisch (oben) oder manuell überschreiben. */}
             <div>
               <span className={labelClass}>Vorschaubild</span>
-              <label
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDragOver(true)
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  setDragOver(false)
-                  void setThumbnailFromImage(e.dataTransfer.files[0])
-                }}
-                className={[
-                  'cursor-pointer rounded-[var(--radius-card)] border-2 border-dashed px-6 py-5 text-center transition-colors',
-                  MEDIA_ZONE_FIXED,
-                  dragOver ? 'border-accent bg-surface-2' : 'border-border',
-                ].join(' ')}
+              <MediaDropZone
+                accept="image/*"
+                onFile={(f) => void setThumbnailFromImage(f)}
+                className={MEDIA_ZONE_FIXED}
               >
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => void setThumbnailFromImage(e.target.files?.[0])}
-                />
                 {imageUrl ? (
                   <img
                     src={imageUrl}
@@ -688,10 +609,9 @@ export function CaseFormModal({
                   </div>
                 )}
                 <div className="text-text-muted mt-2 text-[11px]">
-                  Eigenen Screenshot wählen, hierher ziehen oder{' '}
-                  <strong>Strg+V</strong> einfügen, um die Vorschau zu überschreiben
+                  {t('caseForm.thumbnailZoneHint')}
                 </div>
-              </label>
+              </MediaDropZone>
               {extractError && (
                 <p className="text-danger mt-1.5 text-[11px] leading-relaxed">
                   {extractError}
