@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { useStore } from '@/store/StoreProvider'
 import { hasOwnData } from '@/lib/seed'
-import { downloadSnapshot } from '@/lib/persistence/json'
+import { saveBackup } from '@/lib/backupActions'
 import { Modal, ModalButton } from './Modal'
 import { DownloadIcon, SyncIcon } from './StorageIcons'
 import { useT } from '@/i18n/useT'
@@ -23,7 +23,7 @@ import { useT } from '@/i18n/useT'
  * Erscheint ausschließlich bei fileStatus 'none'/'unsupported' — bei 'connected'
  * ist alles gesichert, bei 'needs-reconnect'/'error' besitzt das Reconnect-Band
  * die Aktion (keine Doppelung). Nutzt die bestehenden Funktionen
- * (connectFolder, downloadSnapshot) — kein neuer Pfad.
+ * (connectFolder, saveBackup) — kein neuer Pfad.
  */
 export function StartupStorageDialog() {
   const {
@@ -110,8 +110,9 @@ export function StartupStorageDialog() {
   }
   const onExport = () => {
     ackDisclaimer()
-    downloadSnapshot(snapshot)
-    setExported(true)
+    void saveBackup(snapshot).then((saved) => {
+      if (saved) setExported(true)
+    })
   }
 
   const closeLabel = includeDisclaimer
@@ -198,7 +199,7 @@ export function StartupStorageDialog() {
             disabled={blocked}
           >
             <DownloadIcon size={14} />
-            {exported ? 'Sicherung gespeichert ✓' : 'Sicherung jetzt speichern'}
+            {exported ? t('backup.saved') : t('backup.saveNow')}
           </ModalButton>
         )}
 

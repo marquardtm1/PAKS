@@ -27,7 +27,7 @@ import {
 } from '@/lib/tagGroupOps'
 import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
 import { confirmEndSync } from '@/lib/fileSyncActions'
-import { downloadSnapshot, readSnapshotFromFile } from '@/lib/persistence/json'
+import { loadBackup, saveBackup } from '@/lib/backupActions'
 import { splitFilename } from '@/lib/image'
 import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
@@ -224,8 +224,8 @@ function StatusDot({ status }: { status: 'connected' | 'needs-reconnect' | 'erro
 }
 
 /**
- * Daten & Backup (Weg A): Export des gesamten Snapshots (inkl. Bilder) als
- * JSON-Datei und Import einer solchen Datei. Die Daten liegen sonst nur im
+ * Daten & Sicherung (Weg A): ZIP-Sicherung (paks.json + media/) speichern und
+ * laden. Die Daten liegen sonst nur im
  * Browser-Speicher (IndexedDB) und sind durch „Browserdaten löschen" gefährdet
  * — der Export ist die vom Nutzer kontrollierte, sicherbare Datei. Import
  * ersetzt den aktuellen Stand (Restore-Semantik) nach Rückfrage.
@@ -239,73 +239,63 @@ function DataBackupSettings({
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const caseCount = snapshot.cases.length
+  const t = useT()
+  const [busy, setBusy] = useState(false)
 
-  async function handleImportFile(file: File | undefined) {
-    if (!file) return
-    let imported: Snapshot
+  async function run(task: () => Promise<unknown>) {
+    setBusy(true)
     try {
-      imported = await readSnapshotFromFile(file)
-    } catch (e) {
-      window.alert(
-        'Datei konnte nicht gelesen werden: ' +
-          (e instanceof Error ? e.message : String(e)),
-      )
-      return
+      await task()
+    } finally {
+      setBusy(false)
     }
-    const incoming = imported.cases.length
-    const ok = window.confirm(
-      `Sicherung laden?\n\nIhr aktueller Stand (${caseCount} ` +
-        `${caseCount === 1 ? 'Fall' : 'Fälle'}) wird vollständig durch den Inhalt ` +
-        `der Sicherung (${incoming} ${incoming === 1 ? 'Fall' : 'Fälle'}) ersetzt.\n\n` +
-        `Die geladene Datei wird danach NICHT automatisch aktualisiert — sie bleibt ` +
-        `eine Momentaufnahme. Ist PAKS mit einer Datendatei synchronisiert, wird ` +
-        `der geladene Stand dorthin übernommen.\n\n` +
-        `Speichern Sie vorher eine Sicherung, falls Sie den aktuellen Stand ` +
-        `behalten möchten.`,
+  }
+
+  function handleImportFile(file: File | undefined) {
+    if (!file) return
+    void run(() =>
+      loadBackup(file, snapshot, (imported) =>
+        applyMutation(() => imported, { replaceAll: true, label: t('backup.loaded') }),
+      ),
     )
-    if (!ok) return
-    applyMutation(() => imported, { replaceAll: true })
-    window.alert('Sicherung geladen.')
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Daten &amp; Sicherung</h3>
-      <p className="text-text-muted text-xs leading-relaxed">
-        Ohne Synchronisierung liegen Ihre Fälle nur im Browser-Speicher und können
-        durch „Browserdaten löschen" verloren gehen. Speichern Sie regelmäßig eine
-        Sicherung (eine Datei mit allen Fällen inkl. Bilder), die Sie selbst
-        aufbewahren oder auf einen USB-Stick kopieren. Stellen Sie sicher, dass
-        keine Patientendaten enthalten sind.
-      </p>
+      <h3 className={sectionHeadingClass}>{t('backup.title')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('backup.intro')}</p>
 
       <div className="flex flex-wrap gap-2">
         <ModalButton
           variant="primary"
-          onClick={() => downloadSnapshot(snapshot)}
+          disabled={busy}
+          onClick={() => void run(() => saveBackup(snapshot))}
         >
           <DownloadIcon size={14} />
-          Sicherung speichern ({caseCount} {caseCount === 1 ? 'Fall' : 'Fälle'})
+          {busy
+            ? t('backup.saving')
+            : t(caseCount === 1 ? 'backup.saveCasesOne' : 'backup.saveCasesOther', {
+                count: caseCount,
+              })}
         </ModalButton>
-        <ModalButton onClick={() => fileRef.current?.click()}>
+        <ModalButton disabled={busy} onClick={() => fileRef.current?.click()}>
           <UploadIcon size={14} />
-          Sicherung laden …
+          {t('backup.load')}
         </ModalButton>
         <input
           ref={fileRef}
           type="file"
-          accept="application/json,.json"
+          accept="application/zip,.zip"
           className="hidden"
           onChange={(e) => {
-            void handleImportFile(e.target.files?.[0])
+            handleImportFile(e.target.files?.[0])
             // Zurücksetzen, damit dieselbe Datei erneut gewählt werden kann.
             e.target.value = ''
           }}
         />
       </div>
       <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
-        Laden ersetzt den aktuellen Stand vollständig. Spätere Änderungen landen
-        nicht in der geladenen Datei.
+        {t('backup.footnote')}
       </p>
     </div>
   )

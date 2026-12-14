@@ -40,3 +40,10 @@ export function extensionForMime(mime: string | undefined): string {
   if (!mime) return 'bin'
   return EXTENSIONS[mime.toLowerCase().split(';')[0].trim()] ?? 'bin'
 }
+
+/** MIME-Typ zur Dateiendung (Umkehrung von extensionForMime); unbekannt → ''. */
+export function mimeForExtension(ext: string): string {
+  const wanted = ext.toLowerCase()
+  for (const [mime, e] of Object.entries(EXTENSIONS)) if (e === wanted) return mime
+  return ''
+}
