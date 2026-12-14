@@ -29,12 +29,12 @@ import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
 import { confirmEndSync } from '@/lib/fileSyncActions'
 import { downloadSnapshot, readSnapshotFromFile } from '@/lib/persistence/json'
 import { splitFilename } from '@/lib/image'
-import { useStore } from '@/store/StoreProvider'
+import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { EditableText } from './EditableText'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
 
-type Mutate = (fn: (s: Snapshot) => Snapshot) => void
+type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
 
 const sectionHeadingClass =
   'text-text text-xs font-semibold uppercase tracking-[0.08em]'
@@ -281,7 +281,7 @@ function DataBackupSettings({
         `behalten möchten.`,
     )
     if (!ok) return
-    applyMutation(() => imported)
+    applyMutation(() => imported, { replaceAll: true })
     window.alert('Sicherung geladen.')
   }
 

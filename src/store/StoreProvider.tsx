@@ -20,6 +20,7 @@ import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleSto
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { isTextCase, isVideoCase } from '@/lib/caseMedia'
+import { protectPackageCases, pruneLearning } from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
 
 /**
@@ -123,10 +124,7 @@ interface StoreValue {
    * Store. Standardmäßig wird der vorherige Zustand für Undo gemerkt; reine
    * Settings-Änderungen schalten das per `recordUndo: false` ab.
    */
-  applyMutation: (
-    fn: (current: Snapshot) => Snapshot,
-    opts?: { recordUndo?: boolean; label?: string },
-  ) => void
+  applyMutation: (fn: (current: Snapshot) => Snapshot, opts?: MutationOptions) => void
   /** Teil-Update der Settings (theme, sidebarWidth, disclaimer …). Nicht undobar. */
   updateSettings: (patch: Partial<Settings>) => void
   acceptDisclaimer: () => void
@@ -185,6 +183,20 @@ interface StoreValue {
   conflict: FileConflict | null
   /** Entscheidung im Konflikt-Dialog zurückmelden. */
   resolveConflict: (choice: ConflictChoice) => void
+}
+
+/** Optionen einer Datenänderung. */
+export interface MutationOptions {
+  /** false = nicht in den Undo-Verlauf (reine Settings-Änderungen). */
+  recordUndo?: boolean
+  /** Bezeichnung für die Rückgängig-Meldung. */
+  label?: string
+  /**
+   * Ganzer Stand wird übernommen (Sicherung laden, Datei-Stand übernehmen,
+   * später: Paket installieren/aktualisieren). Nur dann darf sich der Inhalt
+   * von Paket-Fällen ändern.
+   */
+  replaceAll?: boolean
 }
 
 /** Patch für updateCase: fester Teil-Fall oder Berechnung aus dem aktuellen Fall. */
@@ -305,11 +317,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const applyMutation = useCallback(
     (
       fn: (current: Snapshot) => Snapshot,
-      opts?: { recordUndo?: boolean; label?: string },
+      opts?: MutationOptions,
     ) => {
       const current = snapshotRef.current
       if (!current) return
-      const next = fn(current)
+      const raw = fn(current)
+      if (raw === current) return
+      // Zentrale Schutzregeln (gelten für JEDEN Änderungsweg): Inhalt von
+      // Paket-Fällen bleibt unverändert — außer beim Übernehmen eines ganzen
+      // Stands (Sicherung laden, Datei-Stand übernehmen) — und Lernstände
+      // gelöschter Fälle fallen weg.
+      let guarded = raw
+      if (!opts?.replaceAll) {
+        const { snapshot: protectedSnap, blocked } = protectPackageCases(current, raw)
+        if (blocked > 0) {
+          console.warn(`[PAKS] Schreibschutz: Änderung an ${blocked} Paket-Fall/Fällen verworfen.`)
+        }
+        guarded = protectedSnap
+      }
+      const next = pruneLearning(guarded)
       if (next === current) return
 
       // Vorherigen Zustand + Aktionslabel in den Ringpuffer legen (außer bei
@@ -467,6 +493,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (choice === 'cancel') return false
         if (choice === 'file') {
           applyMutation(() => fileSnap, {
+            replaceAll: true,
             recordUndo: false,
             label: 'Datei-Stand übernommen',
           })
