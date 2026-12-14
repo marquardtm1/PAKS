@@ -8,14 +8,21 @@ import { useT } from '@/i18n/useT'
  * die Fläche an das Input weiter und öffnet so den Datei-Dialog. Nutzer klicken
  * aber in die Fläche, um vor Strg+V „auf sie zu zielen" — der Dialog erschien
  * dann verzögert, scheinbar erst beim Speichern. Hier wählt ein Klick die Fläche
- * nur aus (Fokus-Rahmen); der Dialog öffnet sich ausschließlich über den
- * eigenen Knopf „Datei wählen …". Das Einfügen selbst behandelt das Formular
- * global (Dokument-`paste`), unabhängig vom Fokus.
+ * nur aus (Rahmen); der Dialog öffnet sich ausschließlich über den eigenen
+ * Knopf „Datei wählen …".
+ *
+ * Die Auswahl ist ein expliziter Zustand des Formulars (`selected`), nicht der
+ * Browser-Fokus: Wechselt man zum Kopieren in den Explorer, verliert das
+ * Fenster den Fokus — die Auswahl muss das überstehen, damit Strg+V danach in
+ * DIESER Fläche landet. Das Einfügen leitet das Formular entsprechend weiter.
  */
 export function MediaDropZone({
   accept,
   onFile,
   error = false,
+  selected = false,
+  onSelect,
+  notice,
   className = '',
   zoneRef,
   children,
@@ -23,6 +30,11 @@ export function MediaDropZone({
   accept: string
   onFile: (file: File | undefined) => void
   error?: boolean
+  /** Fläche ist Ziel für Strg+V (vom Formular verwaltet). */
+  selected?: boolean
+  onSelect?: () => void
+  /** Kurzer Hinweis in der Fläche, z. B. „nimmt nur Videos an". */
+  notice?: string | null
   className?: string
   zoneRef?: Ref<HTMLDivElement>
   children: ReactNode
@@ -35,6 +47,8 @@ export function MediaDropZone({
     <div
       ref={zoneRef}
       tabIndex={0}
+      data-drop-zone=""
+      onFocus={onSelect}
       onDragOver={(e) => {
         e.preventDefault()
         setDragOver(true)
@@ -47,9 +61,14 @@ export function MediaDropZone({
       }}
       className={[
         'rounded-[var(--radius-card)] border-2 border-dashed px-6 py-4 text-center transition-colors outline-none',
-        'focus:border-accent focus:border-solid',
         className,
-        dragOver ? 'border-accent bg-surface-2' : error ? 'border-danger' : 'border-border',
+        dragOver
+          ? 'border-accent bg-surface-2'
+          : selected
+            ? 'border-accent border-solid'
+            : error
+              ? 'border-danger'
+              : 'border-border',
       ].join(' ')}
     >
       <input
@@ -64,6 +83,7 @@ export function MediaDropZone({
         }}
       />
       {children}
+      {notice && <div className="text-danger mt-1.5 text-[11px]">{notice}</div>}
       <button
         type="button"
         onClick={(e) => {

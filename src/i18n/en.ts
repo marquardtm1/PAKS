@@ -16,6 +16,8 @@ export const en: Record<MessageKey, string | null> = {
   'caseForm.embedLargeVideoConfirm': null,
   'caseForm.storingFile': null,
   'caseForm.chooseFile': 'Choose file …',
+  'caseForm.zoneImagesOnly': null,
+  'caseForm.zoneVideosOnly': null,
   'caseForm.imageZoneHint': null,
   'caseForm.imageZoneScreenshot': null,
   'caseForm.embedZoneHint': null,

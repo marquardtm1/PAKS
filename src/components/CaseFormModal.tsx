@@ -67,6 +67,14 @@ function FieldHint({ message }: { message?: string }) {
 
 type FormRegister = 'case' | 'note' | 'video'
 
+type DropZoneId = 'image' | 'embed' | 'videoForThumbnail' | 'thumbnail'
+const ZONE_KIND: Record<DropZoneId, 'image' | 'video'> = {
+  image: 'image',
+  embed: 'video',
+  videoForThumbnail: 'video',
+  thumbnail: 'image',
+}
+
 const REGISTER_TABS: { key: FormRegister; label: string }[] = [
   { key: 'case', label: '🩻 Bild' },
   { key: 'video', label: '🎬 Video' },
@@ -154,6 +162,15 @@ export function CaseFormModal({
   const [extractError, setExtractError] = useState<string | null>(null)
   const videoPathRef = useRef<HTMLInputElement>(null)
   const embedDropRef = useRef<HTMLDivElement>(null)
+  // Strg+V-Ziel: die zuletzt angeklickte Ablagefläche. Bleibt beim Wechsel in
+  // den Explorer erhalten (Fenster-Blur), endet erst, wenn im Formular ein
+  // anderes Element den Fokus bekommt.
+  const [selectedZone, setSelectedZone] = useState<DropZoneId | null>(null)
+  const [zoneNotice, setZoneNotice] = useState<{ zone: DropZoneId; text: string } | null>(null)
+  // Generation der Vorschaubild-Quelle: Eine laufende automatische Extraktion
+  // darf ein inzwischen manuell gesetztes (eingefügtes) Vorschaubild nicht
+  // überschreiben — nur das zuletzt angestoßene Ergebnis gilt.
+  const thumbGen = useRef(0)
   const [groupValues, setGroupValues] = useState<Record<string, string[]>>(
     () => ({ ...(initial?.groupValues ?? {}) }),
   )
@@ -201,7 +218,10 @@ export function CaseFormModal({
   // ohne Titel/Notizen zu verändern (anders als handleFile im Bild-Modus).
   async function setThumbnailFromImage(file: File | undefined | null) {
     if (!file || !file.type.startsWith('image/')) return
-    setImage(await store(file))
+    const gen = ++thumbGen.current
+    const stored = await store(file)
+    if (gen !== thumbGen.current) return
+    setImage(stored)
     setExtractError(null)
   }
 
@@ -224,11 +244,13 @@ export function CaseFormModal({
     setTitle((prev) => (prev.trim() ? prev : splitTitle))
     setExtractError(null)
     setExtracting(true)
+    const gen = ++thumbGen.current
     try {
       setVideoData(await store(file))
       // Thumbnail best-effort aus derselben Datei (Poster + Kachelvorschau).
       try {
-        setImage(await store(await extractVideoThumbnail(file)))
+        const thumb = await store(await extractVideoThumbnail(file))
+        if (gen === thumbGen.current) setImage(thumb)
       } catch {
         setExtractError(
           'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
@@ -252,8 +274,10 @@ export function CaseFormModal({
     setTitle((prev) => (prev.trim() ? prev : splitTitle))
     setExtractError(null)
     setExtracting(true)
+    const gen = ++thumbGen.current
     try {
-      setImage(await store(await extractVideoThumbnail(file)))
+      const thumb = await store(await extractVideoThumbnail(file))
+      if (gen === thumbGen.current) setImage(thumb)
     } catch {
       setExtractError(
         'Automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild manuell wählen.',
@@ -263,8 +287,44 @@ export function CaseFormModal({
     }
   }
 
-  // Clipboard-Paste: Screenshot direkt einfügen — als Bild (Fall) bzw. als
-  // Vorschaubild (Video). Im reinen Notiz-Modus deaktiviert.
+  // Strg+V: landet IMMER in der ausgewählten Ablagefläche; ist keine
+  // ausgewählt, in der Standardfläche des Modus (Bild-Register → Bild; Video-
+  // Register → Bild als Vorschaubild, Video in die Video-Fläche des Untermodus).
+  // Passt der Dateityp nicht zur ausgewählten Fläche, kommt dort ein Hinweis —
+  // die Datei wird NICHT stillschweigend in eine andere Fläche umgeleitet.
+  function routePastedFile(file: File) {
+    const kind = file.type.startsWith('video/') ? 'video' : 'image'
+    const videoZone: DropZoneId = videoMode === 'embed' ? 'embed' : 'videoForThumbnail'
+    const available: DropZoneId[] = isVideo ? [videoZone, 'thumbnail'] : ['image']
+    const target =
+      selectedZone && available.includes(selectedZone)
+        ? selectedZone
+        : kind === 'video'
+          ? isVideo
+            ? videoZone
+            : null
+          : isVideo
+            ? 'thumbnail'
+            : 'image'
+    if (!target) return
+    if (ZONE_KIND[target] !== kind) {
+      setZoneNotice({
+        zone: target,
+        text: t(kind === 'video' ? 'caseForm.zoneImagesOnly' : 'caseForm.zoneVideosOnly'),
+      })
+      return
+    }
+    setZoneNotice(null)
+    if (target === 'image') void handleFile(file)
+    else if (target === 'thumbnail') void setThumbnailFromImage(file)
+    else if (target === 'embed') void handleEmbedVideoFile(file)
+    else void handleVideoFile(file)
+  }
+  // Der Listener hängt einmal am Dokument; er ruft immer die aktuelle Fassung
+  // (aktueller Modus + Auswahl), statt bei jeder Änderung neu registriert zu werden.
+  const routeRef = useRef(routePastedFile)
+  routeRef.current = routePastedFile
+
   useEffect(() => {
     if (isNote) return
     const onPaste = (e: ClipboardEvent) => {
@@ -272,22 +332,42 @@ export function CaseFormModal({
       if (!items) return
       for (let i = 0; i < items.length; i++) {
         const item = items[i]
-        if (item.type.startsWith('image/')) {
-          const blob = item.getAsFile()
-          if (blob) {
-            const file = new File([blob], blob.name || 'Screenshot', { type: blob.type })
-            if (isVideo) void setThumbnailFromImage(file)
-            else void handleFile(file)
-            e.preventDefault()
-          }
-          break
-        }
+        if (item.kind !== 'file') continue
+        if (!item.type.startsWith('image/') && !item.type.startsWith('video/')) continue
+        const blob = item.getAsFile()
+        if (!blob) continue
+        e.preventDefault()
+        routeRef.current(
+          blob.name ? blob : new File([blob], 'Screenshot', { type: blob.type }),
+        )
+        return
       }
     }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNote, isVideo])
+  }, [isNote])
+
+  // Auswahl endet, sobald im Formular etwas anderes den Fokus bekommt (Titel,
+  // Felder …). Ein Fenster-Wechsel (Explorer) löst KEIN focusin aus → bleibt.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el?.closest?.('[data-drop-zone]')) return
+      setSelectedZone(null)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [])
+
+  // Hilfen für die Ablageflächen-Props.
+  const zoneProps = (id: DropZoneId) => ({
+    selected: selectedZone === id,
+    onSelect: () => {
+      setSelectedZone(id)
+      setZoneNotice(null)
+    },
+    notice: zoneNotice?.zone === id ? zoneNotice.text : null,
+  })
 
   function addGroupValue(groupId: string, value: string) {
     if (!value) return
@@ -446,6 +526,7 @@ export function CaseFormModal({
             <MediaDropZone
               accept="image/*"
               onFile={(f) => void handleFile(f)}
+              {...zoneProps('image')}
               className={MEDIA_ZONE_FIXED}
             >
               <div className="mb-1 text-2xl">🩻</div>
@@ -506,6 +587,7 @@ export function CaseFormModal({
                   zoneRef={embedDropRef}
                   accept="video/*"
                   onFile={(f) => void handleEmbedVideoFile(f)}
+                  {...zoneProps('embed')}
                   error={!!errors.videoData}
                   className={MEDIA_ZONE_FIXED}
                 >
@@ -549,6 +631,7 @@ export function CaseFormModal({
                   <MediaDropZone
                     accept="video/*"
                     onFile={(f) => void handleVideoFile(f)}
+                    {...zoneProps('videoForThumbnail')}
                     className="block"
                   >
                     <div className="mb-1 text-2xl">🎬</div>
@@ -593,6 +676,7 @@ export function CaseFormModal({
               <MediaDropZone
                 accept="image/*"
                 onFile={(f) => void setThumbnailFromImage(f)}
+                {...zoneProps('thumbnail')}
                 className={MEDIA_ZONE_FIXED}
               >
                 {imageUrl ? (

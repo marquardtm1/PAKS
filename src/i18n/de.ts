@@ -21,6 +21,8 @@ export const de = {
   // ── Anlege-/Bearbeiten-Formular
   'caseForm.storingFile': 'Bild wird abgelegt …',
   'caseForm.chooseFile': 'Datei wählen …',
+  'caseForm.zoneImagesOnly': 'Diese Fläche nimmt nur Bilder an.',
+  'caseForm.zoneVideosOnly': 'Diese Fläche nimmt nur Videodateien an.',
   'caseForm.imageZoneHint': 'Bild hierher ziehen oder mit Strg+V einfügen',
   'caseForm.imageZoneScreenshot':
     'Screenshot machen (Win+Shift+S / Cmd+Shift+4), dann Strg+V — bleibt lokal',
