@@ -116,7 +116,7 @@ export const de = {
   'sync.indicatorTitleNone': 'Status der Synchronisierung',
   'sync.settings.intro': 'Wählen Sie einen Ordner, mit dem PAKS synchronisiert: Jede Änderung wird sofort hineingeschrieben (Datei „paks.json“ und Unterordner „media“ mit den Bildern) — ideal auf einem USB-Stick für den Gerätewechsel ohne Cloud. Eine Kopie bleibt zusätzlich im Browser erhalten. Nach jedem Neustart muss das Schreibrecht einmal per Klick neu erteilt werden. Legen Sie nur anonymisierte Bilder ab (keine Patientendaten).',
   'sync.settings.unsupported': 'Synchronisieren mit einem Ordner ist nur in Chrome oder Edge möglich. In diesem Browser sichern Sie Ihre Daten über „Sicherung speichern“ weiter unten.',
-  'sync.settings.footnote': 'Ist der gewählte Ordner leer, schreibt PAKS Ihren aktuellen Bestand hinein (im Auswahl-Dialog lässt sich auch ein neuer Ordner anlegen). Enthält er bereits PAKS-Daten, wird mit ihnen synchronisiert — unterscheiden sich die Stände, fragt PAKS, welcher gilt. Speichern Sie zusätzlich gelegentlich eine Sicherung.',
+  'sync.settings.footnote': 'Ist der gewählte Ordner leer, schreibt PAKS Ihren aktuellen Bestand hinein (im Auswahl-Dialog lässt sich auch ein neuer Ordner anlegen). Einen Ordner mit anderen Dateien verwendet PAKS nur nach Rückfrage, ein entpacktes Paket gar nicht. Enthält er bereits PAKS-Daten, wird mit ihnen synchronisiert — unterscheiden sich die Stände, fragt PAKS, welcher gilt. Speichern Sie zusätzlich gelegentlich eine Sicherung.',
   'sync.banner.folderFallback': 'den Sync-Ordner',
   'sync.banner.errorTitle': 'Synchronisierung mit {name} unterbrochen.',
   'sync.banner.errorBody': 'Ihre Daten sind sicher im Browser-Speicher — erneut synchronisieren, damit Änderungen wieder in den Ordner geschrieben werden.',
@@ -270,6 +270,8 @@ export const de = {
   'package.create.saved': 'Paket „{name}" {version} gespeichert.',
   'package.create.failed': 'Das Paket konnte nicht erstellt werden: {error}',
   'package.create.nothing': 'Es gibt keine eigenen Fälle zum Weitergeben.',
+  'sync.isPackage': 'Dieser Ordner enthält ein entpacktes Paket („paket.json“) und kann nicht zum Synchronisieren verwendet werden.\n\nPakete laden Sie über „Paket installieren …“ (unter „Hinzufügen“). Wählen Sie zum Synchronisieren einen leeren Ordner oder einen bestehenden PAKS-Sync-Ordner.',
+  'sync.notEmptyConfirm': 'Der Ordner „{name}“ ist nicht leer ({count} Einträge, z. B. {examples}) und enthält keine PAKS-Daten („paks.json“).\n\nWenn Sie fortfahren, schreibt PAKS Ihren vollständigen Bestand hinein – inklusive privater Felder und Lernstand. Vorhandene Dateien bleiben erhalten.\n\nIn diesen Ordner synchronisieren?',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

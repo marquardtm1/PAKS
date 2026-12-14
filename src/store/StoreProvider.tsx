@@ -13,6 +13,7 @@ import {
   FolderAdapter,
   FolderMediaMirror,
   ensureReadwritePermission,
+  inspectFolder,
   isAbortError,
   supportsFolderSync,
 } from '@/lib/persistence/folder'
@@ -594,6 +595,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (permission !== 'granted') {
         setFileError(translate(locale, 'sync.noPermission'))
         window.alert(translate(locale, 'sync.noPermission'))
+        return
+      }
+      // Nie blind in einen fremden Ordner schreiben: entpacktes Paket ablehnen,
+      // belegten Ordner ohne paks.json nur nach Rückfrage verwenden.
+      const contents = await inspectFolder(dir)
+      if (contents.kind === 'package') {
+        window.alert(translate(locale, 'sync.isPackage'))
+        return
+      }
+      if (
+        contents.kind === 'other' &&
+        !window.confirm(
+          translate(locale, 'sync.notEmptyConfirm', {
+            name: dir.name,
+            count: contents.count,
+            examples: contents.examples.join(', '),
+          }),
+        )
+      ) {
         return
       }
       const attached = await reconcileAndAttach(dir)

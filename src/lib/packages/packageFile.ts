@@ -14,7 +14,7 @@
 import { strFromU8, strToU8 } from 'fflate'
 import type { Case, FieldDef, PackageKind, PackageMeta, TagGroup } from '@/lib/types'
 import { OWN_ORIGIN, normalizeCase } from '@/lib/persistence/format'
-import { SNAPSHOT_FILE } from '@/lib/persistence/folder'
+import { PACKAGE_FILE, SNAPSHOT_FILE } from '@/lib/persistence/folder'
 import { readMediaEntries, unzipBytes, zipWithMedia } from '@/lib/persistence/zipMedia'
 import { allReferencedHashes } from '@/lib/caseMedia'
 import { stripForSharing, type ShareableData, type ShareOptions, type ShareResult } from '@/lib/sharing'
@@ -22,7 +22,7 @@ import { isValidVersion } from './version'
 
 export const PACKAGE_MAGIC = 'paks.package'
 export const PACKAGE_FORMAT_VERSION = 1
-export const PACKAGE_FILE = 'paket.json'
+export { PACKAGE_FILE }
 
 export const PACKAGE_KINDS: readonly PackageKind[] = ['cases', 'classification', 'department', 'template']
 

@@ -237,4 +237,6 @@ export const en: Record<MessageKey, string | null> = {
   'package.create.saved': null,
   'package.create.failed': null,
   'package.create.nothing': null,
+  'sync.isPackage': null,
+  'sync.notEmptyConfirm': null,
 }
