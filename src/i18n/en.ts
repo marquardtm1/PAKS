@@ -13,6 +13,10 @@ export const en: Record<MessageKey, string | null> = {
   'common.save': 'Save',
   'common.delete': 'Delete',
 
+  'caseForm.embedLargeVideoConfirm': null,
+  'caseForm.videoEmbedded': null,
+  'caseForm.videoEmbeddedWithSize': null,
+
   'seed.field.description': null,
   'seed.field.notes': null,
   'seed.group.region': null,

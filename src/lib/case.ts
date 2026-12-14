@@ -15,7 +15,6 @@ export function createCase(data: NewCaseData, now = Date.now()): Case {
   return {
     description: '',
     notes: '',
-    image: null,
     groupValues: {},
     freeTags: [],
     fields: {},

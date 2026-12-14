@@ -19,6 +19,7 @@ import {
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
+import { isTextCase, isVideoCase } from '@/lib/caseMedia'
 import type { Case, Settings } from '@/lib/types'
 
 /**
@@ -131,8 +132,12 @@ interface StoreValue {
   acceptDisclaimer: () => void
   /** Neuen Fall (oder reine Notiz) vorne einfügen. */
   addCase: (c: Case) => void
-  /** Felder eines Falls überschreiben; updated wird gesetzt. */
-  updateCase: (id: string, patch: Partial<Case>) => void
+  /**
+   * Felder eines Falls überschreiben; updated wird gesetzt. Als Funktion
+   * übergeben, wird der Patch aus dem AKTUELLEN Fall berechnet (z. B. für
+   * Änderungen an der Bildfolge, die auf dem neuesten Stand aufsetzen müssen).
+   */
+  updateCase: (id: string, patch: CasePatch) => void
   /** Fall löschen. */
   deleteCase: (id: string) => void
   /** true, wenn der Undo-Stack mindestens einen Schritt enthält. */
@@ -181,6 +186,9 @@ interface StoreValue {
   /** Entscheidung im Konflikt-Dialog zurückmelden. */
   resolveConflict: (choice: ConflictChoice) => void
 }
+
+/** Patch für updateCase: fester Teil-Fall oder Berechnung aus dem aktuellen Fall. */
+export type CasePatch = Partial<Case> | ((current: Case) => Partial<Case>)
 
 /** Ein Undo-Schritt: voriger Zustand + Label der Aktion, die ihn ablöste. */
 interface UndoEntry {
@@ -620,24 +628,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addCase = useCallback(
     (c: Case) => {
       applyMutation((current) => ({ ...current, cases: [c, ...current.cases] }), {
-        label:
-          c.videoData || c.videoPath
-            ? 'Video angelegt'
-            : c.image === null
-              ? 'Notiz angelegt'
-              : 'Fall angelegt',
+        label: isVideoCase(c)
+          ? 'Video angelegt'
+          : isTextCase(c)
+            ? 'Textfall angelegt'
+            : 'Fall angelegt',
       })
     },
     [applyMutation],
   )
 
   const updateCase = useCallback(
-    (id: string, patch: Partial<Case>) => {
+    (id: string, patch: CasePatch) => {
       applyMutation(
         (current) => ({
           ...current,
           cases: current.cases.map((c) =>
-            c.id === id ? { ...c, ...patch, updated: Date.now() } : c,
+            c.id === id
+              ? {
+                  ...c,
+                  ...(typeof patch === 'function' ? patch(c) : patch),
+                  updated: Date.now(),
+                }
+              : c,
           ),
         }),
         { label: 'Fall bearbeitet' },

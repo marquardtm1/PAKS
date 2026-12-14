@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Case, Settings, SlideshowOrder, TagGroup } from '@/lib/types'
 import { caseChips } from '@/lib/tags'
+import { coverHash } from '@/lib/caseMedia'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { TagChip } from './TagChip'
 
 /**
@@ -265,10 +267,9 @@ export function Slideshow({
             concealed ? 'cursor-pointer' : 'cursor-default',
           ].join(' ')}
         >
-          <img
-            src={current.image ?? undefined}
+          <SlideImage
+            hash={coverHash(current)}
             alt={metaShown ? current.title : 'Diashow-Bild'}
-            className="max-h-full max-w-full object-contain"
           />
         </button>
 
@@ -568,4 +569,11 @@ function shuffle(input: number[]): number[] {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
   return a
+}
+
+/** Titelbild der aktuellen Folie aus dem Bild-Speicher. */
+function SlideImage({ hash, alt }: { hash: string | undefined; alt: string }) {
+  const url = useMediaUrl(hash)
+  if (!url) return null
+  return <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
 }

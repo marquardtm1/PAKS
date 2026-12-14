@@ -1,31 +1,22 @@
 /**
  * Duplikat-Erkennung, Stufe 1: bitweise identische Bilder.
  *
- * Bilder liegen als Data-URL (base64) am Fall. Zwei bitweise identische Bilder
- * ergeben denselben Data-URL-String (gleicher MIME-Prefix + gleiche base64),
- * also reicht ein Hash über den String, um exakte Dubletten zu finden — kein
- * Dekodieren nötig. Das deckt den häufigen Fall ab: dieselbe Datei versehentlich
- * mehrfach importiert/eingefügt.
+ * Bilder liegen inhaltsadressiert im Bild-Speicher: `MediaItem.media` IST der
+ * SHA-256 der Bytes. Zwei bitweise identische Dateien haben also denselben
+ * Schlüssel — Dubletten fallen ohne jedes Nachrechnen durch Gruppieren ab. Das
+ * deckt den häufigen Fall ab: dieselbe Datei versehentlich mehrfach importiert.
  *
  * Bewusst NICHT hier: ähnliche/fast gleiche Bilder (andere Auflösung, Ausschnitt,
  * Kompression) — das wäre perceptual hashing (Stufe 2, mit Schwellwert/Graubereich).
  */
 import type { Case } from '@/lib/types'
+import { primaryItem } from '@/lib/caseMedia'
 
 export interface DuplicateGroup {
   /** SHA-256 der Bilddaten (Hex) — gemeinsam für alle Fälle der Gruppe. */
   hash: string
   /** Mindestens zwei Fälle mit identischen Bilddaten, in Bestandsreihenfolge. */
   cases: Case[]
-}
-
-/** SHA-256 eines Strings als Hex. Web Crypto ist in Chromium (auch file://) da. */
-async function sha256Hex(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 /**
@@ -36,15 +27,15 @@ async function sha256Hex(text: string): Promise<string> {
 export async function findDuplicateGroups(
   cases: Case[],
 ): Promise<DuplicateGroup[]> {
-  const withImage = cases.filter((c): c is Case & { image: string } => !!c.image)
-  const hashes = await Promise.all(withImage.map((c) => sha256Hex(c.image)))
-
+  // Bilder und eingebettete Videos; Textfälle und Pfad-Videos haben keine Bytes.
   const byHash = new Map<string, Case[]>()
-  withImage.forEach((c, i) => {
-    const list = byHash.get(hashes[i])
+  for (const c of cases) {
+    const hash = primaryItem(c)?.media
+    if (!hash) continue
+    const list = byHash.get(hash)
     if (list) list.push(c)
-    else byHash.set(hashes[i], [c])
-  })
+    else byHash.set(hash, [c])
+  }
 
   return Array.from(byHash.entries())
     .filter(([, group]) => group.length >= 2)

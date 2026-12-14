@@ -18,6 +18,14 @@ export const de = {
   'common.save': 'Speichern',
   'common.delete': 'Löschen',
 
+  // ── Anlege-/Bearbeiten-Formular
+  'caseForm.embedLargeVideoConfirm':
+    'Dieses Video ist ca. {mb} MB groß.\n\nEingebettete Videos werden vollständig in PAKS gespeichert (im Browser, im synchronisierten Ordner und in jeder Sicherung). Das vergrößert die Daten stark und verlangsamt das Speichern von Sicherungen.\n\nEmpfehlung: große Videos lieber „Per Pfad referenzieren“.\n\nTrotzdem einbetten?',
+  'caseForm.videoEmbedded':
+    '✓ Video eingebettet — im Detail abspielbar. Andere Datei wählen zum Ersetzen.',
+  'caseForm.videoEmbeddedWithSize':
+    '✓ Video eingebettet (~{mb} MB) — im Detail abspielbar. Andere Datei wählen zum Ersetzen.',
+
   // ── Erststart-Inhalte (Seed). Fachbegriffe gehören hierher, nicht in den Code.
   'seed.field.description': 'Beschreibung',
   'seed.field.notes': 'Notizen',

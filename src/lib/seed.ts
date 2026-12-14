@@ -95,7 +95,6 @@ function demoCases(locale: Locale): Case[] {
       // v1-Übergang: die Oberfläche liest bis Schritt 4 noch diese Felder.
       description,
       notes,
-      image: null,
       groupValues: {},
       freeTags: [],
       created: now,

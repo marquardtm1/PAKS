@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Case, Settings, TagGroup } from '@/lib/types'
-import { cleanFilename, fileToDataUrl, splitFilename } from '@/lib/image'
+import { cleanFilename, splitFilename } from '@/lib/image'
 import { extractVideoThumbnail, normalizeVideoPath } from '@/lib/video'
+import { buildItem, primaryItem } from '@/lib/caseMedia'
+import { mediaService } from '@/lib/persistence/mediaService'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
+import { useT } from '@/i18n/useT'
 import { Modal, ModalButton } from './Modal'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
@@ -10,13 +14,25 @@ export type NewCaseInput = Pick<
   | 'title'
   | 'description'
   | 'notes'
-  | 'image'
+  | 'items'
   | 'groupValues'
   | 'freeTags'
   | 'fileModified'
-  | 'videoPath'
-  | 'videoData'
 >
+
+/** Eine im Bild-Speicher abgelegte Datei, auf die das Formular verweist. */
+interface StoredRef {
+  hash: string
+  mime: string
+  /** Größe in Bytes, falls bekannt (nur frisch gewählte Dateien). */
+  size?: number
+}
+
+/** Datei im Bild-Speicher ablegen und als Verweis zurückgeben. */
+async function storeFile(data: Blob): Promise<StoredRef> {
+  const { hash, mime, size } = await mediaService.put(data)
+  return { hash, mime, size }
+}
 
 const inputClass =
   'bg-bg border-border text-text focus:border-accent w-full rounded-[var(--radius-card)] border px-2.5 py-2 text-[13px] outline-none transition-colors'
@@ -51,9 +67,9 @@ const REGISTER_TABS: { key: FormRegister; label: string }[] = [
 type VideoMode = 'embed' | 'reference'
 
 /**
- * Ab dieser Dateigröße warnt das Einbetten deutlich (vergrößert die Datendatei,
- * verlangsamt Laden/Export) und empfiehlt den Pfad-Weg. Fortfahren bleibt
- * möglich. base64 trägt zusätzlich ~+33 % gegenüber der Originaldatei.
+ * Ab dieser Dateigröße warnt das Einbetten deutlich (vergrößert Datenordner und
+ * Sicherung, verlangsamt das Speichern von Sicherungen) und empfiehlt den
+ * Pfad-Weg. Fortfahren bleibt möglich.
  */
 const EMBED_WARN_BYTES = 50 * 1024 * 1024
 
@@ -88,26 +104,42 @@ export function CaseFormModal({
   const isNote = register === 'note'
   const isVideo = register === 'video'
   const isEditing = initial != null
+  const t = useT()
+  // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
+  const initialItem = initial ? primaryItem(initial) : undefined
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
-  const [image, setImage] = useState<string | null>(initial?.image ?? null)
+  // Bild (Register Bild) bzw. Vorschaubild (Register Video) — beides als
+  // Verweis auf eine bereits im Bild-Speicher abgelegte Datei.
+  const [image, setImage] = useState<StoredRef | null>(() => {
+    if (!initialItem) return null
+    if (initialItem.kind === 'image' && initialItem.media) {
+      return { hash: initialItem.media, mime: initialItem.mime ?? '' }
+    }
+    if (initialItem.poster) return { hash: initialItem.poster, mime: 'image/jpeg' }
+    return null
+  })
+  const imageUrl = useMediaUrl(image?.hash)
   const [filename, setFilename] = useState('')
   const [fileModified, setFileModified] = useState<number | undefined>(
     initial?.fileModified,
   )
   // Video-Fall: Untermodus + die zwei sich ausschließenden Datenträger.
-  //  - embed:     videoData (Data-URL des Videos) ist die definierende Eigenschaft
+  //  - embed:     video (Datei im Bild-Speicher) ist die definierende Eigenschaft
   //  - reference: videoPath (manuell, Browser liest ihn nicht aus der Auswahl)
   // Start-Modus aus dem Bestandsfall ableiten (Pfad-Fall → reference), Default
   // beim Neuanlegen ist „einbetten".
   const [videoMode, setVideoMode] = useState<VideoMode>(
-    initial?.videoPath && !initial?.videoData ? 'reference' : 'embed',
+    initialItem?.kind === 'video-ref' ? 'reference' : 'embed',
   )
-  const [videoData, setVideoData] = useState<string | null>(
-    initial?.videoData ?? null,
+  const [videoData, setVideoData] = useState<StoredRef | null>(() =>
+    initialItem?.kind === 'video' && initialItem.media
+      ? { hash: initialItem.media, mime: initialItem.mime ?? '' }
+      : null,
   )
-  const [videoPath, setVideoPath] = useState(initial?.videoPath ?? '')
+  const videoUrl = useMediaUrl(videoData?.hash)
+  const [videoPath, setVideoPath] = useState(initialItem?.path ?? '')
   const [extracting, setExtracting] = useState(false)
   const [extractError, setExtractError] = useState<string | null>(null)
   const [videoDragOver, setVideoDragOver] = useState(false)
@@ -139,7 +171,7 @@ export function CaseFormModal({
     })
     setFilename(cleanFilename(file.name))
     setFileModified(file.lastModified || undefined)
-    setImage(await fileToDataUrl(file))
+    setImage(await storeFile(file))
     // Titel/Notizen aus dem Dateinamen vorbelegen, solange noch leer (nicht
     // überschreiben, falls der Nutzer bereits getippt hat).
     setTitle((prev) => (prev.trim() ? prev : splitTitle))
@@ -150,25 +182,18 @@ export function CaseFormModal({
   // ohne Titel/Notizen zu verändern (anders als handleFile im Bild-Modus).
   async function setThumbnailFromImage(file: File | undefined | null) {
     if (!file || !file.type.startsWith('image/')) return
-    setImage(await fileToDataUrl(file))
+    setImage(await storeFile(file))
     setExtractError(null)
   }
 
-  // Videodatei EINBETTEN: ganze Datei als Data-URL in PAKS speichern (videoData)
+  // Videodatei EINBETTEN: ganze Datei im Bild-Speicher ablegen (videoData)
   // + Standbild als Vorschau extrahieren. Vor dem Einbetten großer Dateien
   // deutlich warnen (Datendatei/Export). Der Nutzer kann trotzdem fortfahren.
   async function handleEmbedVideoFile(file: File | undefined | null) {
     if (!file || !file.type.startsWith('video/')) return
     if (file.size > EMBED_WARN_BYTES) {
       const mb = Math.round(file.size / (1024 * 1024))
-      const ok = window.confirm(
-        `Dieses Video ist ca. ${mb} MB groß.\n\n` +
-          'Eingebettete Videos werden vollständig in der Datendatei gespeichert ' +
-          '(base64, zusätzlich ~+33 %). Das vergrößert sie stark und verlangsamt ' +
-          'das Laden und das Speichern von Sicherungen.\n\n' +
-          'Empfehlung: große Videos lieber „Per Pfad referenzieren".\n\n' +
-          'Trotzdem einbetten?',
-      )
+      const ok = window.confirm(t('caseForm.embedLargeVideoConfirm', { mb }))
       if (!ok) return
     }
     const { title: splitTitle } = splitFilename(file.name, {
@@ -181,10 +206,10 @@ export function CaseFormModal({
     setExtractError(null)
     setExtracting(true)
     try {
-      setVideoData(await fileToDataUrl(file))
+      setVideoData(await storeFile(file))
       // Thumbnail best-effort aus derselben Datei (Poster + Kachelvorschau).
       try {
-        setImage(await extractVideoThumbnail(file))
+        setImage(await storeFile(await extractVideoThumbnail(file)))
       } catch {
         setExtractError(
           'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
@@ -209,7 +234,7 @@ export function CaseFormModal({
     setExtractError(null)
     setExtracting(true)
     try {
-      setImage(await extractVideoThumbnail(file))
+      setImage(await storeFile(await extractVideoThumbnail(file)))
     } catch {
       setExtractError(
         'Automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild manuell wählen.',
@@ -309,6 +334,25 @@ export function CaseFormModal({
       )
       if (!ok) return
     }
+    // Bildfolge aus dem aktiven Register bauen. Weitere Folgen-Elemente (später:
+    // Stapel) bleiben erhalten; das Textfall-Register speichert keine Bilder.
+    // buildItem behält ID + Annotationen, solange dasselbe Bild/Video bleibt.
+    let primary: Case['items'][number] | null = null
+    if (embedding && videoData) {
+      primary = buildItem(
+        { kind: 'video', media: videoData.hash, mime: videoData.mime, poster: image?.hash },
+        initialItem,
+      )
+    } else if (referencing) {
+      primary = buildItem(
+        { kind: 'video-ref', path: trimmedPath, poster: image?.hash },
+        initialItem,
+      )
+    } else if (!isVideo && !isNote && image) {
+      primary = buildItem({ kind: 'image', media: image.hash, mime: image.mime }, initialItem)
+    }
+    const rest = initial?.items.slice(1) ?? []
+    const items = isNote || !primary ? [] : [primary, ...rest]
     // Leere Gruppen-Arrays nicht mitschleppen.
     const cleanedGroups: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(groupValues)) {
@@ -318,14 +362,10 @@ export function CaseFormModal({
       title: title.trim(),
       description: description.trim(),
       notes: notes.trim(),
-      image: isNote ? null : image,
+      items,
       groupValues: cleanedGroups,
       freeTags,
       fileModified: isNote ? undefined : fileModified,
-      // Nur das Feld des aktiven Modus setzen, das andere bewusst auf undefined
-      // — ein Video-Fall ist eindeutig entweder eingebettet ODER referenziert.
-      videoPath: referencing ? trimmedPath : undefined,
-      videoData: embedding ? (videoData ?? undefined) : undefined,
     })
     onClose()
   }
@@ -412,10 +452,10 @@ export function CaseFormModal({
               <div className="text-text-muted mt-1 text-[11px]">
                 Screenshot machen (Win+Shift+S / Cmd+Shift+4), dann Strg+V — bleibt lokal
               </div>
-              {image && (
+              {imageUrl && (
                 <>
                   <img
-                    src={image}
+                    src={imageUrl}
                     alt=""
                     className="mx-auto mt-2.5 max-h-[180px] rounded-[var(--radius-card)] object-contain"
                   />
@@ -492,14 +532,16 @@ export function CaseFormModal({
                   {videoData ? (
                     <>
                       <video
-                        src={videoData}
+                        src={videoUrl ?? undefined}
                         controls
                         className="mx-auto max-h-[200px] rounded-[var(--radius-card)] bg-black"
                       />
                       <div className="text-accent mt-2 text-[12px]">
-                        ✓ Video eingebettet (~
-                        {Math.round((videoData.length * 3) / 4 / (1024 * 1024))} MB)
-                        — im Detail abspielbar. Andere Datei wählen zum Ersetzen.
+                        {videoData.size != null
+                          ? t('caseForm.videoEmbeddedWithSize', {
+                              mb: Math.max(1, Math.round(videoData.size / (1024 * 1024))),
+                            })
+                          : t('caseForm.videoEmbedded')}
                       </div>
                     </>
                   ) : (
@@ -608,9 +650,9 @@ export function CaseFormModal({
                   className="hidden"
                   onChange={(e) => void setThumbnailFromImage(e.target.files?.[0])}
                 />
-                {image ? (
+                {imageUrl ? (
                   <img
-                    src={image}
+                    src={imageUrl}
                     alt=""
                     className="mx-auto max-h-[180px] rounded-[var(--radius-card)] object-contain"
                   />

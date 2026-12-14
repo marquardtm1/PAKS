@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import type { Settings, TagGroup } from '@/lib/types'
 import { uid } from '@/lib/id'
-import { cleanFilename, fileToDataUrl, splitFilename } from '@/lib/image'
+import { cleanFilename, splitFilename } from '@/lib/image'
+import { buildItem } from '@/lib/caseMedia'
+import { mediaService } from '@/lib/persistence/mediaService'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { Modal, ModalButton } from './Modal'
 import { EditableText } from './EditableText'
 import type { NewCaseInput } from './CaseFormModal'
@@ -18,7 +21,9 @@ interface BatchItem {
   /** Titel vom Nutzer manuell editiert → beim Umschalten der Option nicht
    *  überschreiben (manuelle Eingabe schlägt Auto-Aufteilung). */
   edited?: boolean
-  image: string
+  /** Schlüssel (SHA-256) der bereits im Bild-Speicher abgelegten Datei. */
+  media: string
+  mime: string
   /** Echtes Datei-Datum (file.lastModified) für die Datums-Sortierung. */
   fileModified?: number
 }
@@ -64,13 +69,17 @@ export function BatchImportModal({
           enabled: settings.filenameSplitEnabled,
           separator: settings.filenameSeparator,
         })
+        // Sofort im Bild-Speicher ablegen (inhaltsadressiert). Aus dem Import
+        // entfernte Dateien bleiben verwaist liegen und werden später bereinigt.
+        const stored = await mediaService.put(f)
         return {
           id: uid(),
           title,
           notes,
           filename: cleanFilename(f.name),
           rawName: f.name,
-          image: await fileToDataUrl(f),
+          media: stored.hash,
+          mime: stored.mime,
           fileModified: f.lastModified || undefined,
         }
       }),
@@ -119,7 +128,7 @@ export function BatchImportModal({
       title: it.title.trim() || it.filename,
       description: '',
       notes: it.notes,
-      image: it.image,
+      items: [buildItem({ kind: 'image', media: it.media, mime: it.mime })],
       groupValues: cleanedGroups,
       freeTags: [],
       fileModified: it.fileModified,
@@ -248,11 +257,7 @@ export function BatchImportModal({
                 key={it.id}
                 className="border-border bg-surface-2 group/item relative overflow-hidden rounded-[var(--radius-card)] border"
               >
-                <img
-                  src={it.image}
-                  alt={it.title}
-                  className="block aspect-square w-full bg-black object-cover"
-                />
+                <BatchThumb hash={it.media} alt={it.title} />
                 <button
                   type="button"
                   onClick={() => setItems((prev) => prev.filter((x) => x.id !== it.id))}
@@ -364,5 +369,15 @@ function FilenameSplitControl({
         </span>
       </div>
     </div>
+  )
+}
+
+/** Vorschau eines Import-Eintrags aus dem Bild-Speicher. */
+function BatchThumb({ hash, alt }: { hash: string; alt: string }) {
+  const url = useMediaUrl(hash)
+  return url ? (
+    <img src={url} alt={alt} className="block aspect-square w-full bg-black object-cover" />
+  ) : (
+    <div className="aspect-square w-full bg-black" />
   )
 }

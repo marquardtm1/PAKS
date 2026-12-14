@@ -1,11 +1,11 @@
 /**
  * Hilfsfunktionen für Video-Fälle (Backlog #12).
  *
- * Zwei Wege, ein Video-Fall zu sein:
- *  - EINGEBETTET (Standard): die Videodaten liegen als Data-URL in `videoData`,
+ * Zwei Wege, ein Video-Fall zu sein (siehe caseMedia.ts):
+ *  - EINGEBETTET (Standard): Folgen-Element `video`, Bytes im Bild-Speicher,
  *    direkt im integrierten Player abspielbar.
- *  - REFERENZIERT (für große Dateien): nur `videoPath` zeigt auf die externe
- *    Datei; PAKS speichert lediglich Pfad + Thumbnail.
+ *  - REFERENZIERT (für große Dateien): Folgen-Element `video-ref` mit Pfad auf
+ *    die externe Datei; PAKS speichert lediglich Pfad + Vorschaubild.
  *
  * Diese Datei kapselt zudem die zwei kniffligen Browser-Mechanismen:
  *  - extractVideoThumbnail: Standbild aus einer lokalen Videodatei (verstecktes
@@ -14,16 +14,6 @@
  *  - toFileUrl: Pfad → file://-URL fürs Best-Effort-„Abspielen" (Chromium blockt
  *    file:// von http/localhost meist — der verlässliche Weg bleibt „Kopieren").
  */
-import type { Case } from '@/lib/types'
-
-/** Video-Fall: eingebettet (videoData) ODER referenziert (videoPath). */
-export const isVideoCase = (c: Case): boolean => !!c.videoData || !!c.videoPath
-/** Eingebettet: Videodaten liegen in PAKS → integrierter Player im Detail. */
-export const isEmbeddedVideo = (c: Case): boolean => !!c.videoData
-/** Referenziert: nur Pfad, Video bleibt extern (Pfad-Zugang im Detail). */
-export const isReferencedVideo = (c: Case): boolean =>
-  !c.videoData && !!c.videoPath
-
 /** Wartet auf ein Medien-Event ODER scheitert (error/Timeout). */
 function onceOrFail(
   el: HTMLMediaElement,
@@ -78,14 +68,25 @@ function meanLuma(ctx: CanvasRenderingContext2D, width: number, height: number):
   return count > 0 ? sum / count : 0
 }
 
+/** Canvas → JPEG-Blob (klein genug fürs Vorschaubild). */
+function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Vorschaubild konnte nicht erzeugt werden.'))),
+      'image/jpeg',
+      0.8,
+    )
+  })
+}
+
 /**
- * Extrahiert ein Standbild aus einer lokalen Videodatei als JPEG-Data-URL.
+ * Extrahiert ein Standbild aus einer lokalen Videodatei als JPEG-Blob.
  * Probiert mehrere Zeitpunkte und überspringt (nahezu) schwarze Frames
  * (schwarzer Vorlauf) — nimmt den ersten hellen Frame, sonst den hellsten
  * gefundenen. Wirft bei nicht dekodierbaren Formaten, Timeout oder wenn alle
  * Frames praktisch schwarz sind — der Aufrufer fällt dann auf „manuell" zurück.
  */
-export async function extractVideoThumbnail(file: File): Promise<string> {
+export async function extractVideoThumbnail(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file)
   const video = document.createElement('video')
   video.muted = true
@@ -117,25 +118,25 @@ export async function extractVideoThumbnail(file: File): Promise<string> {
         ? SEEK_FRACTIONS.map((f) => Math.min(duration * f, duration - 0.05))
         : [0.1]
 
-    let bestUrl = ''
+    let best: Blob | null = null
     let bestLuma = -1
     for (const t of targets) {
       video.currentTime = Math.max(0, t)
       await onceOrFail(video, 'seeked', 10_000)
       ctx.drawImage(video, 0, 0, width, height)
       const luma = meanLuma(ctx, width, height)
-      // Blob-URL einer lokalen Datei ist nicht cross-origin → toDataURL/getImageData
+      // Blob-URL einer lokalen Datei ist nicht cross-origin → toBlob/getImageData
       // „tainten" nicht. JPEG hält das Thumbnail klein.
       if (luma >= MIN_LUMA) {
-        return canvas.toDataURL('image/jpeg', 0.8)
+        return canvasToJpeg(canvas)
       }
       if (luma > bestLuma) {
         bestLuma = luma
-        bestUrl = canvas.toDataURL('image/jpeg', 0.8)
+        best = await canvasToJpeg(canvas)
       }
     }
     // Kein heller Frame: den hellsten nehmen, sofern nicht praktisch schwarz.
-    if (bestUrl && bestLuma >= BLACK_FLOOR) return bestUrl
+    if (best && bestLuma >= BLACK_FLOOR) return best
     throw new Error('Nur (nahezu) schwarze Frames gefunden.')
   } finally {
     video.removeAttribute('src')

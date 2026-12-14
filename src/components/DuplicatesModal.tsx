@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Case, TagGroup } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import { caseChips } from '@/lib/tags'
+import { coverHash, primaryItem } from '@/lib/caseMedia'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   defaultKeepId,
   findDuplicateGroups,
@@ -188,7 +190,7 @@ export function DuplicatesModal({
 
         {status === 'scanning' && (
           <div className="text-text-muted py-10 text-center text-sm">
-            Prüfe {cases.filter((c) => c.image).length} Bilder …
+            Prüfe {cases.filter((c) => primaryItem(c)?.media).length} Bilder …
           </div>
         )}
 
@@ -372,6 +374,7 @@ function DuplicateCaseCard({
   onKeep: () => void
 }) {
   const chips = caseChips(c, tagGroups)
+  const coverUrl = useMediaUrl(coverHash(c))
   const note = c.notes.trim()
   const dated = c.fileModified != null
   const dateMs = c.fileModified ?? c.created
@@ -385,9 +388,9 @@ function DuplicateCaseCard({
           : 'border-border bg-surface opacity-90',
       ].join(' ')}
     >
-      {c.image && (
+      {coverUrl && (
         <img
-          src={c.image}
+          src={coverUrl}
           alt={c.title}
           className="block aspect-square w-full bg-black object-cover"
         />

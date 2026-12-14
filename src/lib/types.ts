@@ -81,7 +81,10 @@ export interface MediaItem {
   poster?: string
   /** Externer Dateipfad (nur video-ref). */
   path?: string
-  /** Overlay-Markierungen auf DIESEM Bild (Koordinaten 0..1). */
+  /**
+   * Ein-/ausblendbare Markierungen über DIESEM Bild — Overlay-Vektordaten, nicht
+   * eingebrannt. Koordinaten 0..1 relativ zum Bild. Fehlt = keine.
+   */
   annotations?: Annotation[]
 }
 
@@ -155,8 +158,6 @@ export interface Case {
   description: string
   /** @deprecated v1-Übergang — wird in Schritt 4 durch `fields` ersetzt. */
   notes: string
-  /** @deprecated v1-Übergang — wird in Schritt 3 durch `items` ersetzt. */
-  image: string | null
   /**
    * Zugewiesene Tag-Gruppen-Werte: groupId → gewählte Werte.
    * Mehrwertig, damit ein Fall z. B. mehrere Regionen tragen kann.
@@ -173,32 +174,6 @@ export interface Case {
    * Optional: reine Notizen und Altbestand ohne Datei haben keins (Fallback: created).
    */
   fileModified?: number
-  /**
-   * Video-Fall, REFERENZIERT: absoluter Pfad zur externen Videodatei. Das Video
-   * selbst liegt NICHT in PAKS — nur dieser Verweis plus ein Thumbnail (im
-   * `image`-Feld). Alternative zum Einbetten für große Dateien. Browser-bedingt
-   * manuell eingegeben; der Pfad bricht, wenn die Datei verschoben/umbenannt
-   * wird oder auf einem anderen Rechner liegt. Schließt sich mit `videoData`
-   * aus: ein Video-Fall ist entweder referenziert ODER eingebettet, nie beides.
-   * @deprecated v1-Übergang — wird in Schritt 3 durch `items` (video-ref) ersetzt.
-   */
-  videoPath?: string
-  /**
-   * Video-Fall, EINGEBETTET: Data-URL (base64) der Videodatei, in PAKS
-   * gespeichert (genau wie `image`) und im integrierten Player direkt abspielbar.
-   * Vergrößert Datendatei/Export deutlich (Größenwarnung beim Anlegen). Gesetzt
-   * ⇒ eingebetteter Video-Fall; schließt sich mit `videoPath` aus.
-   * @deprecated v1-Übergang — wird in Schritt 3 durch `items` (video) ersetzt.
-   */
-  videoData?: string
-  /**
-   * Ein-/ausblendbare Markierungen ÜBER dem Bild (Backlog #17) — Overlay-Vektor-
-   * daten, NICHT ins Bild eingebrannt: jederzeit zeig-/verbergbar und editierbar,
-   * Originalbild bleibt unberührt. Koordinaten 0..1 relativ zum Bild, damit sie
-   * bei Zoom/Skalierung am Befund sitzen. Additiv & optional (fehlt = keine).
-   * @deprecated v1-Übergang — wandert in Schritt 3 an MediaItem.annotations.
-   */
-  annotations?: Annotation[]
 }
 
 /** Feste Annotations-Farben (für unterschiedliche Bildkontraste). 'white' als

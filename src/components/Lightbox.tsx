@@ -1,13 +1,17 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor, Case, TagGroup } from '@/lib/types'
 import { caseChips } from '@/lib/tags'
+import { normalizeVideoPath, toFileUrl } from '@/lib/video'
 import {
+  caseKind,
+  coverHash,
   isEmbeddedVideo,
   isReferencedVideo,
-  isVideoCase,
-  normalizeVideoPath,
-  toFileUrl,
-} from '@/lib/video'
+  primaryAnnotations,
+  primaryItem,
+  videoPathOf,
+} from '@/lib/caseMedia'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   ANNOTATION_COLORS,
   STROKE_WIDTHS,
@@ -71,6 +75,9 @@ export function Lightbox({
   onClose: () => void
 }) {
   const c = cases[index]
+  // Bild-/Video-URLs aus dem Bild-Speicher (Hooks vor jedem frühen return).
+  const coverUrl = useMediaUrl(c ? coverHash(c) : undefined)
+  const videoUrl = useMediaUrl(c && isEmbeddedVideo(c) ? primaryItem(c)?.media : undefined)
   const hasPrev = index > 0
   const hasNext = index < cases.length - 1
   const [notesOpen, setNotesOpen] = useState(notesDefaultOpen)
@@ -159,7 +166,7 @@ export function Lightbox({
     } else {
       setNaturalSize(null)
     }
-  }, [c?.image])
+  }, [coverUrl])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -211,7 +218,7 @@ export function Lightbox({
           if (cur) {
             onAnnotationsChange(
               cur.id,
-              (cur.annotations ?? []).filter((a) => !selectedAnnIds.includes(a.id)),
+              primaryAnnotations(cur).filter((a) => !selectedAnnIds.includes(a.id)),
             )
             setSelectedAnnIds([])
             setEditingAnnId(null)
@@ -299,8 +306,9 @@ export function Lightbox({
   const zoomed = transform.scale > 1
 
   // Reiner Bild-Fall (kein Video): nur hier sind Annotationen möglich.
-  const isImageCase = c.image !== null && !isVideoCase(c)
-  const annotations = c.annotations ?? []
+  const isImageCase = caseKind(c) === 'image'
+  const annotations = primaryAnnotations(c)
+  const hasCover = coverHash(c) !== undefined
   const hasAnnotations = annotations.length > 0
   // Index pro beschrifteter Annotation (Form+Farbe-Gruppen) — für Bild-Badge und
   // Liste, identisch per Konstruktion. Günstig (O(n)), daher kein useMemo nötig.
@@ -571,13 +579,13 @@ export function Lightbox({
           // gehören hier den Controls (Scrubben, Lautstärke). Das Thumbnail dient
           // als Poster bis zum ersten Frame.
           <video
-            src={c.videoData}
-            poster={c.image ?? undefined}
+            src={videoUrl ?? undefined}
+            poster={coverUrl ?? undefined}
             controls
             controlsList="nodownload"
             className="max-h-full max-w-full bg-black object-contain select-none"
           />
-        ) : c.image ? (
+        ) : hasCover ? (
           // Stage-Wrapper trägt das Transform und stapelt Bild + Annotations-
           // Overlay im selben Grid-Feld (place-items-center). Beide skalieren über
           // max-h/max-w auf dieselbe Box (object-contain bzw. intrinsische SVG-
@@ -615,7 +623,7 @@ export function Lightbox({
           >
             <img
               ref={imgRef}
-              src={c.image}
+              src={coverUrl ?? undefined}
               alt={c.title}
               draggable={false}
               onLoad={(e) =>
@@ -692,15 +700,15 @@ export function Lightbox({
 
       {/* Video-Zugang nur für REFERENZIERTE Fälle: Pfad + Abspielen/Kopieren.
           Eingebettete Videos laufen oben im Player — kein Pfad-Zugang nötig. */}
-      {isReferencedVideo(c) && c.videoPath && (
+      {isReferencedVideo(c) && videoPathOf(c) && (
         <div className="mx-auto w-full max-w-[1000px] shrink-0 px-5 pt-2">
-          <VideoAccess path={c.videoPath} />
+          <VideoAccess path={videoPathOf(c)!} />
         </div>
       )}
 
       {/* Fußbereich: Kategorie-Chips, Notizfeld, darunter die „Markierungen"-Liste */}
       {(chips.length > 0 ||
-        ((c.image || isEmbeddedVideo(c)) && hasNotes) ||
+        ((hasCover || isEmbeddedVideo(c)) && hasNotes) ||
         (isImageCase && listAnnotations.length > 0)) && (
         <div className="mx-auto w-full max-w-[1000px] shrink-0 px-5 pb-4">
           {chips.length > 0 && (
@@ -713,7 +721,7 @@ export function Lightbox({
 
           {/* Notizfeld bei Bild- und Video-Fällen mit Notiz — bei reinen Notizen
               ist der Text bereits der zentrale Inhalt oben. */}
-          {(c.image || isEmbeddedVideo(c)) && hasNotes && (
+          {(hasCover || isEmbeddedVideo(c)) && hasNotes && (
             <div className="border-border/50 border-t">
               <button
                 type="button"

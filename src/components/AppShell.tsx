@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { createCase } from '@/lib/case'
+import { coverHash, isTextCase, isVideoCase, withPrimaryAnnotations } from '@/lib/caseMedia'
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
@@ -369,7 +370,7 @@ export function AppShell() {
   const openSlideshow = () => {
     const fromSelection = selectedIds.size > 1
     const withImage = activeSet(visibleCases, selectedIds).filter(
-      (c) => c.image !== null,
+      (c) => coverHash(c) !== undefined,
     )
     if (withImage.length === 0) {
       setToast({
@@ -468,7 +469,7 @@ export function AppShell() {
           onEdit={setEditCase}
           onDelete={deleteCase}
           onAnnotationsChange={(id, annotations) =>
-            updateCase(id, { annotations })
+            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
           }
           onUndo={runUndo}
           canUndo={canUndo}
@@ -481,11 +482,7 @@ export function AppShell() {
       {editCase && (
         <CaseFormModal
           mode={
-            editCase.videoPath || editCase.videoData
-              ? 'video'
-              : editCase.image === null
-                ? 'note'
-                : 'case'
+            isVideoCase(editCase) ? 'video' : isTextCase(editCase) ? 'note' : 'case'
           }
           tagGroups={snapshot.tagGroups}
           settings={snapshot.settings}

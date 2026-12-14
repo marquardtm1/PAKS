@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Case, TagGroup } from '@/lib/types'
 import { caseChips } from '@/lib/tags'
-import { isVideoCase } from '@/lib/video'
+import { coverHash, isTextCase, isVideoCase, primaryAnnotations } from '@/lib/caseMedia'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { TagChip } from './TagChip'
 
 /**
  * Fall-Kachel. Zwei Varianten:
  *  - Bild-Fall: Bildvorschau oben (immer gleich positioniert), Titel + Chips +
  *    optionaler „Notiz vorhanden"-Hinweis darunter.
- *  - Reine Notiz: textorientiertes Layout in Notiz-Gold statt Bildplatzhalter.
+ *  - Textfall: textorientiertes Layout in Notiz-Gold statt Bildplatzhalter.
  *
  * Interaktion (sauber getrennt):
  *  - Einfachklick → auswählen (Modifier Strg/Shift werden hochgereicht).
@@ -45,8 +46,10 @@ export function CaseCard({
   const chips = caseChips(c, tagGroups)
   const hasNote = c.notes.trim() !== ''
   const isVideo = isVideoCase(c)
-  const hasAnnotations = (c.annotations?.length ?? 0) > 0
-  const isNote = c.image === null && !isVideo
+  const hasAnnotations = primaryAnnotations(c).length > 0
+  const isNote = isTextCase(c)
+  const cover = coverHash(c)
+  const coverUrl = useMediaUrl(cover)
 
   const commonProps = {
     type: 'button' as const,
@@ -83,16 +86,17 @@ export function CaseCard({
             <div className="bg-note-bg flex h-full w-full items-center justify-center text-2xl opacity-70">
               📝
             </div>
-          ) : c.image ? (
+          ) : coverUrl ? (
             <img
-              src={c.image}
+              src={coverUrl}
               alt={c.title}
               draggable={false}
               className="block h-full w-full bg-black object-cover"
             />
           ) : (
+            // Lädt noch (leer) bzw. Video ohne Vorschaubild (🎬).
             <div className="flex h-full w-full items-center justify-center bg-black text-2xl">
-              🎬
+              {isVideo && !cover ? '🎬' : null}
             </div>
           )}
           {isVideo && <PlayBadge />}
@@ -122,7 +126,7 @@ export function CaseCard({
     )
   }
 
-  if (c.image === null && !isVideo) {
+  if (isNote) {
     const noteText = c.notes.trim() || c.description.trim() || '(kein Text)'
     return (
       <button
@@ -155,17 +159,17 @@ export function CaseCard({
           auto-Row-Track aufblähen und aspect-square aushebeln (die Kachel wüchse
           mit dem Seitenverhältnis). So bestimmt allein der Rahmen die Höhe. */}
       <div className="relative aspect-square w-full shrink-0">
-        {c.image ? (
+        {coverUrl ? (
           <img
-            src={c.image}
+            src={coverUrl}
             alt={c.title}
             draggable={false}
             className="absolute inset-0 block h-full w-full bg-black object-cover"
           />
         ) : (
-          // Video-Fall ohne extrahiertes Thumbnail: Platzhalter statt Bild.
+          // Lädt noch (leer) bzw. Video-Fall ohne Vorschaubild (🎬).
           <div className="absolute inset-0 flex items-center justify-center bg-black text-3xl">
-            🎬
+            {isVideo && !cover ? '🎬' : null}
           </div>
         )}
         {isVideo && <PlayBadge />}

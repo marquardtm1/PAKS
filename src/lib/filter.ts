@@ -3,7 +3,7 @@
  * damit sie testbar bleibt und Header/Sidebar/Grid dieselbe Quelle teilen.
  */
 import type { Case } from '@/lib/types'
-import { isVideoCase } from '@/lib/video'
+import { isImageCase, isTextCase, isVideoCase } from '@/lib/caseMedia'
 
 /**
  * Welcher Sidebar-Filter aktiv ist. Zwei Familien, die sich (vorerst) gegenseitig
@@ -70,12 +70,12 @@ export function filterCases(
         return true
       case 'images':
         // Echtes Bild und KEIN Video (Video-Thumbnails nicht mitzählen).
-        return c.image !== null && !isVideoCase(c)
+        return isImageCase(c)
       case 'videos':
         return isVideoCase(c)
       case 'noteonly':
-        // Reine Notiz: weder Bild noch Video.
-        return c.image === null && !isVideoCase(c)
+        // Textfall: weder Bild noch Video.
+        return isTextCase(c)
       case 'notes':
         return c.notes.trim() !== ''
       case 'untagged':
@@ -103,9 +103,9 @@ export function viewCounts(cases: Case[]): ViewCounts {
   let withNotes = 0
   let untagged = 0
   for (const c of cases) {
-    // Typ ist eindeutig: Video > Bild > reine Notiz.
+    // Typ ist eindeutig: Video · Bild · Textfall.
     if (isVideoCase(c)) videos++
-    else if (c.image !== null) images++
+    else if (isImageCase(c)) images++
     else noteOnly++
     if (c.notes.trim() !== '') withNotes++
     if (isUntagged(c)) untagged++
