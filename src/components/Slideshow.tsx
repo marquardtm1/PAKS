@@ -6,6 +6,7 @@ import { caseChips } from '@/lib/tags'
 import { coverHash } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { TagChip } from './TagChip'
+import { useT } from '@/i18n/useT'
 
 /**
  * Diashow — zentraler Lern-Modus, eigener Vollbild-Modus (baut auf der Optik der
@@ -36,6 +37,7 @@ export function Slideshow({
   updateSettings: (patch: Partial<Settings>) => void
   onClose: () => void
 }) {
+  const t = useT()
   const n = cases.length
 
   // Persistierte Modus-Wahl liegt in den Settings; Änderungen schreiben direkt
@@ -231,8 +233,8 @@ export function Slideshow({
         // global bei der Diashow bleiben und nicht versehentlich den zuletzt
         // geklickten Knopf erneut auslösen. Klicks feuern trotzdem; Textauswahl in
         // den Notizen (kein <button>) bleibt unberührt.
-        const t = e.target as HTMLElement
-        if (t.closest('button')) e.preventDefault()
+        const target = e.target as HTMLElement
+        if (target.closest('button')) e.preventDefault()
       }}
       className="fixed inset-0 z-50 flex flex-col bg-black/95"
     >
@@ -243,14 +245,14 @@ export function Slideshow({
           {pos + 1} / {n}
         </span>
         <h2 className="max-w-[55%] flex-1 text-center text-lg font-semibold break-words whitespace-normal text-white">
-          {metaShown ? current.title || '(ohne Titel)' : ''}
+          {metaShown ? current.title || t('viewer.untitled') : ''}
         </h2>
         <div className="flex flex-1 items-center justify-end">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Diashow beenden (Esc)"
-            title="Beenden (Esc)"
+            aria-label={t('slideshow.closeLabel')}
+            title={t('slideshow.closeTitle')}
             className="text-text-muted hover:text-text shrink-0 px-1.5 text-2xl leading-none"
           >
             ×
@@ -266,7 +268,7 @@ export function Slideshow({
         <button
           type="button"
           onClick={concealed ? reveal : undefined}
-          aria-label={concealed ? 'Metadaten aufdecken' : undefined}
+          aria-label={concealed ? t('slideshow.revealLabel') : undefined}
           className={[
             'flex h-full w-full items-center justify-center',
             concealed ? 'cursor-pointer' : 'cursor-default',
@@ -274,7 +276,7 @@ export function Slideshow({
         >
           <SlideImage
             hash={coverHash(current)}
-            alt={metaShown ? current.title : 'Diashow-Bild'}
+            alt={metaShown ? current.title : t('slideshow.imageAlt')}
           />
         </button>
 
@@ -289,10 +291,10 @@ export function Slideshow({
               onClick={reveal}
               className="bg-accent border-accent hover:bg-accent-hover pointer-events-auto rounded-[var(--radius-card)] border px-4 py-1.5 text-[13px] font-medium text-white shadow-lg transition-colors"
             >
-              Aufdecken
+              {t('slideshow.reveal')}
             </button>
             <span className="text-text-muted text-[12px]">
-              Leertaste oder Klick aufs Bild
+              {t('slideshow.revealHint')}
             </span>
           </div>
         )}
@@ -301,9 +303,9 @@ export function Slideshow({
         {finished && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/70">
             <div className="text-center">
-              <div className="text-lg font-semibold text-white">Alle durchgesehen</div>
+              <div className="text-lg font-semibold text-white">{t('slideshow.finished')}</div>
               <div className="text-text-muted mt-1 text-[13px]">
-                {n} {n === 1 ? 'Bild' : 'Bilder'} · Ende des Sets
+                {t(n === 1 ? 'slideshow.endOne' : 'slideshow.endOther', { count: n })}
               </div>
             </div>
             <div className="flex gap-2">
@@ -312,14 +314,14 @@ export function Slideshow({
                 onClick={restart}
                 className="bg-accent border-accent hover:bg-accent-hover rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors"
               >
-                Von vorn
+                {t('slideshow.restart')}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
               >
-                Beenden
+                {t('slideshow.end')}
               </button>
             </div>
           </div>
@@ -386,6 +388,7 @@ function ControlBar({
   autoDrill: boolean
   onAutoDrillChange: (d: boolean) => void
 }) {
+  const t = useT()
   return (
     <div className="border-border/60 bg-surface/80 shrink-0 border-t backdrop-blur">
       <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-center gap-x-5 gap-y-2 px-5 py-2.5 text-[13px]">
@@ -395,13 +398,13 @@ function ControlBar({
             type="button"
             onClick={onTogglePlay}
             aria-pressed={playing}
-            title={playing ? 'Pause' : 'Auto-Wiedergabe'}
+            title={playing ? t('slideshow.pause') : t('slideshow.autoPlay')}
             className="bg-surface-2 border-border text-text hover:border-accent inline-flex h-[30px] w-[30px] items-center justify-center rounded-[var(--radius-card)] border transition-colors"
           >
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
           <label className="text-text-muted flex items-center gap-1.5">
-            <span>Intervall</span>
+            <span>{t('slideshow.interval')}</span>
             <select
               value={intervalSec}
               onChange={(e) => {
@@ -414,7 +417,7 @@ function ControlBar({
             >
               {[2, 3, 5, 8, 10, 15, 20, 30].map((s) => (
                 <option key={s} value={s}>
-                  {s}s
+                  {t('slideshow.intervalOption', { n: s })}
                 </option>
               ))}
             </select>
@@ -425,12 +428,12 @@ function ControlBar({
 
         {/* Reihenfolge */}
         <Segmented
-          label="Reihenfolge"
+          label={t('slideshow.order')}
           value={orderMode}
           onChange={onOrderChange}
           options={[
-            { value: 'grid', label: 'Wie im Grid' },
-            { value: 'shuffle', label: 'Zufällig' },
+            { value: 'grid', label: t('slideshow.orderGrid') },
+            { value: 'shuffle', label: t('slideshow.orderShuffle') },
           ]}
         />
 
@@ -438,14 +441,14 @@ function ControlBar({
 
         {/* Metadaten */}
         <Segmented
-          label="Metadaten"
+          label={t('slideshow.meta')}
           value={metaHidden ? 'hidden' : 'visible'}
           onChange={(v) => {
             if ((v === 'hidden') !== metaHidden) onToggleMeta()
           }}
           options={[
-            { value: 'visible', label: 'Sichtbar' },
-            { value: 'hidden', label: 'Verborgen' },
+            { value: 'visible', label: t('slideshow.metaVisible') },
+            { value: 'hidden', label: t('slideshow.metaHidden') },
           ]}
         />
 
@@ -454,12 +457,12 @@ function ControlBar({
           <>
             <Divider />
             <Segmented
-              label="Auto"
+              label={t('slideshow.auto')}
               value={autoDrill ? 'drill' : 'flip'}
               onChange={(v) => onAutoDrillChange(v === 'drill')}
               options={[
-                { value: 'flip', label: 'Durchblättern' },
-                { value: 'drill', label: 'Aufdeck-Drill' },
+                { value: 'flip', label: t('slideshow.autoFlip') },
+                { value: 'drill', label: t('slideshow.autoDrill') },
               ]}
             />
           </>
@@ -511,11 +514,12 @@ function Divider() {
 }
 
 function NavArrow({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
+  const t = useT()
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={side === 'left' ? 'Vorheriger Fall' : 'Nächster Fall'}
+      aria-label={side === 'left' ? t('viewer.prevCase') : t('viewer.nextCase')}
       className={[
         'text-text-muted hover:bg-surface-2 hover:text-text absolute top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-3xl leading-none transition-colors',
         side === 'left' ? 'left-2' : 'right-2',

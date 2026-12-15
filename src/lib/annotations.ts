@@ -7,18 +7,20 @@
  * die Abbildung viewBox→Bildbox uniform bleibt (kein Verzerren).
  */
 import type { Annotation, AnnotationColor } from '@/lib/types'
+import type { MessageKey } from '@/i18n/de'
 
-/** Die wenigen festen Auswahlfarben, in Reihenfolge der Werkzeugleiste. */
+/** Die wenigen festen Auswahlfarben, in Reihenfolge der Werkzeugleiste.
+ *  `labelKey` = Sprachschlüssel des Farbnamens (die Oberfläche übersetzt ihn). */
 export const ANNOTATION_COLORS: {
   key: AnnotationColor
   hex: string
-  label: string
+  labelKey: MessageKey
 }[] = [
-  { key: 'red', hex: '#ef4444', label: 'Rot' },
-  { key: 'yellow', hex: '#eab308', label: 'Gelb' },
-  { key: 'green', hex: '#22c55e', label: 'Grün' },
-  { key: 'blue', hex: '#3b82f6', label: 'Blau' },
-  { key: 'white', hex: '#ffffff', label: 'Weiß' },
+  { key: 'red', hex: '#ef4444', labelKey: 'annotation.color.red' },
+  { key: 'yellow', hex: '#eab308', labelKey: 'annotation.color.yellow' },
+  { key: 'green', hex: '#22c55e', labelKey: 'annotation.color.green' },
+  { key: 'blue', hex: '#3b82f6', labelKey: 'annotation.color.blue' },
+  { key: 'white', hex: '#ffffff', labelKey: 'annotation.color.white' },
 ]
 
 /** Hex-Wert einer Annotations-Farbe (Fallback Rot). */
@@ -37,11 +39,12 @@ export function colorHex(c: AnnotationColor): string {
 export const STROKE_WIDTHS: {
   key: 'thin' | 'medium' | 'thick'
   px: number
-  label: string
+  /** Sprachschlüssel der Stufe (die Oberfläche übersetzt ihn). */
+  labelKey: MessageKey
 }[] = [
-  { key: 'thin', px: 1.8, label: 'Dünn' },
-  { key: 'medium', px: 3, label: 'Mittel' },
-  { key: 'thick', px: 5, label: 'Dick' },
+  { key: 'thin', px: 1.8, labelKey: 'annotation.width.thin' },
+  { key: 'medium', px: 3, labelKey: 'annotation.width.medium' },
+  { key: 'thick', px: 5, labelKey: 'annotation.width.thick' },
 ]
 
 /** Default-Strichstärke (CSS-px) für NEUE Annotationen (dünn). */

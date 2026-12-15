@@ -390,8 +390,8 @@ export function Lightbox({
   // Container (Seitenstreifen + Stage-Leerraum); alles andere trägt das Attribut
   // nicht und schließt daher nie. (backdropDownRef ist oben bei den Refs
   // deklariert, damit kein Hook hinter dem Early-Return steht.)
-  const isBackdrop = (t: EventTarget | null) =>
-    t instanceof HTMLElement && t.dataset.lbBackdrop !== undefined
+  const isBackdrop = (target: EventTarget | null) =>
+    target instanceof HTMLElement && target.dataset.lbBackdrop !== undefined
   function onAreaPointerDownCapture(e: React.PointerEvent) {
     // Capture-Phase: den echten Ursprungs-Knoten sehen, BEVOR der Stage-Wrapper
     // bei gezoomtem Bild setPointerCapture macht und das Ziel umlenkt.
@@ -427,12 +427,12 @@ export function Lightbox({
               onClick={() => setAnnotationsVisible((v) => !v)}
               title={
                 annotationsVisible
-                  ? 'Markierungen ausblenden'
-                  : 'Markierungen einblenden'
+                  ? t('viewer.hideMarkings')
+                  : t('viewer.showMarkings')
               }
             >
               {annotationsVisible ? <EyeIcon /> : <EyeOffIcon />}
-              <span className="hidden sm:inline">Markierungen</span>
+              <span className="hidden sm:inline">{t('viewer.markings')}</span>
             </HeaderToggle>
           )}
           {locked && (
@@ -454,15 +454,15 @@ export function Lightbox({
                 setEditingAnnId(null)
                 setAnnotationsVisible(true)
               }}
-              title="Markierungen zeichnen / bearbeiten"
+              title={t('viewer.drawTitle')}
             >
               <PencilIcon />
-              <span className="hidden sm:inline">Zeichnen</span>
+              <span className="hidden sm:inline">{t('viewer.draw')}</span>
             </HeaderToggle>
           )}
         </div>
         <h2 className="mx-auto max-w-[55%] text-center text-lg font-semibold break-words whitespace-normal text-white">
-          {c.title || '(ohne Titel)'}
+          {c.title || t('viewer.untitled')}
         </h2>
         <div className="absolute top-3.5 right-5 flex items-center gap-3">
           <span className="text-text-muted shrink-0 text-xs tabular-nums">
@@ -473,21 +473,21 @@ export function Lightbox({
             onClick={() => onEdit(c)}
             className="bg-surface-2 border-border text-text hover:border-accent shrink-0 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
           >
-            Bearbeiten
+            {t('viewer.edit')}
           </button>
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Fall wirklich löschen?')) onDelete(c.id)
+              if (window.confirm(t('viewer.deleteConfirm'))) onDelete(c.id)
             }}
             className="bg-surface-2 border-border text-text-muted hover:border-danger hover:text-danger shrink-0 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
           >
-            Löschen
+            {t('common.delete')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Schließen"
+            aria-label={t('common.close')}
             className="text-text-muted hover:text-text shrink-0 px-1.5 text-2xl leading-none"
           >
             ×
@@ -632,7 +632,7 @@ export function Lightbox({
           {isImageCase && listAnnotations.length > 0 && (
             <div className="border-border/50 border-t">
               <div className="text-text-muted flex items-center gap-2 py-2.5 text-[13px] font-semibold tracking-[0.04em] uppercase">
-                ✏️ Markierungen
+                {t('viewer.markingsHeading')}
               </div>
               <ul className="max-h-[24vh] space-y-1 overflow-y-auto pb-3" data-scrollable>
                 {listAnnotations.map((a) => {
@@ -651,7 +651,7 @@ export function Lightbox({
                       <button
                         type="button"
                         onClick={() => highlightFromList(a.id)}
-                        title="Im Bild hervorheben"
+                        title={t('annotation.highlightInImage')}
                         className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
                         style={{ color: hex }}
                       >
@@ -675,7 +675,7 @@ export function Lightbox({
                           onChange={(e) => setLabelDraft(e.target.value)}
                           onBlur={finishEdit}
                           onKeyDown={onLabelKeyDown}
-                          placeholder="Beschriftung … (optional)"
+                          placeholder={t('annotation.labelPlaceholder')}
                           className="bg-bg border-border focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-[14px] outline-none"
                           style={{ color: hex }}
                         />
@@ -683,14 +683,14 @@ export function Lightbox({
                         <button
                           type="button"
                           onClick={() => startEdit(a.id)}
-                          title="Beschriftung bearbeiten"
+                          title={t('annotation.editLabel')}
                           className="hover:bg-surface-2/60 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[15px] leading-snug transition-colors"
                           style={{ color: hex }}
                         >
                           {a.label ? (
                             a.label
                           ) : (
-                            <span className="text-text-muted italic">Beschriftung …</span>
+                            <span className="text-text-muted italic">{t('annotation.labelEmpty')}</span>
                           )}
                         </button>
                       )}
@@ -865,6 +865,7 @@ function DrawToolbar({
   onRedo: () => void
   onExit: () => void
 }) {
+  const t = useT()
   // Genau ein Aufklapp-Menü offen (oder keins). Öffnen eines schließt das andere.
   const [openMenu, setOpenMenu] = useState<null | 'tool' | 'color' | 'width'>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -894,12 +895,12 @@ function DrawToolbar({
   }, [openMenu])
 
   const tools: { key: ToolKind; label: string; icon: React.ReactNode }[] = [
-    { key: 'select', label: 'Auswählen / Bewegen (zoomen & verschieben)', icon: <CursorIcon /> },
-    { key: 'arrow', label: 'Pfeil', icon: <ArrowIcon /> },
-    { key: 'circle', label: 'Kreis', icon: <CircleIcon /> },
-    { key: 'rect', label: 'Rechteck', icon: <RectIcon /> },
+    { key: 'select', label: t('annotation.tool.select'), icon: <CursorIcon /> },
+    { key: 'arrow', label: t('annotation.tool.arrow'), icon: <ArrowIcon /> },
+    { key: 'circle', label: t('annotation.tool.circle'), icon: <CircleIcon /> },
+    { key: 'rect', label: t('annotation.tool.rect'), icon: <RectIcon /> },
   ]
-  const currentTool = tools.find((t) => t.key === tool) ?? tools[0]
+  const currentTool = tools.find((tl) => tl.key === tool) ?? tools[0]
   const currentColor = ANNOTATION_COLORS.find((c) => c.key === color) ?? ANNOTATION_COLORS[0]
   const currentWidth = STROKE_WIDTHS.find((w) => w.px === width) ?? STROKE_WIDTHS[0]
 
@@ -923,26 +924,26 @@ function DrawToolbar({
       <ToolbarMenu
         open={openMenu === 'tool'}
         onToggle={() => toggle('tool')}
-        title={`Werkzeug: ${currentTool.label}`}
+        title={t('annotation.toolTitle', { name: currentTool.label })}
         trigger={currentTool.icon}
       >
-        {tools.map((t, i) => (
-          <Fragment key={t.key}>
+        {tools.map((tl, i) => (
+          <Fragment key={tl.key}>
             {/* Trennlinie zwischen Auswahl/Bewegen und den Zeichen-Werkzeugen. */}
             {i === 1 && <span className="bg-border mx-0.5 h-5 w-px" />}
             <button
               type="button"
-              title={t.label}
-              aria-pressed={tool === t.key}
-              onClick={() => choose(() => onToolChange(t.key))}
+              title={tl.label}
+              aria-pressed={tool === tl.key}
+              onClick={() => choose(() => onToolChange(tl.key))}
               className={[
                 'flex h-7 w-7 items-center justify-center rounded border transition-colors',
-                tool === t.key
+                tool === tl.key
                   ? 'bg-accent border-accent text-white'
                   : 'bg-surface-2 border-border text-text hover:border-accent',
               ].join(' ')}
             >
-              {t.icon}
+              {tl.icon}
             </button>
           </Fragment>
         ))}
@@ -952,7 +953,7 @@ function DrawToolbar({
       <ToolbarMenu
         open={openMenu === 'color'}
         onToggle={() => toggle('color')}
-        title={`Farbe: ${currentColor.label}`}
+        title={t('annotation.colorTitle', { name: t(currentColor.labelKey) })}
         trigger={
           <span
             className="border-border h-4 w-4 rounded-full border"
@@ -964,7 +965,7 @@ function DrawToolbar({
           <button
             key={c.key}
             type="button"
-            title={c.label}
+            title={t(c.labelKey)}
             aria-pressed={color === c.key}
             onClick={() => choose(() => onColorChange(c.key))}
             className={[
@@ -986,14 +987,14 @@ function DrawToolbar({
       <ToolbarMenu
         open={openMenu === 'width'}
         onToggle={() => toggle('width')}
-        title={`Strichstärke: ${currentWidth.label}`}
+        title={t('annotation.widthTitle', { name: t(currentWidth.labelKey) })}
         trigger={<WidthBar k={currentWidth.key} />}
       >
         {STROKE_WIDTHS.map((w) => (
           <button
             key={w.key}
             type="button"
-            title={`Strichstärke: ${w.label}`}
+            title={t('annotation.widthTitle', { name: t(w.labelKey) })}
             aria-pressed={width === w.px}
             onClick={() => choose(() => onWidthChange(w.px))}
             className={[
@@ -1015,8 +1016,8 @@ function DrawToolbar({
         type="button"
         onClick={onSelectAll}
         disabled={!canSelectAll}
-        title="Alle Markierungen auswählen"
-        aria-label="Alle Markierungen auswählen"
+        title={t('annotation.selectAll')}
+        aria-label={t('annotation.selectAll')}
         className={actionBtn}
       >
         <SelectAllIcon />
@@ -1025,8 +1026,8 @@ function DrawToolbar({
         type="button"
         onClick={onUndo}
         disabled={!canUndo}
-        title={canUndo ? 'Rückgängig (Strg+Z)' : 'Nichts rückgängig zu machen'}
-        aria-label="Rückgängig"
+        title={canUndo ? t('annotation.undoTitle') : t('annotation.nothingToUndo')}
+        aria-label={t('annotation.undo')}
         className={actionBtn}
       >
         <UndoIcon />
@@ -1035,8 +1036,8 @@ function DrawToolbar({
         type="button"
         onClick={onRedo}
         disabled={!canRedo}
-        title={canRedo ? 'Wiederherstellen (Strg+Y)' : 'Nichts wiederherzustellen'}
-        aria-label="Wiederherstellen"
+        title={canRedo ? t('annotation.redoTitle') : t('annotation.nothingToRedo')}
+        aria-label={t('annotation.redo')}
         className={actionBtn}
       >
         <RedoIcon />
@@ -1045,7 +1046,7 @@ function DrawToolbar({
         type="button"
         onClick={onDelete}
         disabled={!canDelete}
-        title="Ausgewählte Markierung(en) löschen (Entf)"
+        title={t('annotation.deleteSelected')}
         className="bg-surface-2 border-border text-text-muted hover:text-danger flex h-7 w-7 items-center justify-center rounded border transition-colors disabled:opacity-30"
       >
         <TrashIcon />
@@ -1055,8 +1056,8 @@ function DrawToolbar({
       <button
         type="button"
         onClick={onExit}
-        title="Zeichnen-Modus verlassen (Esc)"
-        aria-label="Zeichnen-Modus verlassen"
+        title={t('annotation.exitTitle')}
+        aria-label={t('annotation.exit')}
         className="text-text-muted hover:text-text flex h-7 w-7 items-center justify-center rounded transition-colors"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1193,6 +1194,7 @@ function RedoIcon() {
  * Pfad-bricht-Hinweis bleibt bewusst dezent.
  */
 function VideoAccess({ path }: { path: string }) {
+  const t = useT()
   const [copied, setCopied] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   // Defensive Säuberung — auch falls ein Altbestand-Pfad noch Quotes trägt.
@@ -1215,7 +1217,7 @@ function VideoAccess({ path }: { path: string }) {
   return (
     <div className="border-border/50 border-t pt-2.5">
       <div className="text-text-muted mb-1.5 flex items-center gap-2 text-[13px] font-semibold tracking-[0.04em] uppercase">
-        🎬 Video
+        {t('video.heading')}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -1223,7 +1225,7 @@ function VideoAccess({ path }: { path: string }) {
           readOnly
           value={clean}
           onFocus={(e) => e.currentTarget.select()}
-          aria-label="Pfad zur Videodatei"
+          aria-label={t('video.pathLabel')}
           className="bg-bg border-border text-text min-w-[200px] flex-1 rounded-[var(--radius-card)] border px-2.5 py-1.5 font-mono text-[12px] outline-none"
         />
         <button
@@ -1231,19 +1233,18 @@ function VideoAccess({ path }: { path: string }) {
           onClick={play}
           className="bg-surface-2 border-border text-text hover:border-accent inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
         >
-          ▶ Abspielen
+          {t('video.play')}
         </button>
         <button
           type="button"
           onClick={copy}
           className="bg-surface-2 border-border text-text hover:border-accent inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
         >
-          {copied ? 'Kopiert ✓' : 'Kopieren'}
+          {copied ? t('video.copied') : t('video.copy')}
         </button>
       </div>
       <p className="text-text-muted mt-1.5 text-[11px] leading-relaxed opacity-70">
-        „Abspielen" kann je nach Browser blockiert sein — dann „Kopieren" und im
-        Explorer/Finder einfügen. Pfad bricht bei Verschieben/Umbenennen.
+        {t('video.playHint')}
       </p>
     </div>
   )
@@ -1258,12 +1259,13 @@ function NavArrow({
   disabled: boolean
   onClick: () => void
 }) {
+  const t = useT()
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      aria-label={side === 'left' ? 'Vorheriger Fall' : 'Nächster Fall'}
+      aria-label={side === 'left' ? t('viewer.prevCase') : t('viewer.nextCase')}
       className={[
         'absolute top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-3xl leading-none transition-colors',
         side === 'left' ? 'left-2' : 'right-2',
