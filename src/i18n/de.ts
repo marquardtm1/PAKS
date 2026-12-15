@@ -9,8 +9,7 @@
  * - Neue Texte zuerst hier eintragen; en.ts erzwingt per Typ, dass der Schlüssel
  *   dort ebenfalls (ggf. als Platzhalter `null`) angelegt wird.
  *
- * Bestehende, noch fest im Code stehende Texte werden in einem eigenen Schritt
- * vor dem Beta-Start hierher umgezogen.
+ * Fest kodierte Oberflächentexte im Code sind nicht mehr vorgesehen.
  */
 export const de = {
   'common.cancel': 'Abbrechen',

@@ -400,7 +400,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 ### Nächste Schritte (Stand 2026-12-15)
 - v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
 - **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
-- **Übersetzung:** verbliebene fest kodierte deutsche Texte vor dem Beta-Start in `de.ts`/`en.ts` umziehen, englische Texte ergänzen.
+- **Übersetzung:** Umzug der fest kodierten Texte erledigt (Branch `i18n`, 2026-12-15, noch nicht gemergt). Offen: englische Texte in `en.ts` ergänzen; Datumsformate in ConflictDialog/DuplicatesModal folgen noch nicht der Sprache; Duplikat-Zusammenführung schreibt „(ohne Titel)“/„[aus …]“ fest auf Deutsch in die Felder.
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
@@ -434,7 +434,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
   | `createPackage` / `planInstall`+`applyInstall` / `PackageManager` | **Paket erstellen** · **Paket installieren** · Einstellungen → **Pakete** | – |
 
   Icons zentral in `src/components/StorageIcons.tsx`.
-- **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. Bestehende fest kodierte Texte werden in einem eigenen Schritt vor dem Beta-Start umgezogen.
+- **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. In lib-Code die Sprache als Parameter durchreichen (in Komponenten `useLocale()`). Hervorhebungen im Satz als `<b>…</b>` im Text statt Satzteilen (Beispiel: `rich()` in StartupStorageDialog). Mehrzahl über getrennte Schlüssel `…One`/`…Other`.
 - **Code-Sprache: Englisch** (Variablen, Funktionen, Kommentare)
 - **Hell- UND Dunkelmodus** – umschaltbar (`settings.theme: 'light' | 'dark'`). **Default für neue Nutzer: Hell (Tagmodus).** Bestehende Nutzer behalten ihre gespeicherte Wahl. Dunkel-Farbschema: `#0d1117` Hintergrund, `#2a7db8` Akzent. (Früher „dark mode only" — der Light-Modus ist inzwischen vollwertig und der neue Standard.)
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)
