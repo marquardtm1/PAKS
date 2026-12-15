@@ -400,7 +400,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 ### Nächste Schritte (Stand 2026-12-15)
 - v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
 - **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
-- **Übersetzung:** Umzug der fest kodierten Texte erledigt (Branch `i18n`, 2026-12-15, noch nicht gemergt). Offen: englische Texte in `en.ts` ergänzen; Datumsformate in ConflictDialog/DuplicatesModal folgen noch nicht der Sprache; Duplikat-Zusammenführung schreibt „(ohne Titel)“/„[aus …]“ fest auf Deutsch in die Felder.
+- **Übersetzung:** Umzug der fest kodierten Texte erledigt (Branch `i18n`, 2026-12-15, noch nicht gemergt). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
