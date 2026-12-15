@@ -166,8 +166,8 @@ export function AppShell() {
   // Auto-Ausblenden des Toasts.
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToast(null), 2600)
+    return () => clearTimeout(timer)
   }, [toast])
 
   // Rückgängigmachen samt Rückmeldung. Ein Pfad für Strg+Z und Button: undo()
@@ -176,8 +176,8 @@ export function AppShell() {
     const label = undo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: `Rückgängig: ${label}`, id: Date.now() })
-  }, [undo])
+    if (label) setToast({ text: t('app.undoToast', { label }), id: Date.now() })
+  }, [undo, t])
 
   // Wiederherstellen (Gegenstück zu runUndo): selber Pfad für Strg+Y /
   // Strg+Shift+Z und die Buttons; redo() liefert das Label für den Toast.
@@ -185,8 +185,8 @@ export function AppShell() {
     const label = redo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: `Wiederhergestellt: ${label}`, id: Date.now() })
-  }, [redo])
+    if (label) setToast({ text: t('app.redoToast', { label }), id: Date.now() })
+  }, [redo, t])
 
   // Tastatur im Grid-Kontext: Entf löscht die Auswahl, Strg/Cmd+Z macht die
   // letzte Datenänderung rückgängig. Gemeinsame Guards: nicht bei offenem
@@ -221,11 +221,11 @@ export function AppShell() {
         if (selectedIds.size === 0) return
         e.preventDefault()
         const n = selectedIds.size
-        if (window.confirm(`${n} ${n === 1 ? 'Fall' : 'Fälle'} löschen?`)) {
+        if (window.confirm(t(n === 1 ? 'app.deleteConfirmOne' : 'app.deleteConfirmOther', { count: n }))) {
           const ids = selectedIds
           applyMutation(
             (s) => ({ ...s, cases: s.cases.filter((c) => !ids.has(c.id)) }),
-            { label: n === 1 ? 'Fall gelöscht' : `Löschen von ${n} Fällen` },
+            { label: n === 1 ? t('app.undoDeleteOne') : t('app.undoDeleteOther', { count: n }) },
           )
           setSelectedIds(new Set())
           setAnchorId(null)
@@ -274,15 +274,16 @@ export function AppShell() {
     runUndo,
     canRedo,
     runRedo,
+    t,
   ])
 
   if (status === 'loading') {
-    return <CenterMessage>Lade Daten …</CenterMessage>
+    return <CenterMessage>{t('app.loading')}</CenterMessage>
   }
   if (status === 'error' || !snapshot) {
     return (
       <CenterMessage tone="danger">
-        Fehler beim Laden: {error ?? 'unbekannt'}
+        {t('app.loadError', { error: error ?? t('app.loadErrorUnknown') })}
       </CenterMessage>
     )
   }
@@ -308,8 +309,8 @@ export function AppShell() {
     applyMutation((s) => ({ ...s, cases: [...newCases, ...s.cases] }), {
       label:
         newCases.length === 1
-          ? 'Fall importiert'
-          : `Import von ${newCases.length} Fällen`,
+          ? t('app.undoImportOne')
+          : t('app.undoImportOther', { count: newCases.length }),
     })
   }
 
@@ -391,7 +392,7 @@ export function AppShell() {
   const handleCardTagDrop = (id: string, tag: TagDragData) => {
     const ids = selectedIds.has(id) && selectedIds.size > 1 ? Array.from(selectedIds) : [id]
     applyMutation((s) => assignValueToCases(s, ids, tag.groupId, tag.value), {
-      label: ids.length === 1 ? 'Tag hinzugefügt' : `Tag hinzugefügt zu ${ids.length} Fällen`,
+      label: ids.length === 1 ? t('app.undoTagOne') : t('app.undoTagOther', { count: ids.length }),
     })
   }
 
@@ -402,7 +403,7 @@ export function AppShell() {
   // Platzhalter für noch nicht gebaute Werkzeuge (Diashow, Stichwort-Galerie).
   // Sobald die Funktionen existieren, ersetzen ihre Öffnen-Handler diese Toasts.
   const notifyComingSoon = (name: string) =>
-    setToast({ text: `${name} ist noch nicht gebaut.`, id: Date.now() })
+    setToast({ text: t('app.comingSoon', { name }), id: Date.now() })
 
   // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
   // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
@@ -416,8 +417,8 @@ export function AppShell() {
     if (withImage.length === 0) {
       setToast({
         text: fromSelection
-          ? 'Keine Bilder in der Auswahl für die Diashow.'
-          : 'Keine Bilder im aktuellen Set für die Diashow.',
+          ? t('app.slideshowNoImagesSelection')
+          : t('app.slideshowNoImagesView'),
         id: Date.now(),
       })
       return
@@ -497,7 +498,7 @@ export function AppShell() {
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
             practiceCounts={practiceCounts}
-            onOpenGallery={() => notifyComingSoon('Stichwort-Galerie')}
+            onOpenGallery={() => notifyComingSoon(t('app.gallery'))}
             onFindDuplicates={() => setDuplicatesOpen(true)}
             onCreatePackage={() => setPackageCreateOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}

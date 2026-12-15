@@ -140,7 +140,7 @@ export function CaseCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
           <div className="truncate text-[13px] font-semibold">
-            {c.title || '(ohne Titel)'}
+            {c.title || t('card.untitled')}
           </div>
           {isNote && (
             <div className="text-note line-clamp-2 text-xs leading-relaxed">
@@ -155,7 +155,7 @@ export function CaseCard({
             </div>
           )}
           {!isNote && hasNote && (
-            <div className="text-[10px] text-[#a89a30]">📝 Notiz vorhanden</div>
+            <div className="text-[10px] text-[#a89a30]">{t('card.hasNote')}</div>
           )}
         </div>
       </button>
@@ -228,12 +228,13 @@ export function CaseCard({
  * Hover) dauerhaft dezent — sonst wäre er per Finger nie erreichbar.
  */
 function EditButton({ onEdit }: { onEdit: () => void }) {
+  const t = useT()
   return (
     <span
       role="button"
       tabIndex={-1}
-      aria-label="Fall bearbeiten"
-      title="Bearbeiten"
+      aria-label={t('card.editLabel')}
+      title={t('card.edit')}
       draggable={false}
       onClick={(e) => {
         e.stopPropagation()
@@ -270,17 +271,18 @@ function EditButton({ onEdit }: { onEdit: () => void }) {
  * (zusammen mit Undo/Redo ist ein Papierkorb nicht nötig).
  */
 function DeleteButton({ onDelete }: { onDelete: () => void }) {
+  const t = useT()
   return (
     <span
       role="button"
       tabIndex={-1}
-      aria-label="Fall löschen"
-      title="Löschen"
+      aria-label={t('card.deleteLabel')}
+      title={t('common.delete')}
       draggable={false}
       onClick={(e) => {
         e.stopPropagation()
         e.preventDefault()
-        if (window.confirm('Fall wirklich löschen?')) onDelete()
+        if (window.confirm(t('card.deleteConfirm'))) onDelete()
       }}
       onDoubleClick={(e) => {
         e.stopPropagation()
@@ -306,10 +308,11 @@ function DeleteButton({ onDelete }: { onDelete: () => void }) {
 /** Dezentes Markierungs-Symbol (oben rechts) — signalisiert „hat Annotationen",
  *  ohne die Annotationen selbst aufs kleine Thumbnail zu zeichnen. */
 function AnnotationBadge() {
+  const t = useT()
   return (
     <span
       className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/70"
-      title="Hat Markierungen"
+      title={t('card.hasAnnotations')}
     >
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 20h9" />
@@ -339,10 +342,11 @@ function PackageBadge({ name }: { name: string }) {
 /** Dezentes Notiz-Symbol (unten links) — signalisiert „hat Notizen", ohne eine
  *  variable Textzeile in den Body zu setzen (die die Kachelhöhe ändern würde). */
 function NoteBadge() {
+  const t = useT()
   return (
     <span
       className="absolute bottom-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-[11px] ring-1 ring-white/70"
-      title="Hat Notizen"
+      title={t('card.hasNotes')}
     >
       📝
     </span>
@@ -371,10 +375,11 @@ function CardBody({
 }) {
   // Bewusst KEIN flex-1: Titel (eine Zeile, truncate) + feste Tag-Zone ergeben
   // eine konstante Body-Höhe → alle Grid-Kacheln gleich hoch.
+  const t = useT()
   return (
     <div className="flex flex-col p-2.5">
       <div className="mb-1 truncate text-[13px] font-semibold">
-        {title || '(ohne Titel)'}
+        {title || t('card.untitled')}
       </div>
       <CardTags chips={chips} />
     </div>

@@ -100,17 +100,17 @@ function SideCard({
       </div>
       <div className="text-text-muted mt-0.5 text-[12px]">
         {savedAt
-          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt) })
+          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt, t('conflict.unknownDate')) })
           : t('sync.conflict.savedUnknown')}
       </div>
     </div>
   )
 }
 
-/** ISO-Zeitstempel als deutsches Datum + Uhrzeit. */
-function formatWhen(iso: string): string {
+/** ISO-Zeitstempel als deutsches Datum + Uhrzeit (`unknown` bei ungültigem Wert). */
+function formatWhen(iso: string, unknown: string): string {
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return 'unbekannt'
+  if (Number.isNaN(date.getTime())) return unknown
   return date.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
 }
 

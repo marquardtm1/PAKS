@@ -423,6 +423,92 @@ export const de = {
   'format.error.notPaks': 'Keine PAKS-Datendatei (Erkennungsmarke fehlt).',
   'format.error.newer': 'Datei stammt aus einer neueren PAKS-Version (Format {version}). Bitte App aktualisieren.',
   'format.error.older': 'Datei stammt aus einer älteren PAKS-Version (Format {version}) und kann nicht mehr geladen werden.',
+
+  // ── App-Rahmen (AppShell)
+  'app.loading': 'Lade Daten …',
+  'app.loadError': 'Fehler beim Laden: {error}',
+  'app.loadErrorUnknown': 'unbekannt',
+  'app.undoToast': 'Rückgängig: {label}',
+  'app.redoToast': 'Wiederhergestellt: {label}',
+  'app.deleteConfirmOne': '{count} Fall löschen?',
+  'app.deleteConfirmOther': '{count} Fälle löschen?',
+  'app.undoDeleteOne': 'Fall gelöscht',
+  'app.undoDeleteOther': 'Löschen von {count} Fällen',
+  'app.undoImportOne': 'Fall importiert',
+  'app.undoImportOther': 'Import von {count} Fällen',
+  'app.undoTagOne': 'Tag hinzugefügt',
+  'app.undoTagOther': 'Tag hinzugefügt zu {count} Fällen',
+  'app.comingSoon': '{name} ist noch nicht gebaut.',
+  'app.gallery': 'Stichwort-Galerie',
+  'app.slideshowNoImagesSelection': 'Keine Bilder in der Auswahl für die Diashow.',
+  'app.slideshowNoImagesView': 'Keine Bilder im aktuellen Set für die Diashow.',
+  'app.sidebarResize': 'Breite der Seitenleiste anpassen',
+
+  // ── Kopfzeile & „Über PAKS"
+  'header.subtitle': 'Personal Archive & Knowledge System',
+  'header.infoLabel': 'Informationen zur App',
+  'about.title': 'Über PAKS',
+  'about.name': 'PAKS – Personal Archive & Knowledge System',
+  'about.description': 'Lokal-first Bild- und Wissensarchiv für eigene Fallbilder.',
+  'about.authorHeading': 'Urheber & Copyright',
+  'about.copyright': '© {year} Michael Marquardt. Alle Rechte vorbehalten.',
+  'about.versionHeading': 'Version',
+
+  // ── Hauptfeld (Werkzeugleiste, Leerzustand)
+  'grid.caseWordOne': 'Fall',
+  'grid.caseWordOther': 'Fälle',
+  'grid.selected': '{count} ausgewählt',
+  'grid.undo': 'Rückgängig',
+  'grid.undoTitle': 'Rückgängig (Strg+Z)',
+  'grid.undoNothing': 'Nichts rückgängig zu machen',
+  'grid.redo': 'Wiederherstellen',
+  'grid.redoTitle': 'Wiederherstellen (Strg+Y)',
+  'grid.redoNothing': 'Nichts wiederherzustellen',
+  'grid.sort': 'Sortieren',
+  'grid.sortTitle': 'Titel',
+  'grid.sortDate': 'Datum',
+  'grid.sortAsc': 'Aufsteigend',
+  'grid.sortDesc': 'Absteigend',
+  'grid.sortDirToggle': 'Sortierrichtung umschalten',
+  'grid.viewGrid': 'Kacheln',
+  'grid.viewList': 'Liste',
+  'grid.emptyNoMatches': 'Keine Treffer',
+  'grid.emptyNoCases': 'Noch keine Fälle',
+  'grid.emptyNoMatchesHint': 'Suchbegriff oder Filter anpassen.',
+  'grid.emptyNoCasesHint': 'Legen Sie Ihren ersten Fall an, um zu starten.',
+
+  // ── Kachel
+  'card.untitled': '(ohne Titel)',
+  'card.hasNote': '📝 Notiz vorhanden',
+  'card.editLabel': 'Fall bearbeiten',
+  'card.edit': 'Bearbeiten',
+  'card.deleteLabel': 'Fall löschen',
+  'card.deleteConfirm': 'Fall wirklich löschen?',
+  'card.hasAnnotations': 'Hat Markierungen',
+  'card.hasNotes': 'Hat Notizen',
+
+  // ── Speicher (Kopfzeile, Band) & Konflikt-Dialog
+  'storage.quotedName': '„{name}“',
+  'conflict.unknownDate': 'unbekannt',
+
+  // ── Start-Dialog (Erststart / Willkommen / Warnung). <b>…</b> = hervorgehoben.
+  'startup.titleWelcome': 'Willkommen bei PAKS',
+  'startup.titleWarning': 'Daten nur im Browser gespeichert',
+  'startup.closeFirstRun': 'Verstanden – später / nur im Browser',
+  'startup.closeLater': 'Später / nur im Browser',
+  'startup.disclaimer':
+    '<b>Nur anonymisierte Bilder.</b> Laden Sie keine Patientendaten hoch (keine Namen, Geburtsdaten, IDs im Bild). Ihre Daten bleiben lokal — liegen sie auf einem USB-Stick, ist ein Verlust Ihr Risiko.',
+  'startup.disclaimerConfirm':
+    'Ich habe verstanden und verwende ausschließlich anonymisierte Bilder (keine Patientennamen, Geburtsdaten oder IDs im Bild).',
+  'startup.warningOne':
+    '<b>Ihr {count} Fall liegt aktuell nur im Browser</b> (flüchtiger Speicher) und geht bei „Browserdaten löschen" verloren. Sichern Sie ihn — am besten dauerhaft, indem Sie mit einem Ordner synchronisieren.',
+  'startup.warningOther':
+    '<b>Ihre {count} Fälle liegen aktuell nur im Browser</b> (flüchtiger Speicher) und gehen bei „Browserdaten löschen" verloren. Sichern Sie sie — am besten dauerhaft, indem Sie mit einem Ordner synchronisieren.',
+  'startup.welcome':
+    'Ihre Fälle werden vollständig <b>lokal</b> gespeichert — kein Konto, keine Cloud. Für dauerhafte Sicherung können Sie <b>mit einem Ordner synchronisieren</b> (auf Festplatte oder USB-Stick); jede Änderung landet dann sofort darin. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.',
+  'startup.unsupported':
+    '<b>Mit einem Ordner synchronisieren</b> (jede Änderung landet sofort im Ordner) ist nur in Chrome oder Edge möglich. In diesem Browser speichern Sie regelmäßig eine Sicherung — und stellen sie bei Bedarf in den Einstellungen über „Sicherung laden" wieder her.',
+  'startup.dontShowAgain': 'Nicht mehr anzeigen',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de
