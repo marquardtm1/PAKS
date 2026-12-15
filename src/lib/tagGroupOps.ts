@@ -8,6 +8,7 @@
  * sonst blieben verwaiste Zuordnungen zurück.
  */
 import { uid } from '@/lib/id'
+import { normalizeLocale, translate } from '@/i18n/translate'
 import type { Case, TagGroup } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 
@@ -39,7 +40,7 @@ function nextColor(groups: TagGroup[]): string {
 export function addGroup(s: Snapshot, name: string): Snapshot {
   const group: TagGroup = {
     id: `group-${uid()}`,
-    name: name.trim() || 'Neue Gruppe',
+    name: name.trim() || translate(normalizeLocale(s.settings?.locale), 'tagGroup.newName'),
     colorHex: nextColor(s.tagGroups),
     required: false,
     values: [],

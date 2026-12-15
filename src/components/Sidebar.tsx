@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Case, FieldDef, PackageInfo, TagGroup, Theme } from '@/lib/types'
 import { NOTES_FIELD_ID } from '@/lib/fields'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
   filterEquals,
@@ -203,8 +203,8 @@ export function Sidebar({
                   onQueryChange('')
                 }
               }}
-              placeholder="Suche …"
-              aria-label="Fälle durchsuchen"
+              placeholder={t('sidebar.searchPlaceholder')}
+              aria-label={t('sidebar.searchAria')}
               autoComplete="off"
               spellCheck={false}
               className={[
@@ -216,8 +216,8 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => onQueryChange('')}
-                aria-label="Suche leeren"
-                title="Suche leeren (Esc)"
+                aria-label={t('sidebar.searchClear')}
+                title={t('sidebar.searchClearTitle')}
                 className="text-text-muted hover:text-text absolute top-1/2 right-1.5 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-base leading-none transition-colors"
               >
                 ✕
@@ -230,10 +230,10 @@ export function Sidebar({
             aria-pressed={caseSensitive}
             title={
               caseSensitive
-                ? 'Groß-/Kleinschreibung beachten: an'
-                : 'Groß-/Kleinschreibung beachten: aus'
+                ? t('sidebar.caseSensitiveOn')
+                : t('sidebar.caseSensitiveOff')
             }
-            aria-label="Groß-/Kleinschreibung in der Suche umschalten"
+            aria-label={t('sidebar.caseSensitiveAria')}
             className={[
               'inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[var(--radius-card)] border text-[13px] font-semibold transition-colors',
               caseSensitive
@@ -252,21 +252,21 @@ export function Sidebar({
       <div className="min-h-0 flex-1 overflow-y-auto py-3">
         {/* Block „Typ": Falltyp (schließt sich vorerst mit dem Filter-Block aus). */}
         <div className="mb-2">
-          <ZoneLabel>Typ</ZoneLabel>
+          <ZoneLabel>{t('sidebar.zoneType')}</ZoneLabel>
           <FilterRow
-            label="Alle Fälle"
+            label={t('sidebar.typeAll')}
             count={counts.all}
             active={activeFilter.kind === 'all'}
             onClick={() => onFilterChange({ kind: 'all' })}
           />
           <FilterRow
-            label="Bilder"
+            label={t('sidebar.typeImages')}
             count={counts.images}
             active={activeFilter.kind === 'images'}
             onClick={() => onFilterChange({ kind: 'images' })}
           />
           <FilterRow
-            label="Videos"
+            label={t('sidebar.typeVideos')}
             count={counts.videos}
             active={activeFilter.kind === 'videos'}
             onClick={() => onFilterChange({ kind: 'videos' })}
@@ -281,7 +281,7 @@ export function Sidebar({
 
         {/* Block „Filter": Eigenschaften (typ-unabhängig), per Trennlinie abgesetzt. */}
         <div className="border-border mb-2 border-t pt-2">
-          <ZoneLabel>Filter</ZoneLabel>
+          <ZoneLabel>{t('sidebar.zoneFilter')}</ZoneLabel>
           {notesField && (
             <FilterRow
               label={t('sidebar.withField', { name: notesField.name })}
@@ -291,7 +291,7 @@ export function Sidebar({
             />
           )}
           <FilterRow
-            label="Ohne Tags"
+            label={t('sidebar.untagged')}
             count={counts.untagged}
             active={activeFilter.kind === 'untagged'}
             onClick={() => onFilterChange({ kind: 'untagged' })}
@@ -338,8 +338,8 @@ export function Sidebar({
         <div className="group/add">
           <InlineAdd
             onAdd={(v) => mutate((s) => addGroup(s, v))}
-            label="+ Gruppe"
-            placeholder="Gruppenname"
+            label={t('sidebar.addGroup')}
+            placeholder={t('sidebar.groupNamePlaceholder')}
             rowClassName="px-4 py-1.5"
             triggerClassName="text-text-muted hover:text-text w-full text-left text-[10px] font-semibold tracking-[0.1em] uppercase opacity-0 transition-opacity group-hover/add:opacity-100"
             inputClassName="bg-bg border-accent text-text w-2/3 rounded-[3px] border px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] uppercase outline-none"
@@ -352,7 +352,7 @@ export function Sidebar({
       <div
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Höhe der Befehlszone anpassen"
+        aria-label={t('sidebar.resizeBottom')}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
         onPointerUp={onHandleUp}
@@ -374,14 +374,14 @@ export function Sidebar({
         className="shrink-0 overflow-y-auto"
       >
         <div className="py-2">
-          <ZoneLabel>Hinzufügen</ZoneLabel>
-          <SidebarActionRow icon={<PlusIcon />} label="Fall hinzufügen" primary onClick={onAddCase} />
-          <SidebarActionRow icon={<ImportIcon />} label="Import" onClick={onOpenImport} />
+          <ZoneLabel>{t('sidebar.zoneAdd')}</ZoneLabel>
+          <SidebarActionRow icon={<PlusIcon />} label={t('sidebar.addCase')} primary onClick={onAddCase} />
+          <SidebarActionRow icon={<ImportIcon />} label={t('sidebar.import')} onClick={onOpenImport} />
           <SidebarActionRow icon={<PackageIcon />} label={t('package.sidebarInstall')} onClick={onInstallPackage} />
         </div>
 
         <div className="border-border border-t py-2">
-          <ZoneLabel>Werkzeuge</ZoneLabel>
+          <ZoneLabel>{t('sidebar.zoneTools')}</ZoneLabel>
           <SidebarActionRow
             icon={<PracticeIcon />}
             label={t('practice.sidebar')}
@@ -389,15 +389,15 @@ export function Sidebar({
             badge={t('practice.sidebarCount', { due: practiceCounts.due, fresh: practiceCounts.fresh })}
             onClick={onOpenPractice}
           />
-          <SidebarActionRow icon={<PlayIcon />} label="Diashow" onClick={onOpenSlideshow} />
+          <SidebarActionRow icon={<PlayIcon />} label={t('sidebar.slideshow')} onClick={onOpenSlideshow} />
           <SidebarActionRow
             icon={<GalleryIcon />}
-            label="Stichwort-Galerie"
+            label={t('sidebar.gallery')}
             onClick={onOpenGallery}
           />
           <SidebarActionRow
             icon={<DuplicateIcon />}
-            label="Duplikate finden"
+            label={t('sidebar.duplicates')}
             onClick={onFindDuplicates}
           />
           <SidebarActionRow
@@ -413,15 +413,15 @@ export function Sidebar({
       <div className="border-border shrink-0 border-t px-3 py-2">
         <div className="flex items-center gap-1.5">
           <MiniBarButton
-            label="Einstellungen"
-            title="Einstellungen (Tag-Gruppen, Synchronisierung & Sicherung, Darstellung)"
+            label={t('sidebar.settings')}
+            title={t('sidebar.settingsTitle')}
             onClick={onOpenSettings}
           >
             <GearIcon />
           </MiniBarButton>
           <MiniBarButton
-            label="Farbschema umschalten"
-            title={theme === 'dark' ? 'Zu hellem Modus wechseln' : 'Zu dunklem Modus wechseln'}
+            label={t('sidebar.toggleTheme')}
+            title={theme === 'dark' ? t('sidebar.toLight') : t('sidebar.toDark')}
             onClick={onToggleTheme}
           >
             {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
@@ -528,6 +528,8 @@ function GroupSection({
   onFilterChange: (f: ActiveFilter) => void
   mutate: Mutate
 }) {
+  const t = useT()
+  const locale = useLocale()
   const [editing, setEditing] = useState(false)
   const valueCounts = groupValueCounts(cases, group.id)
   // Alle definierten Werte zeigen (auch ungenutzte, count 0). Nötig, damit neu
@@ -566,13 +568,13 @@ function GroupSection({
               <span className="truncate">{group.name}</span>
             </button>
             <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/hd:opacity-100">
-              <IconButton label="Gruppe umbenennen" onClick={() => setEditing(true)}>
+              <IconButton label={t('sidebar.renameGroup')} onClick={() => setEditing(true)}>
                 <PencilIcon />
               </IconButton>
               <IconButton
-                label="Gruppe löschen"
+                label={t('sidebar.deleteGroup')}
                 danger
-                onClick={() => confirmDeleteGroup(mutate, group.id, group.name)}
+                onClick={() => confirmDeleteGroup(mutate, group.id, group.name, locale)}
               >
                 <TrashIcon />
               </IconButton>
@@ -588,7 +590,7 @@ function GroupSection({
         <div className="border-border ml-[20px] border-l pl-1.5">
           {values.length === 0 && (
             <div className="text-text-muted px-3 py-1 text-xs italic opacity-60">
-              noch keine
+              {t('sidebar.noValues')}
             </div>
           )}
           {values.map((value) => (
@@ -607,13 +609,13 @@ function GroupSection({
                 onFilterChange({ kind: 'group', groupId: group.id, value })
               }
               onRename={(v) => mutate((s) => renameValue(s, group.id, value, v))}
-              onDelete={() => confirmDeleteValue(mutate, group.id, value)}
+              onDelete={() => confirmDeleteValue(mutate, group.id, value, locale)}
               onAssign={(caseIds) =>
                 mutate((s) => assignValueToCases(s, caseIds, group.id, value), {
                   label:
                     caseIds.length === 1
-                      ? 'Tag hinzugefügt'
-                      : `Tag hinzugefügt zu ${caseIds.length} Fällen`,
+                      ? t('sidebar.undoTagAddedOne')
+                      : t('sidebar.undoTagAddedOther', { count: caseIds.length }),
                 })
               }
             />
@@ -621,8 +623,8 @@ function GroupSection({
           <InlineAdd
             compact
             onAdd={(v) => mutate((s) => addValue(s, group.id, v))}
-            label="Wert hinzufügen"
-            placeholder="Wert hinzufügen"
+            label={t('sidebar.addValue')}
+            placeholder={t('sidebar.addValue')}
             inputClassName="bg-bg border-accent text-text w-2/3 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none"
           />
         </div>
@@ -652,6 +654,7 @@ function ValueRow({
   onDelete: () => void
   onAssign: (caseIds: string[]) => void
 }) {
+  const t = useT()
   const [editing, setEditing] = useState(false)
   const [dropActive, setDropActive] = useState(false)
 
@@ -725,10 +728,10 @@ function ValueRow({
         </span>
       </button>
       <div className="absolute right-2 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/val:opacity-100">
-        <IconButton label={`Wert „${label}" umbenennen`} onClick={() => setEditing(true)}>
+        <IconButton label={t('sidebar.renameValue', { name: label })} onClick={() => setEditing(true)}>
           <PencilIcon />
         </IconButton>
-        <IconButton label={`Wert „${label}" löschen`} danger onClick={onDelete}>
+        <IconButton label={t('sidebar.deleteValue', { name: label })} danger onClick={onDelete}>
           <TrashIcon />
         </IconButton>
       </div>

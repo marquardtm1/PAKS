@@ -15,7 +15,7 @@ import {
   setFieldRows,
 } from '@/lib/fieldOps'
 import { NOTES_FIELD_ID, effectivePlaceholder, orderedFields } from '@/lib/fields'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
@@ -68,22 +68,19 @@ export function SettingsModal({
   onNotify: (message: string) => void
   onClose: () => void
 }) {
+  const t = useT()
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
 
   return (
     <Modal
-      title="Einstellungen"
+      title={t('settings.title')}
       onClose={onClose}
       maxWidth={640}
-      footer={<ModalButton onClick={onClose}>Schließen</ModalButton>}
+      footer={<ModalButton onClick={onClose}>{t('common.close')}</ModalButton>}
     >
       <div className="flex flex-col gap-3 p-5">
-        <h3 className={sectionHeadingClass}>Tag-Gruppen</h3>
-        <p className="text-text-muted text-xs leading-relaxed">
-          Gruppen strukturieren Ihre Fälle (z. B. „Modalität" → CT, MRT). Die
-          Reihenfolge bestimmt die Anordnung in der Seitenleiste. Werte oder
-          Gruppen zu löschen entfernt die jeweilige Zuordnung aus allen Fällen.
-        </p>
+        <h3 className={sectionHeadingClass}>{t('settings.groups.heading')}</h3>
+        <p className="text-text-muted text-xs leading-relaxed">{t('settings.groups.intro')}</p>
 
         {ordered.map((group, i) => (
           <GroupEditor
@@ -97,10 +94,10 @@ export function SettingsModal({
 
         <button
           type="button"
-          onClick={() => applyMutation((s) => addGroup(s, 'Neue Gruppe'))}
+          onClick={() => applyMutation((s) => addGroup(s, t('settings.groups.newName')))}
           className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
         >
-          + Gruppe hinzufügen
+          {t('settings.groups.add')}
         </button>
 
         <hr className="border-border my-2" />
@@ -334,25 +331,26 @@ function AppearanceSettings({
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
 }) {
+  const t = useT()
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Darstellung</h3>
+      <h3 className={sectionHeadingClass}>{t('settings.appearance.heading')}</h3>
       <div className="flex items-center gap-3">
-        <span className="text-text text-[13px]">Farbschema</span>
+        <span className="text-text text-[13px]">{t('settings.appearance.colorScheme')}</span>
         <div className="flex">
           <ThemeSegButton
             active={settings.theme === 'dark'}
             onClick={() => updateSettings({ theme: 'dark' })}
             rounded="left"
           >
-            Dunkel
+            {t('settings.appearance.dark')}
           </ThemeSegButton>
           <ThemeSegButton
             active={settings.theme === 'light'}
             onClick={() => updateSettings({ theme: 'light' })}
             rounded="right"
           >
-            Hell
+            {t('settings.appearance.light')}
           </ThemeSegButton>
         </div>
       </div>
@@ -402,12 +400,8 @@ function ViewerSettings({
   const t = useT()
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Vollbild-Ansicht</h3>
-      <p className="text-text-muted text-xs leading-relaxed">
-        Bestimmt, ob die Textfelder unter dem Bild beim Öffnen eines Falls
-        standardmäßig auf- oder zugeklappt sind. In der Ansicht selbst lässt sich
-        das jederzeit per Klick auf die Kopfzeile umschalten.
-      </p>
+      <h3 className={sectionHeadingClass}>{t('settings.viewer.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.viewer.intro')}</p>
       <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
         <input
           type="checkbox"
@@ -433,9 +427,8 @@ function FilenameImportSettings({
   settings: Settings
   updateSettings: (patch: Partial<Settings>) => void
 }) {
-  const [example, setExample] = useState(
-    'Mediainfarkt - DWI positiv - FLAIR negativ - <4,5h.png',
-  )
+  const t = useT()
+  const [example, setExample] = useState(() => t('settings.filename.example'))
 
   const enabled = settings.filenameSplitEnabled
   const separator = settings.filenameSeparator
@@ -444,12 +437,8 @@ function FilenameImportSettings({
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={sectionHeadingClass}>Dateiname-Import</h3>
-      <p className="text-text-muted text-xs leading-relaxed">
-        Lange Dateinamen beim Import in Titel + Notizen aufteilen, statt den
-        ganzen Namen als Titel zu übernehmen. Gilt für Batch-Import und
-        einzelnes Hinzufügen (Upload und Strg+V).
-      </p>
+      <h3 className={sectionHeadingClass}>{t('settings.filename.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.filename.intro')}</p>
 
       <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
         <input
@@ -457,7 +446,7 @@ function FilenameImportSettings({
           checked={enabled}
           onChange={(e) => updateSettings({ filenameSplitEnabled: e.target.checked })}
         />
-        Dateiname aufteilen
+        {t('settings.filename.split')}
       </label>
 
       <div className="flex items-center gap-2">
@@ -468,7 +457,7 @@ function FilenameImportSettings({
             enabled ? '' : 'opacity-40',
           ].join(' ')}
         >
-          Trennzeichen
+          {t('settings.filename.separator')}
         </label>
         <input
           id="fn-sep"
@@ -484,30 +473,30 @@ function FilenameImportSettings({
           htmlFor="fn-example"
           className="text-text-muted mb-1.5 block text-xs font-semibold uppercase tracking-[0.06em]"
         >
-          Live-Vorschau
+          {t('settings.filename.preview')}
         </label>
         <input
           id="fn-example"
           value={example}
           onChange={(e) => setExample(e.target.value)}
-          placeholder="Beispiel-Dateiname eingeben …"
+          placeholder={t('settings.filename.examplePlaceholder')}
           className="bg-bg border-border text-text focus:border-accent w-full rounded-[var(--radius-card)] border px-2.5 py-2 text-[13px] outline-none transition-colors"
         />
 
         <div className="mt-3 flex flex-col gap-2 text-[13px]">
           <div>
             <span className="text-text-muted text-xs uppercase tracking-[0.06em]">
-              Titel
+              {t('settings.filename.title')}
             </span>
             <div className="text-text mt-0.5 break-words">
               {preview.title || (
-                <span className="text-text-muted italic opacity-60">(leer)</span>
+                <span className="text-text-muted italic opacity-60">{t('settings.filename.empty')}</span>
               )}
             </div>
           </div>
           <div>
             <span className="text-xs uppercase tracking-[0.06em] text-[color:var(--color-note)]">
-              Notizen
+              {t('settings.filename.notes')}
             </span>
             {noteLines.length > 0 ? (
               <div className="text-note mt-0.5 flex flex-col gap-0.5">
@@ -518,7 +507,7 @@ function FilenameImportSettings({
                 ))}
               </div>
             ) : (
-              <div className="text-text-muted mt-0.5 italic opacity-60">(leer)</div>
+              <div className="text-text-muted mt-0.5 italic opacity-60">{t('settings.filename.empty')}</div>
             )}
           </div>
         </div>
@@ -538,6 +527,8 @@ function GroupEditor({
   isLast: boolean
   mutate: Mutate
 }) {
+  const t = useT()
+  const locale = useLocale()
   const [newValue, setNewValue] = useState('')
 
   function commitNewValue() {
@@ -551,14 +542,14 @@ function GroupEditor({
       <div className="flex items-center gap-2">
         <div className="flex flex-col">
           <ReorderButton
-            label="nach oben"
+            label={t('settings.groups.moveUp')}
             disabled={isFirst}
             onClick={() => mutate((s) => moveGroup(s, group.id, -1))}
           >
             ▲
           </ReorderButton>
           <ReorderButton
-            label="nach unten"
+            label={t('settings.groups.moveDown')}
             disabled={isLast}
             onClick={() => mutate((s) => moveGroup(s, group.id, 1))}
           >
@@ -570,7 +561,7 @@ function GroupEditor({
           type="color"
           value={group.colorHex}
           onChange={(e) => mutate((s) => setGroupColor(s, group.id, e.target.value))}
-          aria-label="Gruppenfarbe"
+          aria-label={t('settings.groups.color')}
           className="h-7 w-7 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
         />
 
@@ -578,7 +569,7 @@ function GroupEditor({
           value={group.name}
           onCommit={(v) => mutate((s) => renameGroup(s, group.id, v))}
           className="bg-bg border-border text-text focus:border-accent flex-1 rounded-[var(--radius-card)] border px-2 py-1.5 text-[13px] font-semibold outline-none"
-          placeholder="Gruppenname"
+          placeholder={t('sidebar.groupNamePlaceholder')}
         />
 
         <label className="text-text-muted flex shrink-0 items-center gap-1.5 text-xs">
@@ -587,13 +578,13 @@ function GroupEditor({
             checked={group.required}
             onChange={(e) => mutate((s) => setGroupRequired(s, group.id, e.target.checked))}
           />
-          Pflicht
+          {t('settings.groups.required')}
         </label>
 
         <button
           type="button"
-          onClick={() => confirmDeleteGroup(mutate, group.id, group.name)}
-          aria-label="Gruppe löschen"
+          onClick={() => confirmDeleteGroup(mutate, group.id, group.name, locale)}
+          aria-label={t('sidebar.deleteGroup')}
           className="text-text-muted hover:text-danger shrink-0 px-1.5 text-lg leading-none"
         >
           🗑
@@ -603,7 +594,7 @@ function GroupEditor({
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-9">
         {group.values.length === 0 && (
           <span className="text-text-muted text-xs italic opacity-60">
-            noch keine Werte
+            {t('settings.groups.noValues')}
           </span>
         )}
         {group.values.map((value) => (
@@ -621,8 +612,8 @@ function GroupEditor({
             />
             <button
               type="button"
-              onClick={() => confirmDeleteValue(mutate, group.id, value)}
-              aria-label={`Wert „${value}" löschen`}
+              onClick={() => confirmDeleteValue(mutate, group.id, value, locale)}
+              aria-label={t('sidebar.deleteValue', { name: value })}
               className="text-text-muted hover:text-danger text-[11px] leading-none"
             >
               ×
@@ -640,7 +631,7 @@ function GroupEditor({
             }
           }}
           onBlur={commitNewValue}
-          placeholder="+ Wert"
+          placeholder={t('settings.groups.addValue')}
           className="bg-bg border-border text-text focus:border-accent w-[80px] rounded-[3px] border px-1.5 py-0.5 text-[11px] outline-none"
         />
       </div>

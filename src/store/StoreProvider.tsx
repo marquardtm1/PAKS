@@ -18,9 +18,13 @@ import {
   supportsFolderSync,
 } from '@/lib/persistence/folder'
 import { mediaService } from '@/lib/persistence/mediaService'
-import { translate } from '@/i18n/translate'
+import { normalizeLocale, translate, type Locale } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
-import type { Snapshot } from '@/lib/persistence/format'
+import {
+  SnapshotFormatError,
+  snapshotFormatErrorText,
+  type Snapshot,
+} from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import {
@@ -67,8 +71,14 @@ export interface FileConflict {
   localSavedAt: string | null
 }
 
+/** Sprache der Oberfläche aus dem Stand (vor dem Laden: Standard). */
+function localeOf(snapshot: Snapshot | null | undefined): Locale {
+  return normalizeLocale(snapshot?.settings.locale)
+}
+
 /** Lesbare Fehlermeldung aus einem unbekannten Fehlerwert. */
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, locale: Locale): string {
+  if (error instanceof SnapshotFormatError) return snapshotFormatErrorText(locale, error)
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -90,9 +100,7 @@ async function writeAndVerify(
     readBack.cases.length !== snapshot.cases.length ||
     readBack.tagGroups.length !== snapshot.tagGroups.length
   ) {
-    throw new Error(
-      'Überprüfung nach dem Schreiben fehlgeschlagen — paks.json ist unvollständig.',
-    )
+    throw new Error(translate(localeOf(snapshot), 'sync.verifyFailed'))
   }
 }
 
@@ -309,7 +317,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setStatus('ready')
       } catch (e) {
         if (!active) return
-        setError(e instanceof Error ? e.message : String(e))
+        setError(errorMessage(e, localeOf(null)))
         setStatus('error')
       }
     })()
@@ -362,7 +370,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // werden geteilt.
       if (opts?.recordUndo !== false) {
         const stack = undoStack.current
-        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.fullUndo })
+        stack.push({
+          snapshot: current,
+          label: opts?.label ?? translate(localeOf(current), 'undo.change'),
+          full: !!opts?.fullUndo,
+        })
         if (stack.length > UNDO_LIMIT) stack.shift()
         setCanUndo(true)
         // Eine neue echte Mutation kappt den Redo-Pfad — sonst entstünden
@@ -451,7 +463,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const handleFileError = useCallback((e: unknown) => {
     hadFileErrorRef.current = true
     setFileStatus('error')
-    setFileError(errorMessage(e))
+    setFileError(errorMessage(e, localeOf(snapshotRef.current)))
     setFileSaveState('error')
   }, [])
 
@@ -559,7 +571,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         applyMutation(() => folderSnap, {
           replaceAll: true,
           recordUndo: false,
-          label: 'Ordner-Stand übernommen',
+          label: translate(localeOf(current), 'undo.folderAdopted'),
         })
       } else {
         await mediaService.pushTo(mirror, allReferencedHashes(current.cases))
@@ -628,8 +640,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (isAbortError(e)) return
       setFileSaveState('idle')
-      setFileError(errorMessage(e))
-      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e) }))
+      setFileError(errorMessage(e, locale))
+      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }))
     }
   }, [reconcileAndAttach])
 
@@ -651,7 +663,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       await reconcileAndAttach(dir)
     } catch (e) {
-      setFileError(errorMessage(e))
+      setFileError(errorMessage(e, localeOf(snapshotRef.current)))
       setFileStatus('error')
     }
   }, [reconcileAndAttach])
@@ -701,7 +713,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setFileStatus('needs-reconnect')
         }
       } catch (e) {
-        setFileError(errorMessage(e))
+        setFileError(errorMessage(e, localeOf(snapshotRef.current)))
         setFileStatus('error')
       } finally {
         // In jedem Zweig ist der Startversuch jetzt abgeschlossen → Start-Dialog
@@ -719,11 +731,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addCase = useCallback(
     (c: Case) => {
       applyMutation((current) => ({ ...current, cases: [c, ...current.cases] }), {
-        label: isVideoCase(c)
-          ? 'Video angelegt'
-          : isTextCase(c)
-            ? 'Textfall angelegt'
-            : 'Fall angelegt',
+        label: translate(
+          localeOf(snapshotRef.current),
+          isVideoCase(c)
+            ? 'undo.videoAdded'
+            : isTextCase(c)
+              ? 'undo.textCaseAdded'
+              : 'undo.caseAdded',
+        ),
       })
     },
     [applyMutation],
@@ -744,7 +759,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : c,
           ),
         }),
-        { label: 'Fall bearbeitet' },
+        { label: translate(localeOf(snapshotRef.current), 'undo.caseEdited') },
       )
     },
     [applyMutation],
@@ -757,7 +772,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...current,
           cases: current.cases.filter((c) => c.id !== id),
         }),
-        { label: 'Fall gelöscht' },
+        { label: translate(localeOf(snapshotRef.current), 'undo.caseDeleted') },
       )
     },
     [applyMutation],
