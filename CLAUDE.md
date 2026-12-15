@@ -370,6 +370,8 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - Darunter nur **„Abbrechen"** und **„Übernehmen"**; „Übernehmen" ist **gesperrt, bis eine Karte gewählt** ist.
 - **Keine Karte vorausgewählt** — die Wahl ersetzt den jeweils anderen Stand, daher bewusste Entscheidung statt Default.
 - Ersetzt die bisherigen drei Knöpfe (Abbrechen · Browser-Stand behalten · Ordner-Stand übernehmen); Texte über `de.ts`/`en.ts`.
+- **Zeigen, was beim Übernehmen verloren geht:** je Seite aufführen, was **nur dort** vorhanden ist: Anzahl eigener Fälle, installierte Pakete mit Fallzahl, Übungsergebnisse. Beispiel: „Im Browser: Paket ‚X' mit 12 Fällen und 3 eigene Fälle, die im Ordner fehlen – sie gehen beim Übernehmen des Ordner-Stands verloren."
+  - **Anlass (Nutzerfund 2026-12-15):** Paket installiert, danach Ordner verbunden, Ordner-Stand übernommen → das Paket war **ohne erkennbaren Hinweis weg**.
 
 ### 38. Verkaufte Pakete an das Konto binden — ❌ OFFEN (vor dem Paketverkauf)
 Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Verkauf** braucht es eine **Bindung an das Konto beim Installieren** (Prüfung über den Hub).
