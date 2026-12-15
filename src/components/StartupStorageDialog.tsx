@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { useStore } from '@/store/StoreProvider'
 import { hasOwnData } from '@/lib/seed'
@@ -6,6 +6,7 @@ import { saveBackup } from '@/lib/backupActions'
 import { Modal, ModalButton } from './Modal'
 import { DownloadIcon, SyncIcon } from './StorageIcons'
 import { useT } from '@/i18n/useT'
+import { rich } from '@/i18n/rich'
 
 /**
  * Start-Dialog beim App-Öffnen, wenn KEINE lebende Datei verbunden ist (Weg B).
@@ -208,13 +209,3 @@ export function StartupStorageDialog() {
   )
 }
 
-/**
- * Übersetzten Text mit <b>…</b>-Markierungen rendern: markierte Abschnitte gehen
- * durch `emphasis` (z. B. <strong>), der Rest bleibt reiner Text. So bleiben
- * ganze Sätze in den Sprachdateien zusammen, auch wenn Teile hervorgehoben sind.
- */
-function rich(text: string, emphasis: (chunk: string) => ReactNode): ReactNode {
-  return text.split(/<b>(.*?)<\/b>/g).map((part, i) =>
-    i % 2 === 1 ? <Fragment key={i}>{emphasis(part)}</Fragment> : part,
-  )
-}

@@ -1,6 +1,7 @@
 import type { FileConflict } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
+import { intlLocale } from '@/lib/dates'
 
 /**
  * Konflikt-Dialog beim Verbinden eines Ordners, dessen Inhalt vom aktuellen lokalen
@@ -78,6 +79,7 @@ function SideCard({
   newer: boolean
 }) {
   const t = useT()
+  const locale = useLocale()
   return (
     <div
       className={[
@@ -100,18 +102,18 @@ function SideCard({
       </div>
       <div className="text-text-muted mt-0.5 text-[12px]">
         {savedAt
-          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt, t('conflict.unknownDate')) })
+          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt, t('conflict.unknownDate'), locale) })
           : t('sync.conflict.savedUnknown')}
       </div>
     </div>
   )
 }
 
-/** ISO-Zeitstempel als deutsches Datum + Uhrzeit (`unknown` bei ungültigem Wert). */
-function formatWhen(iso: string, unknown: string): string {
+/** ISO-Zeitstempel als Datum + Uhrzeit in der Sprache der Oberfläche (`unknown` bei ungültigem Wert). */
+function formatWhen(iso: string, unknown: string, locale: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return unknown
-  return date.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
+  return date.toLocaleString(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 /** true, wenn `a` zeitlich nach `b` liegt (ISO-Strings sortieren lexikografisch). */

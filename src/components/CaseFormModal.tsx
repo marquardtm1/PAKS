@@ -13,6 +13,7 @@ import { buildItem, primaryItem } from '@/lib/caseMedia'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { useT } from '@/i18n/useT'
+import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { MediaDropZone } from './MediaDropZone'
 
@@ -412,6 +413,9 @@ export function CaseFormModal({
   // (aktueller Modus + Auswahl), statt bei jeder Änderung neu registriert zu werden.
   const routeRef = useRef(routePastedFile)
   routeRef.current = routePastedFile
+  // Dateiname für eingefügte Bilder ohne Namen (wird als Titel vorbelegt).
+  const pastedNameRef = useRef('')
+  pastedNameRef.current = t('caseForm.pastedFileName')
 
   useEffect(() => {
     if (isNote) return
@@ -426,7 +430,7 @@ export function CaseFormModal({
         if (!blob) continue
         e.preventDefault()
         routeRef.current(
-          blob.name ? blob : new File([blob], 'Screenshot', { type: blob.type }),
+          blob.name ? blob : new File([blob], pastedNameRef.current, { type: blob.type }),
         )
         return
       }
@@ -754,9 +758,7 @@ export function CaseFormModal({
                       {t('caseForm.referenceZoneHint')}
                     </div>
                     <div className="text-text-muted mt-1 text-[11px]">
-                      {t('caseForm.referenceNoteBefore')}
-                      <strong>{t('caseForm.referenceNoteStrong')}</strong>
-                      {t('caseForm.referenceNoteAfter')}
+                      {rich(t('caseForm.referenceNote'))}
                     </div>
                   </MediaDropZone>
                 </div>

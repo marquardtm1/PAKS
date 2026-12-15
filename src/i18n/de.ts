@@ -527,9 +527,8 @@ export const de = {
   'caseForm.embedThumbnailFailed':
     'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
   'caseForm.referenceLabel': 'Videodatei → Vorschaubild',
-  'caseForm.referenceNoteBefore': 'Das Video wird ',
-  'caseForm.referenceNoteStrong': 'nicht gespeichert',
-  'caseForm.referenceNoteAfter': ', nur das Vorschaubild. Den Pfad bitte unten eintragen.',
+  'caseForm.referenceNote': 'Das Video wird <b>nicht gespeichert</b>, nur das Vorschaubild. Den Pfad bitte unten eintragen.',
+  'caseForm.pastedFileName': 'Screenshot',
   'caseForm.videoPathLabel': 'Pfad zur Videodatei',
   'caseForm.videoPathPlaceholder': 'z. B. C:\\Users\\…\\Vorlesung.mp4',
   'caseForm.videoPathHint':
@@ -573,11 +572,8 @@ export const de = {
   // ── Duplikate (Umzug)
   'duplicates.title': 'Duplikate finden',
   'duplicates.confirmTitle': 'Löschen bestätigen',
-  'duplicates.introBefore': 'Prüft den gesamten Bestand auf ',
-  'duplicates.introStrongIdentical': 'bitweise identische Bilder',
-  'duplicates.introMiddle': ' (Hash der Bilddaten). Pro Gruppe wählen Sie den Fall, der ',
-  'duplicates.introStrongKept': 'behalten',
-  'duplicates.introAfter': ' wird — die übrigen werden nach Bestätigung gelöscht. Nie automatisch.',
+  'duplicates.intro':
+    'Prüft den gesamten Bestand auf <b>bitweise identische Bilder</b> (Hash der Bilddaten). Pro Gruppe wählen Sie den Fall, der <b>behalten</b> wird — die übrigen werden nach Bestätigung gelöscht. Nie automatisch.',
   'duplicates.scanning': 'Prüfe {count} Bilder …',
   'duplicates.scanFailed': 'Die Prüfung ist fehlgeschlagen (Hash-Funktion nicht verfügbar).',
   'duplicates.none': 'Keine Duplikate gefunden.',

@@ -13,7 +13,9 @@ import {
   type DuplicateGroup,
 } from '@/lib/duplicates'
 import { leadText } from '@/lib/fields'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
+import { intlLocale } from '@/lib/dates'
+import { rich } from '@/i18n/rich'
 import { useStore } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { TagChip } from './TagChip'
@@ -188,11 +190,7 @@ export function DuplicatesModal({
       ) : (
         <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-xs leading-relaxed">
-          {t('duplicates.introBefore')}
-          <strong>{t('duplicates.introStrongIdentical')}</strong>
-          {t('duplicates.introMiddle')}
-          <strong>{t('duplicates.introStrongKept')}</strong>
-          {t('duplicates.introAfter')}
+          {rich(t('duplicates.intro'))}
         </p>
 
         {status === 'scanning' && (
@@ -393,6 +391,7 @@ function DuplicateCaseCard({
   onKeep: () => void
 }) {
   const t = useT()
+  const locale = useLocale()
   const chips = caseChips(c, tagGroups)
   const coverUrl = useMediaUrl(coverHash(c))
   const fieldDefs = useStore().snapshot?.fieldDefs ?? []
@@ -423,7 +422,7 @@ function DuplicateCaseCard({
 
         <div className="text-text-muted text-[10px]">
           {t(dated ? 'duplicates.dateFile' : 'duplicates.dateAdded', {
-            date: formatDate(dateMs),
+            date: formatDayDate(dateMs, locale),
           })}
         </div>
 
@@ -474,8 +473,8 @@ function DuplicateCaseCard({
   )
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleDateString('de-DE', {
+function formatDayDate(ms: number, locale: string): string {
+  return new Date(ms).toLocaleDateString(intlLocale(locale), {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
