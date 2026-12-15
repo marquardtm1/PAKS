@@ -6,6 +6,7 @@ import { buildItem } from '@/lib/caseMedia'
 import { NOTES_FIELD_ID, cleanFieldValues } from '@/lib/fields'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
+import { useT } from '@/i18n/useT'
 import { Modal, ModalButton } from './Modal'
 import { EditableText } from './EditableText'
 import type { NewCaseInput } from './CaseFormModal'
@@ -58,6 +59,7 @@ export function BatchImportModal({
   const [groupValues, setGroupValues] = useState<Record<string, string[]>>({})
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const t = useT()
 
   async function addFiles(fileList: FileList | null | undefined) {
     if (!fileList) return
@@ -142,16 +144,18 @@ export function BatchImportModal({
 
   return (
     <Modal
-      title="Bestand importieren"
+      title={t('import.title')}
       onClose={onClose}
       maxWidth={760}
       footer={
         <>
-          <ModalButton onClick={onClose}>Abbrechen</ModalButton>
+          <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
           <ModalButton variant="primary" onClick={doImport}>
             {items.length > 0
-              ? `${items.length} ${items.length === 1 ? 'Fall' : 'Fälle'} importieren`
-              : 'Importieren'}
+              ? t(items.length === 1 ? 'import.submitOne' : 'import.submitOther', {
+                  count: items.length,
+                })
+              : t('import.submit')}
           </ModalButton>
         </>
       }
@@ -182,15 +186,15 @@ export function BatchImportModal({
           />
           <div className="mb-1 text-2xl">🗂️</div>
           <div className="text-text-muted text-[13px]">
-            Mehrere Bilder hierher ziehen oder klicken zum Auswählen
+            {t('import.dropHint')}
           </div>
           <div className="text-text-muted mt-1 text-[11px]">
-            Dateiname wird Titel · bleibt lokal · keine Patientendaten hochladen
+            {t('import.dropNote')}
           </div>
         </label>
 
         {busy && (
-          <div className="text-text-muted text-center text-[13px]">Lade Bilder …</div>
+          <div className="text-text-muted text-center text-[13px]">{t('import.loading')}</div>
         )}
 
         <FilenameSplitControl
@@ -202,7 +206,7 @@ export function BatchImportModal({
 
         {ordered.length > 0 && items.length > 0 && (
           <div>
-            <span className={labelClass}>Tags für den ganzen Batch (optional)</span>
+            <span className={labelClass}>{t('import.batchTags')}</span>
             <div className="flex flex-col gap-2.5">
               {ordered.map((group) => {
                 const selected = groupValues[group.id] ?? []
@@ -215,7 +219,7 @@ export function BatchImportModal({
                       onChange={(e) => addGroupValue(group.id, e.target.value)}
                     >
                       <option value="">
-                        {group.name} – hinzufügen …
+                        {t('import.groupAdd', { name: group.name })}
                       </option>
                       {available.map((v) => (
                         <option key={v} value={v}>
@@ -246,7 +250,9 @@ export function BatchImportModal({
         )}
 
         {items.length > 0 && (
-          <span className={labelClass}>Vorschau ({items.length}) – Titel editierbar</span>
+          <span className={labelClass}>
+            {t('import.preview', { count: items.length })}
+          </span>
         )}
         {items.length > 0 && (
           <div
@@ -262,8 +268,8 @@ export function BatchImportModal({
                 <button
                   type="button"
                   onClick={() => setItems((prev) => prev.filter((x) => x.id !== it.id))}
-                  aria-label="Entfernen"
-                  title="Aus Import entfernen"
+                  aria-label={t('import.removeLabel')}
+                  title={t('import.removeTitle')}
                   className="bg-bg/80 text-text hover:text-danger absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full text-sm leading-none opacity-0 transition-opacity group-hover/item:opacity-100"
                 >
                   ×
@@ -309,7 +315,8 @@ function FilenameSplitControl({
   exampleName?: string
   onChange: (enabled: boolean, separator: string) => void
 }) {
-  const example = exampleName ?? 'CT Schädel - Blutung - axial.png'
+  const t = useT()
+  const example = exampleName ?? t('import.exampleFilename')
   const preview = splitFilename(example, { enabled, separator })
   const noteLines = preview.notes ? preview.notes.split('\n') : []
 
@@ -322,7 +329,7 @@ function FilenameSplitControl({
             checked={enabled}
             onChange={(e) => onChange(e.target.checked, separator)}
           />
-          Dateiname aufteilen (Titel vor dem 1. Trennzeichen, Rest → Notizen)
+          {t('import.splitLabel')}
         </label>
         <div className="flex items-center gap-2">
           <label
@@ -332,7 +339,7 @@ function FilenameSplitControl({
               enabled ? '' : 'opacity-40',
             ].join(' ')}
           >
-            Trennzeichen
+            {t('import.separator')}
           </label>
           <input
             id="batch-fn-sep"
@@ -346,26 +353,26 @@ function FilenameSplitControl({
 
       {/* Kurze Live-Vorschau am Beispiel-Dateinamen (Titel | Notiz). */}
       <div className="text-text-muted mt-2.5 text-[12px]">
-        <span className="opacity-70">Beispiel: </span>
+        <span className="opacity-70">{t('import.example')}</span>
         <span className="font-mono">{example}</span>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
         <span>
-          <span className="text-text-muted text-xs uppercase">Titel:</span>{' '}
+          <span className="text-text-muted text-xs uppercase">{t('import.previewTitle')}</span>{' '}
           <span className="text-text">
             {preview.title || (
-              <span className="text-text-muted italic opacity-60">(leer)</span>
+              <span className="text-text-muted italic opacity-60">{t('import.empty')}</span>
             )}
           </span>
         </span>
         <span>
           <span className="text-xs uppercase text-[color:var(--color-note)]">
-            Notiz:
+            {t('import.previewNote')}
           </span>{' '}
           {noteLines.length > 0 ? (
             <span className="text-note">{noteLines.join(' · ')}</span>
           ) : (
-            <span className="text-text-muted italic opacity-60">(leer)</span>
+            <span className="text-text-muted italic opacity-60">{t('import.empty')}</span>
           )}
         </span>
       </div>
