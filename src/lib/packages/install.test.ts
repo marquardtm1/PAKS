@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Case, FieldDef, PackageMeta, TagGroup } from '@/lib/types'
 import { createCase } from '@/lib/case'
 import { createEmptySnapshot, type Snapshot } from '@/lib/persistence/format'
-import { pruneOrphans, protectPackageCases, trackDeletedPackageCases } from '@/lib/integrity'
+import { pruneOrphans, protectPackageCases, restoreForUndo, trackDeletedPackageCases } from '@/lib/integrity'
 import { createPackage, type PackageFile } from './packageFile'
 import { packageCaseId } from './ids'
 import { applyInstall, applyUninstall, planInstall, planUninstall } from './install'
@@ -267,5 +267,36 @@ describe('Lösungsmarkierungen wandern mit', () => {
     const s = applyInstall(userSnapshot(), authorFile('1.0', [withSolution]), NOW)
     const c = s.cases.find((x) => x.id === packageCaseId('pk', 's1'))!
     expect(c.items[0].annotations?.[0]).toMatchObject({ solution: true })
+  })
+})
+
+describe('Rückgängig einer Paket-Operation (nicht als fremder Stand)', () => {
+  const file = authorFile('1.0', [src('s1', 'Eins')])
+  const review = { reviews: [{ at: 2, result: 3 }], due: 9 } as unknown as Snapshot['learning'][string]
+
+  it('Installieren rückgängig: inzwischen Geübtes und erstellte Pakete bleiben', () => {
+    const before = userSnapshot()
+    const own = before.cases[0].id
+    const pkgId = packageCaseId('pk', 's1')
+    const installed = applyInstall(before, file, NOW)
+    // Danach geübt (ohne Rückgängig-Schritt) und ein Paket erstellt.
+    const current: Snapshot = {
+      ...installed,
+      learning: { [own]: review, [pkgId]: review },
+      authoredPackages: [meta('1.0', { id: 'mine' })],
+    }
+    const undone = restoreForUndo(before, current, false)
+    expect(undone.cases.some((c) => c.id === pkgId)).toBe(false)
+    expect(undone.learning).toEqual({ [own]: review })
+    expect(undone.authoredPackages).toEqual([meta('1.0', { id: 'mine' })])
+  })
+
+  it('Deinstallieren rückgängig: Paket-Fälle kommen mit ihrem Lernstand zurück', () => {
+    const pkgId = packageCaseId('pk', 's1')
+    const installed: Snapshot = { ...applyInstall(userSnapshot(), file, NOW), learning: { [pkgId]: review } }
+    const removed = applyUninstall(installed, 'pk')
+    const undone = restoreForUndo(installed, removed, false)
+    expect(undone.cases.some((c) => c.id === pkgId)).toBe(true)
+    expect(undone.learning[pkgId]).toEqual(review)
   })
 })

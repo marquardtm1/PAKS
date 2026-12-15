@@ -46,14 +46,30 @@ Seit dem v2-Umbau (Branch `v2-datenmodell`, Dezember 2026). **Keine Migration vo
 - **Fall (`Case`):** `items: MediaItem[]` (Bildfolge; leer = **Textfall**), `fields: Record<feldId, string>`, `groupValues`, `freeTags`, `origin` (`own` | `package` mit `packageId/packageVersion/sourceId`). Markierungen hängen **pro Bild** am `MediaItem` (`annotations`).
 - **Bilder:** inhaltsadressiert über SHA-256 (`MediaItem.media`, `poster`); die Bytes liegen NICHT im Stand, sondern im Bild-Speicher (`mediaService`: IndexedDB + optional Ordner-Spiegel). Dieselbe Datei wird nur einmal abgelegt.
 - **Felder (`FieldDef`):** frei definierbare Textfelder (Name, Reihenfolge, ein-/mehrzeilig, Höhe, Platzhalter, ausgeblendet, privat). Standardfelder „Beschreibung" (`field-description`) und „Notizen" (`field-notes`, goldgelb, Filter „Mit Notizen") sind normale, umbenenn-/ausblendbare Felder. Platzhalter fehlt = Beispieltext aus der Sprachdatei; `''` = keiner.
-- **Lernstand:** `Snapshot.learning` (caseId → `LearningState`: Plan `due`/`intervalDays`/`ease`/`reps`/`lapses` + Verlauf `reviews` mit Stufe, Übungsart, Dauer, optionalen Antwortdaten, `scheduled`), bewusst **neben** dem Fall, damit Paket-Fälle schreibgeschützt bleiben können. Lernstände gelöschter Fälle entfernt `pruneLearning`. **Globales Rückgängig/Wiederherstellen dreht den Lernstand nicht zurück** (`restoreForUndo`; nur die Rücknahme eines ganzen Stands, z. B. Sicherung laden, stellt ihn exakt wieder her) — die Übungssitzung hat ihren eigenen Rückgängig-Verlauf.
+- **Lernstand:** `Snapshot.learning` (caseId → `LearningState`: Plan `due`/`intervalDays`/`ease`/`reps`/`lapses` + Verlauf `reviews` mit Stufe, Übungsart, Dauer, optionalen Antwortdaten, `scheduled`), bewusst **neben** dem Fall, damit Paket-Fälle schreibgeschützt bleiben können. Lernstände (und eigene Notizen) gelöschter Fälle entfernt `pruneOrphans`. **Globales Rückgängig/Wiederherstellen dreht den Lernstand nicht zurück** (`restoreForUndo`; nur die Rücknahme eines ganzen Stands, z. B. Sicherung laden, stellt ihn exakt wieder her) — die Übungssitzung hat ihren eigenen Rückgängig-Verlauf.
 - **Übungs-Rollen:** `FieldDef.practiceRole` (`question` | `answer` | `none`, fehlt = Auflösung; unabhängig von „ausgeblendet"); Titel-Rolle je Falltyp in `settings.practiceTitleRoleMedia`/`practiceTitleRoleText`; `Annotation.solution` kennzeichnet Lösungs-Markierungen (für die spätere Übungsart „Befund finden").
-- **Zentrale Schutzregeln** (`integrity.ts`, in `applyMutation` für JEDEN Änderungsweg): Paket-Fälle sind **inhaltlich schreibgeschützt** (Titel, Felder, Bilder samt Markierungen, Herkunft) — **Tags bleiben änderbar** (Kategorie-Operationen wirken auf alle Fälle), Löschen erlaubt. Ganze Stände (`MutationOptions.replaceAll`: Sicherung laden, Ordner-Stand übernehmen, später Paket installieren/aktualisieren) umgehen den Schutz. Eine spätere Paket-Aktualisierung muss die eigenen Tags erhalten.
-- **Weitergabe:** `stripForSharing()` (`sharing.ts`) ist der EINZIGE Weg nach außen (Pakete, Bild-Export): entfernt private Felder samt Werten und verwaiste Feldwerte; Lernstand ist nie Teil der Weitergabe. **Ausgeblendet ≠ privat.** Sicherung und Sync-Ordner enthalten dagegen bewusst alles (eigene Daten).
-- **Sync-Ordner (Weg B, `persistence/folder.ts`):** ein Knopf „Ordner wählen …". Leerer Ordner → Stand + Bilder werden hineingeschrieben; Ordner mit `paks.json` → Abgleich, bei Abweichung Konflikt-Dialog (Ordner- oder Browser-Stand). Schreibreihenfolge: **erst Bilder, dann `paks.json`** (Stand verweist nie auf fehlende Datei). Bilder nur im Ordner werden im Hintergrund in den Browser geholt. Schreibfehler (Stick weg) → Status „Schreibfehler", Daten bleiben im Browser, fehlende Bilder werden beim nächsten erfolgreichen Schreiben nachkopiert. Nach Neustart muss das Schreibrecht per Klick neu erteilt werden (Reconnect-Band).
+- **Zentrale Schutzregeln** (`integrity.ts`, in `applyMutation` für JEDEN Änderungsweg): Paket-Fälle sind **inhaltlich schreibgeschützt** (Titel, Felder, Bilder samt Markierungen, Herkunft) — **Tags bleiben änderbar** (Kategorie-Operationen wirken auf alle Fälle), Löschen erlaubt. Ganze Stände (`MutationOptions.replaceAll`: Sicherung laden, Ordner-Stand übernehmen, Paket installieren/aktualisieren/deinstallieren) umgehen den Schutz. Ebenfalls in `applyMutation`: `trackDeletedPackageCases` merkt gelöschte Paket-Fälle im Paket (`excludedSourceIds`), `pruneOrphans` entfernt Lernstand und eigene Notizen ohne Fall.
+- **Weitergabe:** `stripForSharing()` (`sharing.ts`) ist der EINZIGE Weg nach außen (Pakete, Bild-Export): entfernt private Felder samt Werten und verwaiste Feldwerte, lässt Paket-Fälle anderer Autoren und Video-Pfadverweise zurück, neutralisiert die Herkunft, entfernt `fileModified`, gibt nur die gewählten Kategorien (und optional freie Stichwörter) mit. Lernstand und eigene Notizen sind nie Teil der Weitergabe. Markierungen gehen vollständig mit (inkl. `solution`). **Ausgeblendet ≠ privat.** Sicherung und Sync-Ordner enthalten dagegen bewusst alles (eigene Daten).
+- **Sync-Ordner (Weg B, `persistence/folder.ts`):** ein Knopf „Ordner wählen …". `inspectFolder` prüft vor dem ersten Schreiben: ein entpacktes Paket (`paket.json`) wird abgelehnt (Hinweis auf „Paket installieren"), in einen belegten Ordner ohne `paks.json` wird nur nach Rückfrage geschrieben (Systemdateien wie `Thumbs.db` zählen nicht). Leerer Ordner → Stand + Bilder werden hineingeschrieben; Ordner mit `paks.json` → Abgleich, bei Abweichung Konflikt-Dialog (Ordner- oder Browser-Stand). Schreibreihenfolge: **erst Bilder, dann `paks.json`** (Stand verweist nie auf fehlende Datei). Bilder nur im Ordner werden im Hintergrund in den Browser geholt. Schreibfehler (Stick weg) → Status „Schreibfehler", Daten bleiben im Browser, fehlende Bilder werden beim nächsten erfolgreichen Schreiben nachkopiert. Nach Neustart muss das Schreibrecht per Klick neu erteilt werden (Reconnect-Band).
 - **Aufräumen nicht verwendeter Bilder** (Browser + Ordner) nur **ohne Rückgängig-Verlauf** — praktisch beim Start bzw. beim Verbinden direkt danach; in der laufenden Sitzung abgelegte Dateien bleiben immer stehen (Formular-Entwürfe).
 - **ZIP-Sicherung (Weg A, `persistence/backup.ts`):** `paks-sicherung-<Datum>.zip` = `paks.json` + `media/`; Bilder ungepackt (level 0). Beim Laden wird jede Datei gegen ihren SHA-256 geprüft; fehlende/beschädigte Bilder werden gemeldet. Laden legt erst die Bilder ab, dann den Stand (`replaceAll`, rückgängig machbar).
 - **Undo:** `UNDO_LIMIT = 50` (Fälle tragen keine Bild-Bytes mehr, daher günstig).
+
+## Pakete
+
+Branch `pakete` (Dezember 2026). Ein Paket bündelt eigene Fälle (oder nur Felder + Kategorien) zur Weitergabe; Empfänger installieren es als **schreibgeschützte Paket-Fälle**. Code: `src/lib/packages/` (rein, getestet), `packageActions.ts`, `PackageCreateDialog` / `PackageInstallDialog` / `PackageManager`.
+
+- **Paketdatei (`packageFile.ts`):** `paket-<name>-<version>.zip` = `paket.json` (Marke `paks.package`, `formatVersion` 1, `meta`, `fieldDefs`, `tagGroups`, `cases`) + `media/<sha256>.<ext>` (gleiche ZIP-Bausteine wie die Sicherung, `zipMedia.ts`; beim Lesen per SHA-256 geprüft). Neuere Formatversion → abgewiesen; künftige Erweiterungen additiv. Verwechslungsschutz in beide Richtungen (Sicherung als Paket / Paket als Sicherung).
+- **Metadaten (`PackageMeta`):** `id` (stabil über alle Versionen, `randomUUID`), Name, Art (`cases` Fallpaket · `classification` Klassifikation · `department` Abteilungsbestand · `template` Vorlage ohne Fälle; nur Anzeige), Version **„Haupt.Neben"** (`version.ts`), Autor, Beschreibung, Lizenz (Pflicht), `createdAt`.
+- **Erstellen (Werkzeuge → „Paket erstellen …"):** Inhalt entsteht AUSSCHLIESSLICH über `stripForSharing` (`createPackage`). Quelle = Auswahl bzw. aktuelle Ansicht; Kategorien abwählbar, freie Stichwörter optional. Vorschau nennt zurückbleibende Paket-/Pfad-Fälle und private Felder. Pflicht-Häkchen Anonymisierung + Weitergaberecht. Lizenz-Vorschlag nur „Eigenes Material, alle Rechte vorbehalten" + freie Eingabe (**keine nicht-kommerziellen Inhalte**, siehe #7/#38). Selbst erstellte Pakete merkt `Snapshot.authoredPackages` → „Neue Version von …" übernimmt Paket-ID und Angaben und schlägt die nächste Nebenversion vor; globales Rückgängig dreht diese Liste nicht zurück.
+- **Installieren / Aktualisieren (Hinzufügen → „Paket installieren …", `install.ts`):** erst Vorschau (`planInstall`: neu / Aktualisieren / gleiche Version / Rückstufung mit Warnung; neue, geänderte, unveränderte, entfallende Fälle; neue Felder/Kategorien; fehlende Bilder; Warnung beim eigenen Paket), dann erst Bilder ablegen, dann `applyInstall` als ganzer Stand (`replaceAll`). Strg+Z nimmt Installieren/Aktualisieren/Deinstallieren zurück, **dreht aber den Lernstand und die selbst erstellten Pakete nicht zurück** — exakte Rücknahme (`MutationOptions.fullUndo`) gibt es nur beim Laden einer Sicherung.
+  - **Feste Fall-ID `pkg:<paketId>:<quellId>`** (`ids.ts`) → Lernstand und eigene Notiz überstehen jedes Update.
+  - **Felder** über die ID abgeglichen (fehlende angelegt inkl. Übungs-Rolle, vorhandene bleiben wie eingestellt); **Kategorien** über den Namen (ohne Groß-/Kleinschreibung; Werte ergänzt, unbekannte Gruppen angelegt, ID-Kollisionen aufgelöst) — danach gehören sie dem Nutzer.
+  - **Update:** Inhalt aus der neuen Version, **Tags des Nutzers bleiben unverändert**, neue Fälle bekommen die Paket-Tags, **entfallene Fälle werden entfernt** (auch mit Lernstand/eigener Notiz — die Vorschau nennt sie rot), vom Nutzer gelöschte (`excludedSourceIds`) bleiben weg.
+- **Paketverwalter (Einstellungen → Pakete):** Liste mit Version, Art, Autor, Fallzahl, Datum, Lizenz; „Aktualisieren …", „Gelöschte wiederherstellen …" (fragt nach der Paketdatei, `restoreExcluded`), „Deinstallieren" (Rückfrage mit Fallzahl; Fälle samt Lernstand/Notiz weg, Felder und Kategorien bleiben; rückgängig machbar).
+- **Paket-Fälle in der Oberfläche:** Paket-Abzeichen auf der Kachel (Tooltip Paketname); Formular gesperrt (Titel/Felder nur lesbar, keine Bilder), änderbar nur Kategorien, freie Stichwörter und die **eigene Notiz** (#35) — eine Mutation. Lightbox: kein Zeichnen, Beschriftungen/„Lösung" nur Anzeige, Schloss mit Paketname. Seitenleiste „Herkunft" (nur mit installierten Paketen): Eigene Fälle / je Paket.
+- **Eigene Notizen (#35):** `Snapshot.personalNotes` (caseId → `{ text, updated }`), neben dem Fall wie der Lernstand; zählt für Suche, Filter „Mit Notizen" und die Auflösung beim Üben. Globales Rückgängig nimmt Notizänderungen zurück (anders als den Lernstand). In Sicherung/Sync-Ordner enthalten, nie in Paketen.
+- **Offen:** Bindung verkaufter Pakete an das Konto (#38); Basisbibliothek als Paket (#7).
 
 ---
 
@@ -77,7 +93,7 @@ Ein funktionierender Prototyp existiert als einzelne HTML-Datei (`radlearn_proto
 
 ## Nächste Feature-Prioritäten
 
-> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-14 (v2-Umbau, Übungsmodus).
+> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-15 (v2-Umbau, Übungsmodus, Pakete).
 > Der Status spiegelt den tatsächlichen Code-Stand; die Priorisierung der noch
 > offenen Punkte bleibt wie nummeriert.
 
@@ -334,7 +350,9 @@ Nach dem Zeichnen einer Annotation erscheint unter dem Bild die Beschriftungszei
 - **Ansatzpunkte (vor dem Bauen abwägen):** feste/reservierte Höhe für den Fußbereich (Liste scrollt intern) · Liste als Overlay/Seitenleiste statt im Fluss unter dem Bild · Bühnenhöhe nur bei Bildwechsel neu bemessen, nicht bei Listenänderungen.
 - Zusammenhang: Das Annotations-Overlay ist seit dem v2-Umbau exakt an die gemessene Bildgröße gebunden — ein Größensprung verschiebt also nichts gegeneinander, ist aber optisch störend.
 
-### 35. Eigene Notizen zu Paket-Fällen (eigene Ebene neben dem Fall) — ❌ OFFEN
+### 35. Eigene Notizen zu Paket-Fällen (eigene Ebene neben dem Fall) — ✅ ERLEDIGT
+> **Stand:** umgesetzt als `Snapshot.personalNotes`, Zuordnung über die feste Fall-ID `pkg:<paketId>:<quellId>` (siehe Abschnitt „Pakete"). Die Planung unten ist historisch.
+
 Gehört zur **Paket-Funktion**. Paket-Fälle sind inhaltlich schreibgeschützt (v2-Schritt 5: Titel, Felder, Bilder samt Markierungen geschützt; nur Tags änderbar). Nutzer sollen trotzdem **eigene Notizen** zu einem Paket-Fall festhalten können.
 - **Ablage:** in einer **eigenen Ebene neben dem Fall**, analog zum Lernstand (`Snapshot.learning`, caseId → Eintrag) — **nicht im Fall selbst**. So **überstehen** die Notizen jede **Paket-Aktualisierung** (die den Fall-Inhalt ersetzt).
 - **Zuordnung:** über die Fall-ID bzw. stabil über `origin.sourceId` (falls ein Update Fall-IDs neu vergibt) — beim Bau klären.
@@ -377,22 +395,21 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Import-Dialog:** Dateinamen-Aufteilung (Titel/Notizen) als **sichtbare** Option mit Trennzeichen + Live-Vorschau (Titel | Notiz); Wahl persistiert, teilt geladene (nicht manuell editierte) Einträge sofort neu auf (Teil von #2).
 - **Tooling/Qualität:** ESLint (`rules-of-hooks`) + Typecheck als `lint`-Script, im Build vorgeschaltet und als Pre-Commit-Hook (Husky) — nur lauffähige Stände sind committbar.
 
-### Nächste Schritte (Stand 2026-12-14)
-- **v2 nach master mergen** — erst nach vollständigem Nutzertest; Checkliste unten („v2-Merge-Checkliste"). Danach Bestand neu importieren.
+### Nächste Schritte (Stand 2026-12-15)
+- v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
+- **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
 - **Übersetzung:** verbliebene fest kodierte deutsche Texte vor dem Beta-Start in `de.ts`/`en.ts` umziehen, englische Texte ergänzen.
-- **Paket-Funktion** (installieren/aktualisieren über `replaceAll`, eigene Tags erhalten, #35 eigene Notizen) — Grundlagen (Herkunft, Schreibschutz, `stripForSharing`) stehen.
-- **Übungsmodus** (Branch `uebungsmodus`, #6) nach Nutzertest nach master mergen.
+- **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
-## v2-Merge-Checkliste (vor dem Merge nach master — master geht sofort live)
+## Pakete-Merge-Checkliste (vor dem Merge nach master — master geht sofort live)
 
-1. **Nutzertest aller Schritte bestanden** (Schritte 0–8 auf `v2-datenmodell`).
-2. **Aktuellen v1-Bestand sichern**, bevor die Live-Seite v2 lädt: in der **live laufenden v1** „Sicherung speichern" (JSON) **und** die v1-Datendatei/den Original-Screenshot-Ordner aufbewahren. ⚠️ **Der erste Start von v2 auf der Live-Seite löscht die v1-Daten im Browser** (Datenbanken `paks`, `paks-filehandle`) still und ohne Rückfrage; v1-JSON-Sicherungen lassen sich in v2 **nicht** laden (keine Migration).
+1. Nutzertest der Schritte 1–7 auf `pakete` bestanden.
+2. Vor dem Merge eine **ZIP-Sicherung** des Live-Bestands speichern. Keine Migration nötig: `authoredPackages` und `personalNotes` sind additiv, ältere Stände laden unverändert.
 3. Lokal `npm run build` grün (Lint, Typprüfung, Tests, Vite-Build).
-4. Merge `v2-datenmodell` → `master` (kein Squash nötig), pushen; Deployment abwarten.
-5. Live-Seite neu laden: Erststart-Dialog mit Pflicht-Checkbox erscheint, Bestand leer (nur Willkommens-Textfall), Kategorien Region/Ätiologie.
-6. Sync-Ordner wählen (neuer, leerer Ordner), dann Bestand neu importieren; Stichprobe: Fall mit Bild + Markierungen anlegen, neu laden, „Synchronisieren".
-7. Eine ZIP-Sicherung speichern und aufbewahren.
+4. Merge `pakete` → `master` (kein Squash nötig), pushen; Deployment abwarten.
+5. Live-Seite neu laden: Bestand unverändert, Sync-Ordner verbindet wie bisher.
+6. Stichprobe: kleines Paket aus zwei eigenen Fällen erstellen, in einem zweiten Browser-Profil installieren, Paket-Fall gesperrt, eigene Notiz und Tag setzen, neue Version erstellen und aktualisieren — Notiz und Tag bleiben.
 
 ---
 
@@ -412,6 +429,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
   | Weg A: Sicherung laden (`loadBackup`) | **Sicherung laden** | Upload-Pfeil |
   | Ordner-Stand übernehmen (Konflikt) | Ordner-Stand übernehmen / Browser-Stand behalten | – |
   | IndexedDB-Spiegel | „im Browser" | – |
+  | `createPackage` / `planInstall`+`applyInstall` / `PackageManager` | **Paket erstellen** · **Paket installieren** · Einstellungen → **Pakete** | – |
 
   Icons zentral in `src/components/StorageIcons.tsx`.
 - **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. Bestehende fest kodierte Texte werden in einem eigenen Schritt vor dem Beta-Start umgezogen.

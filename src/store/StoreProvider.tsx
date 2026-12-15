@@ -198,11 +198,18 @@ export interface MutationOptions {
   /** Bezeichnung für die Rückgängig-Meldung. */
   label?: string
   /**
-   * Ganzer Stand wird übernommen (Sicherung laden, Datei-Stand übernehmen,
-   * später: Paket installieren/aktualisieren). Nur dann darf sich der Inhalt
-   * von Paket-Fällen ändern.
+   * Ganzer Stand wird angewandt (Sicherung laden, Ordner-Stand übernehmen,
+   * Paket installieren/aktualisieren/deinstallieren). Nur dann darf sich der
+   * Inhalt von Paket-Fällen ändern.
    */
   replaceAll?: boolean
+  /**
+   * Rückgängig stellt den vorigen Stand EXAKT wieder her, auch Lernstand und
+   * selbst erstellte Pakete — nur für die Übernahme eines fremden Stands
+   * (Sicherung laden). Paket-Operationen sind lokale Änderungen: ihr
+   * Rückgängig lässt den inzwischen geübten Lernstand stehen.
+   */
+  fullUndo?: boolean
 }
 
 /** Patch für updateCase: fester Teil-Fall oder Berechnung aus dem aktuellen Fall. */
@@ -212,7 +219,7 @@ export type CasePatch = Partial<Case> | ((current: Case) => Partial<Case>)
 interface UndoEntry {
   snapshot: Snapshot
   label: string
-  /** Rücknahme eines ganzen Stands (replaceAll) → auch Lernstand exakt zurück. */
+  /** Rücknahme eines fremden Stands (fullUndo) → auch Lernstand exakt zurück. */
   full?: boolean
 }
 
@@ -355,7 +362,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // werden geteilt.
       if (opts?.recordUndo !== false) {
         const stack = undoStack.current
-        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.replaceAll })
+        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.fullUndo })
         if (stack.length > UNDO_LIMIT) stack.shift()
         setCanUndo(true)
         // Eine neue echte Mutation kappt den Redo-Pfad — sonst entstünden

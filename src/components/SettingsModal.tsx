@@ -276,7 +276,7 @@ function DataBackupSettings({
     if (!file) return
     void run(() =>
       loadBackup(file, snapshot, (imported) =>
-        applyMutation(() => imported, { replaceAll: true, label: t('backup.loaded') }),
+        applyMutation(() => imported, { replaceAll: true, fullUndo: true, label: t('backup.loaded') }),
       ),
     )
   }

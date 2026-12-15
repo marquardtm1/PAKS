@@ -22,7 +22,8 @@ export interface PackageInstallIntent {
 /**
  * Paket installieren / aktualisieren: Datei wählen → Vorschau (planInstall) →
  * bestätigen. Erst die Bilder in den Bild-Speicher, dann der Stand als ganzer
- * Stand (replaceAll: umgeht den Schreibschutz, Strg+Z nimmt alles zurück).
+ * Stand (replaceAll: umgeht den Schreibschutz). Strg+Z nimmt die Installation
+ * zurück, lässt aber den inzwischen geübten Lernstand stehen (kein fullUndo).
  */
 export function PackageInstallDialog({
   snapshot,
