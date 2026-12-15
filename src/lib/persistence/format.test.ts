@@ -15,7 +15,22 @@ describe('Snapshot-Format 2', () => {
   it('übersteht serialize → deserialize unverändert (bis auf savedAt)', () => {
     const snap = createSeedSnapshot()
     snap.learning = { 'demo-welcome': { reviews: [{ at: 1, result: 3 }], due: 2 } }
-    snap.packages = [{ id: 'p', name: 'Paket', version: '1.0.0', installedAt: 5 }]
+    snap.packages = [
+      {
+        id: 'p',
+        name: 'Paket',
+        kind: 'cases',
+        version: '1.0',
+        author: 'A',
+        description: 'B',
+        license: 'Eigenes Material, alle Rechte vorbehalten',
+        createdAt: 4,
+        installedAt: 5,
+        excludedSourceIds: ['x'],
+      },
+    ]
+    snap.authoredPackages = [{ ...snap.packages[0], id: 'q' }]
+    snap.personalNotes = { 'demo-welcome': { text: 'Merke', updated: 7 } }
     const back = deserialize(serialize(snap))
     expect({ ...back, savedAt: '' }).toEqual({ ...snap, savedAt: '' })
     expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
@@ -48,6 +63,8 @@ describe('Snapshot-Format 2', () => {
     expect(snap.fieldDefs).toEqual([])
     expect(snap.learning).toEqual({})
     expect(snap.packages).toEqual([])
+    expect(snap.authoredPackages).toEqual([])
+    expect(snap.personalNotes).toEqual({})
     expect(snap.settings.theme).toBe('dark')
     expect(snap.settings.locale).toBe(createEmptySnapshot().settings.locale)
     expect(snap.cases[0]).toMatchObject({
@@ -73,5 +90,25 @@ describe('Snapshot-Format 2', () => {
     expect('description' in snap.cases[0]).toBe(false)
     // Vorhandene Feldwerte gewinnen.
     expect(snap.cases[1].fields).toEqual({ [NOTES_FIELD_ID]: 'neu' })
+  })
+
+  it('ergänzt Angaben älterer Paket-Einträge', () => {
+    const snap = fromParsed({
+      magic: SNAPSHOT_MAGIC,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      packages: [{ id: 'p', name: 'Alt', version: '1.0', installedAt: 9 }],
+    })
+    expect(snap.packages[0]).toEqual({
+      id: 'p',
+      name: 'Alt',
+      kind: 'cases',
+      version: '1.0',
+      author: '',
+      description: '',
+      license: '',
+      createdAt: 9,
+      installedAt: 9,
+      excludedSourceIds: [],
+    })
   })
 })

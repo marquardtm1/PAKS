@@ -17,6 +17,35 @@ import { extensionForMime, isMediaHash } from '@/lib/media'
 
 export const SNAPSHOT_FILE = 'paks.json'
 export const MEDIA_DIR = 'media'
+/** Hauptdatei eines Pakets (siehe lib/packages/packageFile.ts). */
+export const PACKAGE_FILE = 'paket.json'
+
+/** Systemdateien, die einen Ordner nicht „belegt" machen. */
+const IGNORED_ENTRIES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini'])
+
+/** Was liegt in einem gewählten Ordner? */
+export type FolderContents =
+  | { kind: 'paks' }
+  | { kind: 'empty' }
+  | { kind: 'package' }
+  | { kind: 'other'; count: number; examples: string[] }
+
+/**
+ * Inhalt eines zum Synchronisieren gewählten Ordners prüfen — BEVOR PAKS
+ * hineinschreibt. paks.json → PAKS-Daten (Abgleich). paket.json → entpacktes
+ * Paket (ablehnen: Paket installieren). Sonst belegt → nur nach Rückfrage
+ * schreiben (der Stand enthält auch private Felder).
+ */
+export async function inspectFolder(dir: FileSystemDirectoryHandle): Promise<FolderContents> {
+  const names: string[] = []
+  for await (const [name] of dir.entries()) {
+    if (!IGNORED_ENTRIES.has(name.toLowerCase())) names.push(name)
+  }
+  if (names.includes(SNAPSHOT_FILE)) return { kind: 'paks' }
+  if (names.includes(PACKAGE_FILE)) return { kind: 'package' }
+  if (names.length === 0) return { kind: 'empty' }
+  return { kind: 'other', count: names.length, examples: names.sort().slice(0, 3) }
+}
 
 /** true, wenn der Browser Ordner wählen und beschreiben kann (Chromium). */
 export function supportsFolderSync(): boolean {

@@ -72,12 +72,15 @@ function FieldInput({
   onChange,
   placeholder,
   privateTitle,
+  readOnly = false,
 }: {
   def: FieldDef
   value: string
   onChange: (text: string) => void
   placeholder: string
   privateTitle: string
+  /** Paket-Fall: Inhalt nur anzeigen. */
+  readOnly?: boolean
 }) {
   const id = `cf-field-${def.id}`
   const isNotes = def.id === NOTES_FIELD_ID
@@ -106,18 +109,20 @@ function FieldInput({
         <textarea
           id={id}
           rows={def.rows ?? FIELD_ROWS_DEFAULT}
-          className={`${fieldClass} resize-y`}
+          className={`${fieldClass} resize-y${readOnly ? ' opacity-70' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder || undefined}
+          placeholder={readOnly ? undefined : placeholder || undefined}
+          readOnly={readOnly}
         />
       ) : (
         <input
           id={id}
-          className={fieldClass}
+          className={`${fieldClass}${readOnly ? ' opacity-70' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder || undefined}
+          placeholder={readOnly ? undefined : placeholder || undefined}
+          readOnly={readOnly}
         />
       )}
     </div>
@@ -171,6 +176,8 @@ export function CaseFormModal({
   fieldDefs,
   settings,
   initial,
+  packageName,
+  personalNote = '',
   onSubmit,
   onClose,
 }: {
@@ -180,7 +187,14 @@ export function CaseFormModal({
   settings: Settings
   /** Vorhandener Fall zum Bearbeiten; gesetzt → Edit-Modus (Felder vorbefüllt). */
   initial?: Case
-  onSubmit: (data: NewCaseInput) => void
+  /**
+   * Gesetzt → Paket-Fall aus diesem Paket: Inhalt schreibgeschützt (nur
+   * Anzeige), änderbar sind Tags und die eigene Notiz.
+   */
+  packageName?: string
+  /** Eigene Notiz zum Paket-Fall (eigene Ebene neben dem Fall). */
+  personalNote?: string
+  onSubmit: (data: NewCaseInput, personalNote?: string) => void
   onClose: () => void
 }) {
   // Aktives Register als interner Zustand → Tab-Wechsel ohne Datenverlust.
@@ -188,6 +202,8 @@ export function CaseFormModal({
   const isNote = register === 'text'
   const isVideo = register === 'video'
   const isEditing = initial != null
+  const locked = initial != null && packageName != null
+  const [note, setNote] = useState(personalNote)
   const t = useT()
   // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
   const initialItem = initial ? primaryItem(initial) : undefined
@@ -499,6 +515,26 @@ export function CaseFormModal({
       else if (errors.videoPath) videoPathRef.current?.focus()
       return
     }
+    if (locked && initial) {
+      // Inhalt bleibt unverändert (der Schreibschutz würde ihn ohnehin verwerfen).
+      const lockedGroups: Record<string, string[]> = {}
+      for (const [k, v] of Object.entries(groupValues)) {
+        if (v.length) lockedGroups[k] = v
+      }
+      onSubmit(
+        {
+          title: initial.title,
+          fields: initial.fields,
+          items: initial.items,
+          groupValues: lockedGroups,
+          freeTags,
+          fileModified: initial.fileModified,
+        },
+        note,
+      )
+      onClose()
+      return
+    }
     const trimmedPath = normalizeVideoPath(videoPath)
     const embedding = isVideo && videoMode === 'embed'
     const referencing = isVideo && videoMode === 'reference'
@@ -549,7 +585,9 @@ export function CaseFormModal({
   return (
     <Modal
       title={
-        isEditing
+        locked
+          ? t('caseForm.titlePackageCase')
+          : isEditing
           ? isVideo
             ? 'Video-Fall bearbeiten'
             : isNote
@@ -572,7 +610,15 @@ export function CaseFormModal({
       }
     >
       <div className="flex flex-col gap-3.5 p-5">
+        {locked && (
+          <div className="border-border bg-surface-2 text-text flex gap-2 rounded-[var(--radius-card)] border p-3 text-xs leading-relaxed">
+            <span aria-hidden="true">🔒</span>
+            <span>{t('caseForm.packageLocked', { name: packageName ?? '' })}</span>
+          </div>
+        )}
+
         {/* Register-Umschalter — Wechsel ist verlustfrei (siehe submit). */}
+        {!locked && (
         <div className="bg-bg border-border flex gap-1 rounded-[var(--radius-card)] border p-1">
           {[...REGISTER_TABS, { key: 'text' as const, label: t('caseForm.registerText') }].map(({ key, label }) => (
             <button
@@ -591,8 +637,9 @@ export function CaseFormModal({
             </button>
           ))}
         </div>
+        )}
 
-        {register === 'case' && (
+        {!locked && register === 'case' && (
           <div>
             <span className={labelClass}>Bild</span>
             <MediaDropZone
@@ -624,7 +671,7 @@ export function CaseFormModal({
           </div>
         )}
 
-        {isVideo && (
+        {!locked && isVideo && (
           <>
             {/* Untermodus: einbetten (abspielbar) oder per Pfad referenzieren. */}
             <div className="bg-bg border-border flex gap-1 rounded-[var(--radius-card)] border p-1">
@@ -784,8 +831,9 @@ export function CaseFormModal({
           <input
             id="cf-title"
             ref={titleRef}
-            className={inputClassError(!!errors.title)}
+            className={`${inputClassError(!!errors.title)}${locked ? ' opacity-70' : ''}`}
             value={title}
+            readOnly={locked}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="z. B. Lobäre Hirnblutung, MRT T2"
           />
@@ -849,8 +897,28 @@ export function CaseFormModal({
             onChange={(text) => setFieldValue(def.id, text)}
             placeholder={effectivePlaceholder(def, t)}
             privateTitle={t('caseForm.privateField')}
+            readOnly={locked}
           />
         ))}
+
+        {locked && (
+          <div>
+            <label
+              className="mb-1.5 block text-xs font-semibold tracking-[0.06em] text-[color:var(--color-note)] uppercase"
+              htmlFor="cf-personal-note"
+            >
+              📝 {t('caseForm.personalNote')}
+            </label>
+            <textarea
+              id="cf-personal-note"
+              rows={4}
+              className="bg-note-bg border-note-border text-note focus:border-note w-full resize-y rounded-[var(--radius-card)] border px-2.5 py-2 text-[13px] outline-none transition-colors"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t('caseForm.personalNotePlaceholder')}
+            />
+          </div>
+        )}
 
         <div>
           <label className={labelClass} htmlFor="cf-tag">

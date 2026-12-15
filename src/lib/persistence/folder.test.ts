@@ -2,7 +2,14 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createCase } from '@/lib/case'
 import { allReferencedHashes } from '@/lib/caseMedia'
-import { FolderAdapter, FolderMediaMirror, MEDIA_DIR, SNAPSHOT_FILE } from './folder'
+import {
+  FolderAdapter,
+  FolderMediaMirror,
+  MEDIA_DIR,
+  PACKAGE_FILE,
+  SNAPSHOT_FILE,
+  inspectFolder,
+} from './folder'
 import { createEmptySnapshot } from './format'
 import { IndexedDBMediaStore } from './indexeddb'
 import { MediaService } from './mediaService'
@@ -132,5 +139,37 @@ describe('Abgleich Browser ↔ Ordner', () => {
     const { hash } = await service.put(png(8))
     expect(errors).toHaveLength(1)
     expect(await service.get(hash)).not.toBeNull()
+  })
+})
+
+describe('Ordner prüfen, bevor PAKS hineinschreibt', () => {
+  const withFiles = (...names: string[]) => {
+    const dir = new MemoryDirectoryHandle('Ordner')
+    for (const n of names) dir.children.set(n, new MemoryFileHandle(n))
+    return dir
+  }
+
+  it('leer (Systemdateien zählen nicht)', async () => {
+    expect(await inspectFolder(withFiles().asHandle())).toEqual({ kind: 'empty' })
+    expect(await inspectFolder(withFiles('Thumbs.db', '.DS_Store').asHandle())).toEqual({ kind: 'empty' })
+  })
+
+  it('PAKS-Sync-Ordner', async () => {
+    expect(await inspectFolder(withFiles(SNAPSHOT_FILE, 'x.txt').asHandle())).toEqual({ kind: 'paks' })
+  })
+
+  it('entpacktes Paket wird erkannt', async () => {
+    const dir = withFiles(PACKAGE_FILE)
+    dir.children.set(MEDIA_DIR, new MemoryDirectoryHandle(MEDIA_DIR))
+    expect(await inspectFolder(dir.asHandle())).toEqual({ kind: 'package' })
+  })
+
+  it('belegter fremder Ordner → Rückfrage mit Beispielen', async () => {
+    const dir = withFiles('c.pdf', 'a.docx', 'b.png', 'd.txt')
+    expect(await inspectFolder(dir.asHandle())).toEqual({
+      kind: 'other',
+      count: 4,
+      examples: ['a.docx', 'b.png', 'c.pdf'],
+    })
   })
 })

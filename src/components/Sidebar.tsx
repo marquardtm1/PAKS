@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Case, FieldDef, TagGroup, Theme } from '@/lib/types'
+import type { Case, FieldDef, PackageInfo, TagGroup, Theme } from '@/lib/types'
 import { NOTES_FIELD_ID } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
@@ -8,6 +8,7 @@ import {
   groupValueCounts,
   viewCounts,
   type ActiveFilter,
+  type PersonalNotes,
 } from '@/lib/filter'
 import {
   addGroup,
@@ -42,6 +43,8 @@ export function Sidebar({
   cases,
   tagGroups,
   fieldDefs,
+  packages,
+  personalNotes,
   activeFilter,
   onFilterChange,
   mutate,
@@ -51,11 +54,13 @@ export function Sidebar({
   onToggleCaseSensitive,
   onAddCase,
   onOpenImport,
+  onInstallPackage,
   onOpenSlideshow,
   onOpenPractice,
   practiceCounts,
   onOpenGallery,
   onFindDuplicates,
+  onCreatePackage,
   onOpenSettings,
   theme,
   onToggleTheme,
@@ -65,6 +70,9 @@ export function Sidebar({
   cases: Case[]
   tagGroups: TagGroup[]
   fieldDefs: FieldDef[]
+  /** Installierte Pakete (Herkunfts-Filter). */
+  packages: PackageInfo[]
+  personalNotes: PersonalNotes
   activeFilter: ActiveFilter
   onFilterChange: (f: ActiveFilter) => void
   mutate: Mutate
@@ -74,12 +82,14 @@ export function Sidebar({
   onToggleCaseSensitive: () => void
   onAddCase: () => void
   onOpenImport: () => void
+  onInstallPackage: () => void
   onOpenSlideshow: () => void
   onOpenPractice: () => void
   /** Heute fällig / neu im aktuellen Set (Zähler hinter „Üben"). */
   practiceCounts: { due: number; fresh: number }
   onOpenGallery: () => void
   onFindDuplicates: () => void
+  onCreatePackage: () => void
   onOpenSettings: () => void
   theme: Theme
   onToggleTheme: () => void
@@ -87,7 +97,7 @@ export function Sidebar({
   onCommitBottomHeight: (h: number) => void
 }) {
   const t = useT()
-  const counts = viewCounts(cases, fieldDefs)
+  const counts = viewCounts(cases, fieldDefs, personalNotes)
   // „Mit Notizen" folgt dem Notizfeld: Name wie konfiguriert, ausgeblendet → weg.
   const notesField = fieldDefs.find((d) => d.id === NOTES_FIELD_ID && !d.hidden)
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
@@ -288,6 +298,30 @@ export function Sidebar({
           />
         </div>
 
+        {/* Block „Herkunft": nur mit installierten Paketen. */}
+        {packages.length > 0 && (
+          <div className="border-border mb-2 border-t pt-2">
+            <ZoneLabel>{t('sidebar.origin')}</ZoneLabel>
+            <FilterRow
+              label={t('sidebar.originOwn')}
+              count={counts.own}
+              active={activeFilter.kind === 'origin' && activeFilter.packageId === null}
+              onClick={() => onFilterChange({ kind: 'origin', packageId: null })}
+            />
+            {[...packages]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((p) => (
+                <FilterRow
+                  key={p.id}
+                  label={p.name}
+                  count={counts.byPackage.get(p.id) ?? 0}
+                  active={activeFilter.kind === 'origin' && activeFilter.packageId === p.id}
+                  onClick={() => onFilterChange({ kind: 'origin', packageId: p.id })}
+                />
+              ))}
+          </div>
+        )}
+
         {ordered.map((group) => (
           <GroupSection
             key={group.id}
@@ -343,6 +377,7 @@ export function Sidebar({
           <ZoneLabel>Hinzufügen</ZoneLabel>
           <SidebarActionRow icon={<PlusIcon />} label="Fall hinzufügen" primary onClick={onAddCase} />
           <SidebarActionRow icon={<ImportIcon />} label="Import" onClick={onOpenImport} />
+          <SidebarActionRow icon={<PackageIcon />} label={t('package.sidebarInstall')} onClick={onInstallPackage} />
         </div>
 
         <div className="border-border border-t py-2">
@@ -364,6 +399,11 @@ export function Sidebar({
             icon={<DuplicateIcon />}
             label="Duplikate finden"
             onClick={onFindDuplicates}
+          />
+          <SidebarActionRow
+            icon={<PackageIcon />}
+            label={t('package.sidebarCreate')}
+            onClick={onCreatePackage}
           />
         </div>
       </div>
@@ -861,6 +901,16 @@ function ImportIcon() {
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <polyline points="7 10 12 15 17 10" />
       <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  )
+}
+
+function PackageIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+      <path d="m3 8 9 5 9-5" />
+      <path d="M12 13v8" />
     </svg>
   )
 }

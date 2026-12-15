@@ -7,6 +7,8 @@ import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { dayStart, practiceNow } from '@/lib/practice/clock'
 import { applyGrade } from '@/lib/practice/scheduler'
 import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
+import { withPersonalNote } from '@/lib/fields'
+import type { PersonalNotes } from '@/lib/filter'
 import {
   answer,
   currentCaseId,
@@ -41,6 +43,7 @@ export function PracticeSession({
   learning,
   fieldDefs,
   settings,
+  personalNotes,
   suspended,
   onLearningChange,
   onOpenCases,
@@ -53,6 +56,8 @@ export function PracticeSession({
   learning: Record<string, LearningState>
   fieldDefs: FieldDef[]
   settings: Settings
+  /** Eigene Notizen — erscheinen in der Auflösung. */
+  personalNotes: PersonalNotes
   /** Eine Ansicht liegt darüber (Vollbild aus der Übersicht) → keine Tasten. */
   suspended: boolean
   onLearningChange: (change: LearningChange) => void
@@ -200,6 +205,7 @@ export function PracticeSession({
           revealed={revealed}
           fieldDefs={fieldDefs}
           settings={settings}
+          personalNote={personalNotes[c.id]?.text}
           stageRef={stageRef}
           stageKey={String(session.pos)}
         />
@@ -259,6 +265,7 @@ function CaseView({
   revealed,
   fieldDefs,
   settings,
+  personalNote,
   stageRef,
   stageKey,
 }: {
@@ -266,6 +273,7 @@ function CaseView({
   revealed: boolean
   fieldDefs: FieldDef[]
   settings: Settings
+  personalNote?: string
   stageRef: React.RefObject<MediaStageHandle | null>
   stageKey: string
 }) {
@@ -275,7 +283,11 @@ function CaseView({
   const videoUrl = useMediaUrl(kind === 'video' ? primaryItem(c)?.media : undefined)
   const titleRole = titleRoleOf(c, settings)
   const questionFields = fieldsWithRole(c, fieldDefs, 'question')
-  const answerFields = fieldsWithRole(c, fieldDefs, 'answer')
+  const answerFields = withPersonalNote(
+    fieldsWithRole(c, fieldDefs, 'answer'),
+    personalNote,
+    t('caseForm.personalNote'),
+  )
   const annotations = kind === 'image' ? primaryAnnotations(c) : []
   const indices = computeAnnotationIndices(annotations)
   const labeled = annotations.filter(hasLabel)

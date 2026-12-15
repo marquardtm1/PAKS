@@ -1,4 +1,5 @@
 import type { Case, FieldDef, SortDir, SortKey, TagGroup } from '@/lib/types'
+import type { PersonalNotes } from '@/lib/filter'
 import { CaseCard } from './CaseCard'
 import type { TagDragData } from '@/lib/dnd'
 
@@ -34,6 +35,8 @@ export function CaseGrid({
   onCardDragStart,
   onCardTagDrop,
   onClearSelection,
+  packageNames,
+  personalNotes,
 }: {
   cases: Case[]
   totalCases: number
@@ -56,6 +59,8 @@ export function CaseGrid({
   onCardDragStart: (id: string, e: React.DragEvent) => void
   onCardTagDrop: (id: string, tag: TagDragData) => void
   onClearSelection: () => void
+  packageNames: Map<string, string>
+  personalNotes: PersonalNotes
 }) {
   // Klick in den leeren Bereich (nicht auf Kachel oder Toolbar) hebt die Auswahl auf.
   function handleBackgroundClick(e: React.MouseEvent) {
@@ -199,6 +204,8 @@ export function CaseGrid({
               onDelete={onCardDelete}
               onDragStart={onCardDragStart}
               onTagDrop={onCardTagDrop}
+              packageName={c.origin.kind === 'package' ? (packageNames.get(c.origin.packageId) ?? '') : undefined}
+              hasPersonalNote={!!personalNotes[c.id]?.text.trim()}
             />
           ))}
         </div>

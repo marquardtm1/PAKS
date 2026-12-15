@@ -13,6 +13,7 @@ import {
   FolderAdapter,
   FolderMediaMirror,
   ensureReadwritePermission,
+  inspectFolder,
   isAbortError,
   supportsFolderSync,
 } from '@/lib/persistence/folder'
@@ -22,7 +23,12 @@ import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleSto
 import type { Snapshot } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
-import { protectPackageCases, pruneLearning, restoreForUndo } from '@/lib/integrity'
+import {
+  protectPackageCases,
+  pruneOrphans,
+  restoreForUndo,
+  trackDeletedPackageCases,
+} from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
 
 /**
@@ -192,11 +198,18 @@ export interface MutationOptions {
   /** Bezeichnung für die Rückgängig-Meldung. */
   label?: string
   /**
-   * Ganzer Stand wird übernommen (Sicherung laden, Datei-Stand übernehmen,
-   * später: Paket installieren/aktualisieren). Nur dann darf sich der Inhalt
-   * von Paket-Fällen ändern.
+   * Ganzer Stand wird angewandt (Sicherung laden, Ordner-Stand übernehmen,
+   * Paket installieren/aktualisieren/deinstallieren). Nur dann darf sich der
+   * Inhalt von Paket-Fällen ändern.
    */
   replaceAll?: boolean
+  /**
+   * Rückgängig stellt den vorigen Stand EXAKT wieder her, auch Lernstand und
+   * selbst erstellte Pakete — nur für die Übernahme eines fremden Stands
+   * (Sicherung laden). Paket-Operationen sind lokale Änderungen: ihr
+   * Rückgängig lässt den inzwischen geübten Lernstand stehen.
+   */
+  fullUndo?: boolean
 }
 
 /** Patch für updateCase: fester Teil-Fall oder Berechnung aus dem aktuellen Fall. */
@@ -206,7 +219,7 @@ export type CasePatch = Partial<Case> | ((current: Case) => Partial<Case>)
 interface UndoEntry {
   snapshot: Snapshot
   label: string
-  /** Rücknahme eines ganzen Stands (replaceAll) → auch Lernstand exakt zurück. */
+  /** Rücknahme eines fremden Stands (fullUndo) → auch Lernstand exakt zurück. */
   full?: boolean
 }
 
@@ -330,17 +343,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw === current) return
       // Zentrale Schutzregeln (gelten für JEDEN Änderungsweg): Inhalt von
       // Paket-Fällen bleibt unverändert — außer beim Übernehmen eines ganzen
-      // Stands (Sicherung laden, Datei-Stand übernehmen) — und Lernstände
-      // gelöschter Fälle fallen weg.
+      // Stands (Sicherung laden, Datei-Stand übernehmen, Paket installieren);
+      // gelöschte Paket-Fälle werden im Paket vermerkt, Lernstände und eigene
+      // Notizen gelöschter Fälle fallen weg.
       let guarded = raw
       if (!opts?.replaceAll) {
         const { snapshot: protectedSnap, blocked } = protectPackageCases(current, raw)
         if (blocked > 0) {
           console.warn(`[PAKS] Schreibschutz: Änderung an ${blocked} Paket-Fall/Fällen verworfen.`)
         }
-        guarded = protectedSnap
+        guarded = trackDeletedPackageCases(current, protectedSnap)
       }
-      const next = pruneLearning(guarded)
+      const next = pruneOrphans(guarded)
       if (next === current) return
 
       // Vorherigen Zustand + Aktionslabel in den Ringpuffer legen (außer bei
@@ -348,7 +362,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // werden geteilt.
       if (opts?.recordUndo !== false) {
         const stack = undoStack.current
-        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.replaceAll })
+        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.fullUndo })
         if (stack.length > UNDO_LIMIT) stack.shift()
         setCanUndo(true)
         // Eine neue echte Mutation kappt den Redo-Pfad — sonst entstünden
@@ -588,6 +602,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (permission !== 'granted') {
         setFileError(translate(locale, 'sync.noPermission'))
         window.alert(translate(locale, 'sync.noPermission'))
+        return
+      }
+      // Nie blind in einen fremden Ordner schreiben: entpacktes Paket ablehnen,
+      // belegten Ordner ohne paks.json nur nach Rückfrage verwenden.
+      const contents = await inspectFolder(dir)
+      if (contents.kind === 'package') {
+        window.alert(translate(locale, 'sync.isPackage'))
+        return
+      }
+      if (
+        contents.kind === 'other' &&
+        !window.confirm(
+          translate(locale, 'sync.notEmptyConfirm', {
+            name: dir.name,
+            count: contents.count,
+            examples: contents.examples.join(', '),
+          }),
+        )
+      ) {
         return
       }
       const attached = await reconcileAndAttach(dir)

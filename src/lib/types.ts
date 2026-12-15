@@ -115,13 +115,51 @@ export type CaseOrigin =
       sourceId: string
     }
 
-/** Ein installiertes Fallpaket (Metadaten). */
-export interface PackageInfo {
+/**
+ * Art eines Pakets — nur zur Anzeige, technisch ist das Format immer gleich.
+ * 'template' = Vorlage ohne Fälle (nur Felder und Kategorien).
+ */
+export type PackageKind = 'cases' | 'classification' | 'department' | 'template'
+
+/** Beschreibende Angaben eines Pakets (in der Paketdatei und im Stand). */
+export interface PackageMeta {
+  /** Stabil über alle Versionen eines Pakets (daran erkennt PAKS Updates). */
   id: string
   name: string
+  kind: PackageKind
+  /** Format „Haupt.Neben", z. B. „1.2" (siehe lib/packages/version.ts). */
   version: string
-  /** Epoch-ms der Installation. */
+  author: string
+  description: string
+  license: string
+  /** Epoch-ms, zu dem diese Version erstellt wurde. */
+  createdAt: number
+}
+
+/** Ein installiertes Paket. */
+export interface PackageInfo extends PackageMeta {
+  /** Epoch-ms der ersten Installation. */
   installedAt: number
+  /** Epoch-ms des letzten Updates (fehlt = nie aktualisiert). */
+  updatedAt?: number
+  /**
+   * Quell-IDs von Paket-Fällen, die der Nutzer gelöscht hat — Updates holen sie
+   * nicht zurück (wiederherstellbar im Paketverwalter).
+   */
+  excludedSourceIds: string[]
+}
+
+/**
+ * Ein selbst erstelltes Paket: Metadaten der zuletzt erstellten Version, damit
+ * eine neue Version dieselbe Paket-ID trägt.
+ */
+export type AuthoredPackage = PackageMeta
+
+/** Eigene Notiz zu einem Paket-Fall (eigene Ebene neben dem Fall, #35). */
+export interface PersonalNote {
+  text: string
+  /** Epoch-ms der letzten Änderung. */
+  updated: number
 }
 
 // ── Lernstand (v2) ───────────────────────────────────────────────────────────

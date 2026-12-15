@@ -66,6 +66,20 @@ export interface FieldEntry {
   text: string
 }
 
+/** Kennung des Anzeige-Eintrags „Eigene Notiz" (kein echtes Feld). */
+export const PERSONAL_NOTE_ID = 'personal-note'
+
+/**
+ * Hängt die eigene Notiz (Paket-Fälle, eigene Ebene neben dem Fall) als
+ * Anzeige-Eintrag an. Leer → unverändert.
+ */
+export function withPersonalNote(entries: FieldEntry[], text: string | undefined, name: string): FieldEntry[] {
+  const trimmed = text?.trim() ?? ''
+  if (!trimmed) return entries
+  const def: FieldDef = { id: PERSONAL_NOTE_ID, name, order: Number.MAX_SAFE_INTEGER, multiline: true, hidden: false, private: false }
+  return [...entries, { def, text: trimmed }]
+}
+
 /** Alle sichtbaren, nicht-leeren Felder des Falls in Anzeigereihenfolge. */
 export function filledVisibleFields(c: Case, defs: FieldDef[]): FieldEntry[] {
   const out: FieldEntry[] = []

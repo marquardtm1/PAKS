@@ -36,6 +36,8 @@ export function CaseCard({
   onDelete,
   onDragStart,
   onTagDrop,
+  packageName,
+  hasPersonalNote = false,
 }: {
   c: Case
   tagGroups: TagGroup[]
@@ -50,12 +52,17 @@ export function CaseCard({
   onDragStart: (id: string, e: React.DragEvent) => void
   /** Kategorie-Wert aus der Seitenleiste auf diese Kachel gezogen. */
   onTagDrop: (id: string, tag: TagDragData) => void
+  /** Gesetzt → Fall stammt aus diesem Paket (Abzeichen). */
+  packageName?: string
+  /** Eigene Notiz vorhanden (zählt wie eine Notiz). */
+  hasPersonalNote?: boolean
 }) {
   // Hervorhebung, solange ein Kategorie-Wert über der Kachel schwebt.
   const [tagDropActive, setTagDropActive] = useState(false)
   const chips = caseChips(c, tagGroups)
   const t = useT()
-  const hasNote = visibleNotes(c, fieldDefs) !== ''
+  const hasNote = visibleNotes(c, fieldDefs) !== '' || hasPersonalNote
+  const packageBadge = packageName != null && <PackageBadge name={packageName} />
   const noteText = leadText(c, fieldDefs) || t('viewer.noText')
   const isVideo = isVideoCase(c)
   const hasAnnotations = primaryAnnotations(c).length > 0
@@ -129,6 +136,7 @@ export function CaseCard({
           )}
           {isVideo && <PlayBadge />}
           {hasAnnotations && <AnnotationBadge />}
+          {packageBadge}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
           <div className="truncate text-[13px] font-semibold">
@@ -162,7 +170,8 @@ export function CaseCard({
       >
         <EditButton onEdit={() => onEdit(c.id)} />
         <DeleteButton onDelete={() => onDelete(c.id)} />
-        <div className="border-note-border flex min-h-[90px] flex-1 items-start gap-2 border-b p-3">
+        <div className="border-note-border relative flex min-h-[90px] flex-1 items-start gap-2 border-b p-3">
+          {packageBadge}
           <span className="shrink-0 text-base opacity-70">📝</span>
           <span className="text-note line-clamp-4 text-xs leading-relaxed">
             {noteText}
@@ -202,6 +211,7 @@ export function CaseCard({
         {isVideo && <PlayBadge />}
         {hasAnnotations && <AnnotationBadge />}
         {hasNote && <NoteBadge />}
+        {packageBadge}
       </div>
       <CardBody title={c.title} chips={chips} />
     </button>
@@ -304,6 +314,23 @@ function AnnotationBadge() {
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 20h9" />
         <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    </span>
+  )
+}
+
+/** Paket-Symbol (unten rechts): Fall stammt aus einem Paket (schreibgeschützt). */
+function PackageBadge({ name }: { name: string }) {
+  const t = useT()
+  return (
+    <span
+      className="absolute right-1.5 bottom-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/70"
+      title={t('card.fromPackage', { name })}
+    >
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+        <path d="m3 8 9 5 9-5" />
+        <path d="M12 13v8" />
       </svg>
     </span>
   )

@@ -21,12 +21,16 @@ import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
 import { PracticeSession } from './PracticeSession'
+import { PackageCreateDialog } from './PackageCreateDialog'
+import { PackageInstallDialog, type PackageInstallIntent } from './PackageInstallDialog'
 import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
 import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
 import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
 import { selfRatingTask } from '@/lib/practice/tasks'
 import { SettingsModal } from './SettingsModal'
+import { useT } from '@/i18n/useT'
+import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
 import { DuplicatesModal } from './DuplicatesModal'
 
@@ -36,6 +40,7 @@ import { DuplicatesModal } from './DuplicatesModal'
  * Detail-Ansicht, Diashow und Galerie folgen in späteren Schritten.
  */
 export function AppShell() {
+  const t = useT()
   const {
     status,
     error,
@@ -81,6 +86,8 @@ export function AppShell() {
   // Übungsmodus: Start-Dialog offen · laufende Sitzung (key erzwingt Neustart,
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
+  const [packageCreateOpen, setPackageCreateOpen] = useState(false)
+  const [packageInstall, setPackageInstall] = useState<PackageInstallIntent | null>(null)
   const [practiceRun, setPracticeRun] = useState<{
     queue: string[]
     config: SessionConfig
@@ -116,11 +123,18 @@ export function AppShell() {
   const visibleCases = useMemo(() => {
     if (!snapshot) return []
     return sortCases(
-      filterCases(snapshot.cases, query, filter, caseSensitive, snapshot.fieldDefs),
+      filterCases(snapshot.cases, query, filter, caseSensitive, snapshot.fieldDefs, snapshot.personalNotes),
       sortKey,
       sortDir,
     )
   }, [snapshot, query, filter, caseSensitive, sortKey, sortDir])
+
+  // Paket-ID → Name (Kachel-Abzeichen, gesperrtes Formular, Lightbox).
+  const packages = snapshot?.packages
+  const packageNames = useMemo(
+    () => new Map((packages ?? []).map((p) => [p.id, p.name])),
+    [packages],
+  )
 
   // Set, durch das die Lightbox navigiert: ganzes gefiltertes Set oder nur die
   // Auswahl (in Anzeige-Reihenfolge). Abgeleitet → Löschen/Filtern im offenen
@@ -180,7 +194,8 @@ export function AppShell() {
   const overlayOpen =
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
-    slideshowCases !== null || practiceSetupOpen || practiceRun !== null
+    slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
+    packageCreateOpen || packageInstall !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -463,6 +478,8 @@ export function AppShell() {
             cases={snapshot.cases}
             tagGroups={snapshot.tagGroups}
             fieldDefs={snapshot.fieldDefs}
+            packages={snapshot.packages}
+            personalNotes={snapshot.personalNotes}
             activeFilter={filter}
             onFilterChange={setFilter}
             mutate={applyMutation}
@@ -476,11 +493,13 @@ export function AppShell() {
             }
             onAddCase={() => setAddOpen(true)}
             onOpenImport={() => setImportOpen(true)}
+            onInstallPackage={() => setPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
             practiceCounts={practiceCounts}
             onOpenGallery={() => notifyComingSoon('Stichwort-Galerie')}
             onFindDuplicates={() => setDuplicatesOpen(true)}
+            onCreatePackage={() => setPackageCreateOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             theme={snapshot.settings.theme}
             onToggleTheme={toggleTheme}
@@ -515,6 +534,8 @@ export function AppShell() {
           onCardDragStart={handleCardDragStart}
           onCardTagDrop={handleCardTagDrop}
           onClearSelection={clearSelection}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
         />
       </div>
 
@@ -535,6 +556,8 @@ export function AppShell() {
           index={viewerIndex}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
@@ -547,6 +570,20 @@ export function AppShell() {
           onRedo={runRedo}
           canRedo={canRedo}
           onClose={() => setViewerIndex(null)}
+        />
+      )}
+
+      {packageCreateOpen && (
+        <PackageCreateDialog
+          snapshot={snapshot}
+          viewCases={visibleCases}
+          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          applyMutation={applyMutation}
+          onDone={(text) => {
+            setPackageCreateOpen(false)
+            setToast({ text, id: Date.now() })
+          }}
+          onClose={() => setPackageCreateOpen(false)}
         />
       )}
 
@@ -572,6 +609,7 @@ export function AppShell() {
           learning={snapshot.learning}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          personalNotes={snapshot.personalNotes}
           suspended={practiceViewer !== null || editCase !== null}
           onLearningChange={saveLearning}
           onOpenCases={(ids, index) => setPracticeViewer({ ids, index })}
@@ -594,6 +632,8 @@ export function AppShell() {
           index={practiceViewerIndex}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
+          packageNames={packageNames}
+          personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
           onEdit={setEditCase}
@@ -618,7 +658,33 @@ export function AppShell() {
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           initial={editCase}
-          onSubmit={(data) => updateCase(editCase.id, data)}
+          packageName={
+            editCase.origin.kind === 'package' ? (packageNames.get(editCase.origin.packageId) ?? '') : undefined
+          }
+          personalNote={snapshot.personalNotes[editCase.id]?.text}
+          onSubmit={(data, note) => {
+            if (editCase.origin.kind !== 'package') {
+              updateCase(editCase.id, data)
+              return
+            }
+            // Paket-Fall: Tags + eigene Notiz in EINER Mutation (ein Rückgängig-Schritt).
+            const id = editCase.id
+            applyMutation(
+              (s) =>
+                setPersonalNote(
+                  {
+                    ...s,
+                    cases: s.cases.map((x) =>
+                      x.id === id ? { ...x, groupValues: data.groupValues, freeTags: data.freeTags } : x,
+                    ),
+                  },
+                  id,
+                  note ?? '',
+                  Date.now(),
+                ),
+              { label: t('caseForm.undoPackageCase') },
+            )
+          }}
           onClose={() => setEditCase(null)}
         />
       )}
@@ -630,7 +696,22 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           applyMutation={applyMutation}
+          onInstallPackage={setPackageInstall}
+          onNotify={(text) => setToast({ text, id: Date.now() })}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {packageInstall && (
+        <PackageInstallDialog
+          snapshot={snapshot}
+          intent={packageInstall}
+          applyMutation={applyMutation}
+          onDone={(text) => {
+            setPackageInstall(null)
+            setToast({ text, id: Date.now() })
+          }}
+          onClose={() => setPackageInstall(null)}
         />
       )}
 

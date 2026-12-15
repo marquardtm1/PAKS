@@ -3,7 +3,8 @@
  * applyMutation angewandt). Reine Funktionen — testbar ohne UI.
  *
  *  - Schreibschutz für Paket-Fälle: Inhalt bleibt, wie das Paket ihn liefert.
- *  - Lernstand ohne Fall wird entfernt (kein Datenmüll nach dem Löschen).
+ *  - Lernstand und eigene Notizen ohne Fall werden entfernt (kein Datenmüll).
+ *  - Gelöschte Paket-Fälle werden im Paket vermerkt (Updates holen sie nicht zurück).
  */
 import type { Case } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
@@ -76,19 +77,55 @@ function contentDiffers(a: Case, b: Case): boolean {
   return JSON.stringify(strip(a)) !== JSON.stringify(strip(b))
 }
 
+/** Behält nur Einträge, deren Fall existiert (unverändert → dasselbe Objekt). */
+function keepExisting<T>(entries: Record<string, T>, existing: Set<string>): Record<string, T> {
+  const ids = Object.keys(entries)
+  if (ids.every((id) => existing.has(id))) return entries
+  const out: Record<string, T> = {}
+  for (const id of ids) if (existing.has(id)) out[id] = entries[id]
+  return out
+}
+
 /**
- * Entfernt Lernstände, deren Fall nicht mehr existiert. Undo stellt einen
- * gelöschten Fall samt Lernstand wieder her, weil der Undo-Schritt den ganzen
- * vorherigen Stand enthält.
+ * Entfernt Lernstände und eigene Notizen, deren Fall nicht mehr existiert.
+ * Undo stellt einen gelöschten Fall samt beidem wieder her, weil der
+ * Undo-Schritt den ganzen vorherigen Stand enthält.
  */
-export function pruneLearning(s: Snapshot): Snapshot {
-  const ids = Object.keys(s.learning)
-  if (ids.length === 0) return s
+export function pruneOrphans(s: Snapshot): Snapshot {
   const existing = new Set(s.cases.map((c) => c.id))
-  if (ids.every((id) => existing.has(id))) return s
-  const learning: Snapshot['learning'] = {}
-  for (const id of ids) if (existing.has(id)) learning[id] = s.learning[id]
-  return { ...s, learning }
+  const learning = keepExisting(s.learning, existing)
+  const personalNotes = keepExisting(s.personalNotes, existing)
+  if (learning === s.learning && personalNotes === s.personalNotes) return s
+  return { ...s, learning, personalNotes }
+}
+
+/**
+ * Merkt sich die Quell-IDs gelöschter Paket-Fälle im jeweiligen Paket
+ * (`excludedSourceIds`), damit ein Update sie nicht zurückholt. Gilt für jeden
+ * Löschweg (vom Store in applyMutation angewandt, nicht bei ganzen Ständen).
+ * Pakete, die in `next` nicht mehr installiert sind, bleiben unberührt.
+ */
+export function trackDeletedPackageCases(prev: Snapshot, next: Snapshot): Snapshot {
+  if (next.cases === prev.cases || next.packages.length === 0) return next
+  const remaining = new Set(next.cases.map((c) => c.id))
+  const removed = new Map<string, string[]>()
+  for (const c of prev.cases) {
+    if (c.origin.kind !== 'package' || remaining.has(c.id)) continue
+    const list = removed.get(c.origin.packageId) ?? []
+    list.push(c.origin.sourceId)
+    removed.set(c.origin.packageId, list)
+  }
+  if (removed.size === 0) return next
+  let changed = false
+  const packages = next.packages.map((p) => {
+    const ids = removed.get(p.id)
+    if (!ids) return p
+    const fresh = ids.filter((id) => !p.excludedSourceIds.includes(id))
+    if (fresh.length === 0) return p
+    changed = true
+    return { ...p, excludedSourceIds: [...p.excludedSourceIds, ...fresh] }
+  })
+  return changed ? { ...next, packages } : next
 }
 
 /**
@@ -96,11 +133,19 @@ export function pruneLearning(s: Snapshot): Snapshot {
  * Einstellungen bleiben. Der Lernstand wird NICHT zurückgedreht (er hat einen
  * eigenen Rückgängig-Verlauf in der Übungssitzung): aktuelle Einträge gewinnen,
  * Einträge aus `target` ergänzen (z. B. für einen wiederhergestellten Fall).
+ * Eigene Notizen sind Inhalt und kommen — wie die Fälle — aus `target`;
+ * die Liste selbst erstellter Pakete bleibt aktuell.
  * `full` (Rücknahme eines ganzen Stands, z. B. Sicherung laden) stellt alles
  * außer den Einstellungen exakt wieder her.
  */
 export function restoreForUndo(target: Snapshot, current: Snapshot, full: boolean): Snapshot {
   const base: Snapshot = { ...target, settings: current.settings }
   if (full) return base
-  return pruneLearning({ ...base, learning: { ...target.learning, ...current.learning } })
+  // Selbst erstellte Pakete gehören zur Identität (gleiche Paket-ID für neue
+  // Versionen) und werden nicht zurückgedreht.
+  return pruneOrphans({
+    ...base,
+    authoredPackages: current.authoredPackages,
+    learning: { ...target.learning, ...current.learning },
+  })
 }
