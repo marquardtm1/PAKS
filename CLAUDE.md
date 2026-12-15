@@ -358,6 +358,13 @@ Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Ve
 - Zusammenhang: Paket-Funktion (Branch `pakete`). Lizenz-Vorschläge im Export bewusst nur „Eigenes Material, alle Rechte vorbehalten" + freie Eingabe — **nicht-kommerzielle Inhalte (z. B. CC BY-NC-SA) dürfen nicht in Pakete, die verkauft werden.**
 - Offen: wie sich die Prüfung mit dem Lokal-only-/kontofrei-Prinzip verträgt (z. B. einmalige Prüfung beim Installieren, danach offline).
 
+### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — ❌ OFFEN
+Der Nutzer legt den Sync-Ordner (Weg B) in einen Cloud-Ordner; der Dienst gleicht zwischen seinen Geräten ab — **auf seine Verantwortung**. PAKS selbst spricht weiterhin mit keinem Server (kein eigener Cloud-Sync, siehe Datenschutz). Funktioniert grundsätzlich schon mit v2; damit es robust wird:
+- **Änderungen von außen erkennen:** beim Zurückkehren ins Fenster (Fokus/`visibilitychange`) prüfen, ob `paks.json` sich geändert hat, und den neuen Stand **anbieten statt ihn zu überschreiben**.
+- **Konfliktkopien erkennen:** liegen im Ordner Dateien wie „paks (Konflikt).json" oder „paks (conflicted copy).json", **deutlich warnen** und zeigen, wie man sie zusammenführt.
+- **Hinweis „in Benutzung":** kleine Markierungsdatei mit Gerätename und Zeitpunkt; ein zweites Gerät warnt, solange sie frisch ist.
+- **Hilfe-Text:** Ordner auf „immer auf diesem Gerät behalten" stellen; nur **ein Gerät gleichzeitig**; **private Felder liegen unverschlüsselt beim Cloud-Anbieter**; auf verwalteten Klinik-PCs nicht verfügbar.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
