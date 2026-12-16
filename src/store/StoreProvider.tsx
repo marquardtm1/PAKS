@@ -19,6 +19,7 @@ import {
 } from '@/lib/persistence/folder'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { createDebouncedSaver, flushOnLeave } from '@/lib/persistence/debouncedSave'
+import { notify } from '@/lib/notifications'
 import { openInbox } from '@/lib/persistence/inbox'
 import { normalizeLocale, translate, type Locale } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
@@ -699,14 +700,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const permission = await ensureReadwritePermission(dir, true)
       if (permission !== 'granted') {
         setFileError(translate(locale, 'sync.noPermission'))
-        window.alert(translate(locale, 'sync.noPermission'))
+        notify(translate(locale, 'sync.noPermission'), 'warning')
         return
       }
       // Nie blind in einen fremden Ordner schreiben: entpacktes Paket ablehnen,
       // belegten Ordner ohne paks.json nur nach Rückfrage verwenden.
       const contents = await inspectFolder(dir)
       if (contents.kind === 'package') {
-        window.alert(translate(locale, 'sync.isPackage'))
+        notify(translate(locale, 'sync.isPackage'), 'warning')
         return
       }
       if (
@@ -727,7 +728,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (isAbortError(e)) return
       setFileSaveState('idle')
       setFileError(errorMessage(e, locale))
-      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }))
+      notify(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }), 'error')
     }
   }, [reconcileAndAttach])
 

@@ -18,6 +18,7 @@ import {
 } from '@/lib/persistence/format'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { noteBackupSaved } from '@/lib/backupReminder'
+import { notify } from '@/lib/notifications'
 
 function errorText(locale: Locale, error: unknown): string {
   if (error instanceof BackupError) {
@@ -54,7 +55,7 @@ export async function saveBackup(snapshot: Snapshot): Promise<boolean> {
     noteBackupSaved()
     return true
   } catch (e) {
-    window.alert(translate(locale, 'backup.saveFailed', { error: errorText(locale, e) }))
+    notify(translate(locale, 'backup.saveFailed', { error: errorText(locale, e) }), 'error')
     return false
   }
 }
@@ -74,7 +75,7 @@ export async function loadBackup(
   try {
     read = await readBackup(new Uint8Array(await file.arrayBuffer()))
   } catch (e) {
-    window.alert(translate(locale, 'backup.readFailed', { error: errorText(locale, e) }))
+    notify(translate(locale, 'backup.readFailed', { error: errorText(locale, e) }), 'error')
     return
   }
   let question = translate(locale, 'backup.loadConfirm', {
@@ -88,9 +89,9 @@ export async function loadBackup(
   try {
     for (const blob of read.media.values()) await mediaService.put(blob)
   } catch (e) {
-    window.alert(translate(locale, 'backup.readFailed', { error: errorText(locale, e) }))
+    notify(translate(locale, 'backup.readFailed', { error: errorText(locale, e) }), 'error')
     return
   }
   apply(read.snapshot)
-  window.alert(translate(locale, 'backup.loaded'))
+  notify(translate(locale, 'backup.loaded'), 'success')
 }

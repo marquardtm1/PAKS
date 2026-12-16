@@ -42,6 +42,7 @@ import { isCountedCase } from '@/lib/plan/features'
 import { useCan, useFeatureGate, usePlan } from '@/store/planContext'
 import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
 import { ToastStack } from './ToastStack'
+import { subscribeNotifications } from '@/lib/notifications'
 import { BackupReminderBanner } from './BackupReminderBanner'
 import { pushToast, removeToast, type Toast, type ToastAction, type ToastKind } from '@/lib/toasts'
 
@@ -130,6 +131,8 @@ export function AppShell() {
     setToasts((list) => pushToast(list, { id: ++toastSeq, kind, text, action }))
   }, [])
   const dismissToast = useCallback((id: number) => setToasts((list) => removeToast(list, id)), [])
+  // Meldungen aus lib-Code und Store (lib/notifications.ts).
+  useEffect(() => subscribeNotifications((n) => notify(n.text, n.kind, n.action)), [notify])
 
   // Sidebar-Breite: lokal für flüssiges Drag, initial aus den Settings,
   // beim Loslassen zurück in die Settings persistiert.
