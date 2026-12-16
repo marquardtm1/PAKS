@@ -3,6 +3,7 @@
 > **Dieses Projekt ist unabhängig von der Strukturen-App.**
 > Kein gemeinsamer Code, kein gemeinsames Supabase, kein gemeinsames Deployment.
 > Bei Unklarheiten: PAKS ist ein separates Produkt.
+> Einzige Verbindung: das **freiwillige Konto** im Hub (Monorepo `neurorad-strukturen-app`, `apps/hub`) — PAKS fragt dort nur den Tarif ab (siehe „Konto & Tarif“).
 
 ---
 
@@ -10,7 +11,7 @@
 
 **PAKS** = **P**ersonal **A**rchive & **K**nowledge **S**ystem. Der Name ist eine bewusste augenzwinkernde Verballhornung von **PACS** (Picture Archiving and Communication System, das klinische Bildsystem der Radiologie): klingt fast identisch, ist durch das K aber als eigenständiges, privates Gegenstück erkennbar. Botschaft: nicht das schwere Klinik-System für Patientendaten, sondern das eigene, leichte, lokale Bild- und Wissensarchiv. Das Wortspiel zündet im radiologischen Kontext sofort. UI-Wortmarke immer mit Auflösung führen („PAKS – Personal Archive & Knowledge System"), um Abgrenzung von der gleichnamigen Motorola-System-App und Gastro-App zu wahren.
 
-Eine **lokal-first Web-App** für Radiologen zum Anlegen, Taggen und Wiederholen eigener Fallbilder (Screenshots). Kein Backend, kein Login, kein Cloud-Sync. Alle Daten bleiben im Browser (localStorage / IndexedDB).
+Eine **lokal-first Web-App** für Radiologen zum Anlegen, Taggen und Wiederholen eigener Fallbilder (Screenshots). Kein eigenes Backend, kein Cloud-Sync. Alle Daten bleiben im Browser (IndexedDB) bzw. im vom Nutzer gewählten Sync-Ordner. Ein Konto ist **freiwillig** (seit der Beta, Dezember 2026): Gratis läuft ohne Anmeldung; mit Konto fragt PAKS beim Hub nur den Tarif ab.
 
 Drei Use Cases:
 1. **Spaced Repetition** – eigene Fälle aktiv wiederholen
@@ -28,8 +29,8 @@ Drei Use Cases:
   - **Fallback / universelles Fundament:** **ZIP-Sicherung** (Weg A, fflate) mit derselben Struktur (`paks.json` + `media/`) — für Firefox/Safari, Backups und Gerätewechsel. Entpackt ist eine Sicherung zugleich ein gültiger Sync-Ordner.
   - **IndexedDB** (`paks-v2`) ist der immer vorhandene Spiegel im Browser (Stand + Bild-Dateien); bei verbundenem Ordner wird doppelt geschrieben.
 - **Tests:** Vitest (Node-Umgebung, `fake-indexeddb`), Schwerpunkt Speicherschicht, ZIP-Round-trip, Schreibschutz, `stripForSharing`. Lint + Typprüfung + Tests laufen im Pre-Commit-Hook und im Build.
-- **Deployment:** statische SPA, läuft lokal im Browser oder direkt vom USB-Stick (Chromium)
-- **Kein Backend, keine API, keine Server-Datenbank, kein Auth** (Lite-Version)
+- **Deployment:** statische SPA, gehostet; **master geht sofort live**. Der Sync-Ordner kann auf einem USB-Stick liegen.
+- **Kein eigenes Backend, keine Server-Datenbank.** Nach außen gehen nur: Tarifabfrage beim Hub (`VITE_HUB_URL`), Anmelden/Abmelden als Seitenwechsel zum Hub, Links auf Rechtstexte (`VITE_LEGAL_BASE_URL`) und Feedbackformular (`VITE_FEEDBACK_URL`). Fälle, Bilder, Notizen und Lernstand nie.
 
 > **Kein Cloud-Sync.** Bewusst ausgeschlossen wegen Datenschutz (Gesundheitsdaten). Geräte-Übertragung läuft ausschließlich über den kopierbaren Sync-Ordner (Weg B) bzw. die ZIP-Sicherung (Weg A) — beides ohne Server, volle Kontrolle beim Nutzer.
 
@@ -81,7 +82,7 @@ Seit dem Beta-Start (Dezember 2026) hat PAKS ein **freiwilliges** Konto über de
 - **Hub-Abfrage (`lib/plan/hubClient.ts`):** `GET <VITE_HUB_URL>/api/paks/berechtigung` mit `credentials: 'include'` (gemeinsames Session-Cookie der Domain). Nur eine gültige 200-Antwort zählt; 503, kein Netz, CORS-Sperre → „unbekannt“, nie „abgemeldet“. Anmelden = Seitenwechsel zu `/login?redirect=…`, Abmelden = POST-Formular an `/abmelden`. Ohne `VITE_HUB_URL` kein Konto (nur Gratis). Im Hub muss `NEXT_PUBLIC_PRODUCT_URLS` `paks=<PAKS-Adresse>` enthalten (CORS).
 - **Stand und Karenz (`lib/plan/entitlement.ts`, rein, getestet):** letzte erfolgreiche Antwort in `localStorage` (`paks.entitlement.v1`), **nicht** im Snapshot (geht nicht mit Sicherung/Sync-Ordner mit). Geltender Rang: „nicht angemeldet“ → sofort 0; sonst bis **14 Tage** nach der letzten Prüfung, höchstens bis `gueltigBis` (Beta-Freischaltung). Danach 0 — gelöscht wird nie etwas.
 - **Sperr-Matrix (`lib/plan/features.ts`):** einzige Stelle für Tarif-Regeln. `PLAN_TIERS` (Kostenlos 0, Plus 2; Rang 1 frei), `FEATURE_MIN_RANK` (`inbox`, `scheduledPractice`, `packageCreate` → Plus; eigene Felder, freies Üben, Pakete installieren sind frei), `CASE_LIMITS` (Gratis 50 eigene Fälle; Paket-Fälle und Willkommens-Fall zählen nicht). Weitere Tarife = nur Konfiguration. Nie gesperrt: Sicherung, Sync-Ordner, Löschen, Rückgängig.
-- **Oberfläche:** `PlanProvider` (außen um `StoreProvider`), `usePlan()` / `useCan(feature)` aus `store/planContext.ts`. Abfrage beim Start und bei Rückkehr ins Fenster (höchstens alle 15 Min.).
+- **Oberfläche:** `PlanProvider` (außen um `StoreProvider`), `usePlan()` / `useCan(feature)` aus `store/planContext.ts`. Abfrage beim Start und bei Rückkehr ins Fenster (höchstens alle 15 Min.). Einstellungen → **Konto** (`AccountSettings`): Anmeldestand, Tarif mit Hinweis zu Ablauf/Frist, eigene Fälle von Grenze, zuletzt geprüft, Erneut prüfen, Anmelden/Abmelden (vorher sofort speichern, `useSaveBeforeLeaving`). Einstellungen → **Rechtliches** (`LegalSettings`). Beta-Abzeichen und „Feedback geben“ in der Kopfzeile, Sicherungs-Erinnerung als Band.
 - **Fall-Grenze (`lib/plan/caseLimit.ts`, in `applyMutation` für JEDEN Änderungsweg):** eine Mutation, die die Zahl eigener Fälle über die Grenze hebt, wird ganz verworfen (kein halber Import). Über der Grenze nur lesen: eine Mutation, die Inhalt eigener Fälle ändert, wird ganz verworfen (sonst ginge beim Zusammenführen von Duplikaten Übernommenes verloren); erlaubt bleiben Löschen, Tags, eigene Notiz, Lernstand, Einstellungen, Kategorien, Felder, Sicherung, Sync-Ordner. Ganze Stände (`replaceAll`) und Rückgängig/Wiederherstellen sind nicht begrenzt. Hat der Hub in diesem Browser noch nie gültig geantwortet, gilt keine Grenze — aber nur bis 14 Tage nach dem ersten Start (`paks.firstSeen.v1` in localStorage, `unsettledUntil`, `usePlan().settled`); danach Gratis, bis eine gültige Antwort kommt (sonst bliebe ein Browser, der die Abfrage blockiert, dauerhaft unbegrenzt). Lässt sich nichts ablegen, gibt es keine Frist. Verwirft der Store etwas, öffnet er den Sperr-Hinweis.
 - **Sperren in der Oberfläche:** Hinweis „Verfügbar mit …“ nur auf Klick (`PlanLockDialog`, `usePlan().requestLock`, `useFeatureGate()`), Schloss 🔒 nur an Einträgen in Dialogen (Übungsart „Fällige Fälle“, Einstellung Eingang). Ohne Plus: Übungsdialog startet mit „Alle aus der Auswahl“, kein Zähler „fällig · neu“, Eingang aus. Fall-Grenze: `useCaseLimit()`; „Fall hinzufügen“, „Importieren“ und Ablegen im Fenster zeigen an der Grenze den Hinweis; der Import-Dialog nennt die freien Plätze und sperrt bei zu großer Auswahl; über der Grenze Band „Nur lesen“ (`PlanLimitBanner`), Formular und Großansicht eigener Fälle gesperrt wie bei Paket-Fällen.
 - **Vor dem Merge nach master:** Der Hub mit `/api/paks/berechtigung` muss live sein und `VITE_HUB_URL` in der Hosting-Umgebung gesetzt — sonst wären nach Schritt 2 alle Bestandsnutzer auf 50 Fälle begrenzt.
@@ -168,7 +169,8 @@ Code in `src/lib/practice/` (rein, getestet) + `PracticeStartDialog` / `Practice
 - **Oberfläche:** Seitenleiste „Werkzeuge → Üben" mit Zähler „fällig · neu" für das aktive Set (Mehrfachauswahl, sonst aktuelle Ansicht). Start-Dialog (Quelle, Modus, Mischen, Übungsart, Auflösung). Vollbild-Sitzung: Bild ohne Markierungen + Frage-Felder/-Titel; Aufdecken zeigt Markierungen + Auflösung; Bewertungsknöpfe mit nächstem Termin; Strg+Z, Esc → Übersicht; Strg+Rad zoomt (`MediaStage`, aus der Lightbox gelöst). Videos und Textfälle laufen mit. Übersicht: Kacheln der nicht gewussten Fälle (Klick → Lightbox), „Nicht gewusste erneut üben" (frei).
 - **Einstellungen:** Feldrolle je Feld, Abschnitt „Übungsmodus" (neue Fälle/Tag, Titel-Rollen), „Lösung"-Schalter in der Markierungsliste der Lightbox.
 - **Prüfschalter (nur Entwicklung):** `?heute=JJJJ-MM-TT` verschiebt das Datum (`practiceNow`).
-- **Offen:** Gratis/Premium-Aufteilung; Übungsart „Befund finden"; Statistik/Lernkurve über die Zeit.
+- **Tarif:** Üben mit Planung („Fällige Fälle“, Zähler „fällig · neu“) ab Plus; freies Üben („Alle aus der Auswahl“) auch in Gratis (siehe „Konto & Tarif“).
+- **Offen:** Übungsart „Befund finden"; Statistik/Lernkurve über die Zeit.
 
 ### 7. Vorkuratierte Basisbibliothek — ❌ OFFEN (nur Demo-Seed vorhanden)
 - Normalbefunde + typische Pathologien als mitgelieferter JSON-Seed
@@ -391,7 +393,7 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 ### 38. Verkaufte Pakete an das Konto binden — ❌ OFFEN (vor dem Paketverkauf)
 Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Verkauf** braucht es eine **Bindung an das Konto beim Installieren** (Prüfung über den Hub).
 - Zusammenhang: Paket-Funktion (Branch `pakete`). Lizenz-Vorschläge im Export bewusst nur „Eigenes Material, alle Rechte vorbehalten" + freie Eingabe — **nicht-kommerzielle Inhalte (z. B. CC BY-NC-SA) dürfen nicht in Pakete, die verkauft werden.**
-- Offen: wie sich die Prüfung mit dem Lokal-only-/kontofrei-Prinzip verträgt (z. B. einmalige Prüfung beim Installieren, danach offline).
+- Offen: wie sich die Prüfung mit dem Lokal-only-Prinzip und dem freiwilligen Konto verträgt (z. B. einmalige Prüfung über den Hub beim Installieren, danach offline; Muster wie die Tarifabfrage mit Karenzfrist).
 
 ### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — 🟡 TEILWEISE
 Der Nutzer legt den Sync-Ordner (Weg B) in einen Cloud-Ordner; der Dienst gleicht zwischen seinen Geräten ab — **auf seine Verantwortung**. PAKS selbst spricht weiterhin mit keinem Server (kein eigener Cloud-Sync, siehe Datenschutz). Funktioniert grundsätzlich schon mit v2; damit es robust wird:
@@ -442,7 +444,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 
 ### Nächste Schritte (Stand 2026-12-16)
 - **Live auf master:** v2 und Übungsmodus seit 2026-12-14; Pakete seit 2026-12-15 (✅ Nutzertest bestanden, Merge-Checkliste unten abgearbeitet); Übersetzbarkeit, Dateien ins Fenster ziehen, Eingangsordner (#40), Änderungen von außen (#39, Teil) und Konflikt-Dialog (#37) seit 2026-12-16.
-- **Nächstes Vorhaben: Beta-Start** (Plan und Entscheidungen 2026-12-16; siehe „Konto & Tarif“). Hub-Seite auf Branch `paks-beta` im Monorepo: Tarife + `tier_prices`, Berechtigungsauskunft, `/abmelden`, Admin „Beta-Zugang“ erledigt; Kaufseite wartet auf die Rechtstexte. PAKS-Seite auf Branch `beta`, Reihenfolge: (1) `lib/plan` + Hub-Abfrage/Karenz ✅ · (2) Fall-Grenze in `applyMutation` + Sperr-Hinweis ✅ · (2b) **Einstellungen in Tabs** ✅ (`SettingsModal`, `SettingsTab`, `initialTab`): Darstellung · Kategorien · Felder (inkl. Dateiname-Import) · Üben · Daten & Sicherung (Sync-Ordner, Eingang, Sicherung) · Pakete; die Tabs Konto und Rechtliches kommen mit ihrem Inhalt in (3)/(4) · (3) Kontobereich im Tab „Konto“ ✅ (`AccountSettings`: Anmeldestand, Tarif mit Hinweis zu Ablauf/Frist, eigene Fälle von Grenze, zuletzt geprüft, Erneut prüfen, Anmelden/Abmelden mit sofortigem Speichern davor, Konto verwalten, Tarife ansehen) · (4) ✅ Beta-Abzeichen neben der Wortmarke (Klick → Hinweis), Knopf „Feedback geben“ in der Kopfzeile (`VITE_FEEDBACK_URL`, nur http(s), `lib/legal.ts`), Sicherungs-Erinnerung als Band nach 7 Tagen ohne Sicherung, auch mit Sync-Ordner (`lib/backupReminder.ts`, Stand in localStorage `paks.backupReminder.v1`, „Später“ = 1 Tag; ohne je eine Sicherung zählt die Frist ab den ersten eigenen Daten), Tab „Rechtliches“ (Rechtstexte der Hauptdomain, `VITE_LEGAL_BASE_URL`, Kontakt, Feedback, Datenschutz kurz) · (5) CLAUDE.md: veraltete Abschnitte „kein Login“/Auslieferungsmodell.
+- **Nächstes Vorhaben: Beta-Start** (Plan und Entscheidungen 2026-12-16; siehe „Konto & Tarif“). Hub-Seite auf Branch `paks-beta` im Monorepo: Tarife + `tier_prices`, Berechtigungsauskunft, `/abmelden`, Admin „Beta-Zugang“ erledigt; Kaufseite wartet auf die Rechtstexte. PAKS-Seite auf Branch `beta`, Reihenfolge: (1) `lib/plan` + Hub-Abfrage/Karenz ✅ · (2) Fall-Grenze in `applyMutation` + Sperr-Hinweis ✅ · (2b) **Einstellungen in Tabs** ✅ (`SettingsModal`, `SettingsTab`, `initialTab`): Darstellung · Kategorien · Felder (inkl. Dateiname-Import) · Üben · Daten & Sicherung (Sync-Ordner, Eingang, Sicherung) · Pakete; die Tabs Konto und Rechtliches kommen mit ihrem Inhalt in (3)/(4) · (3) Kontobereich im Tab „Konto“ ✅ (`AccountSettings`: Anmeldestand, Tarif mit Hinweis zu Ablauf/Frist, eigene Fälle von Grenze, zuletzt geprüft, Erneut prüfen, Anmelden/Abmelden mit sofortigem Speichern davor, Konto verwalten, Tarife ansehen) · (4) ✅ Beta-Abzeichen neben der Wortmarke (Klick → Hinweis), Knopf „Feedback geben“ in der Kopfzeile (`VITE_FEEDBACK_URL`, nur http(s), `lib/legal.ts`), Sicherungs-Erinnerung als Band nach 7 Tagen ohne Sicherung, auch mit Sync-Ordner (`lib/backupReminder.ts`, Stand in localStorage `paks.backupReminder.v1`, „Später“ = 1 Tag; ohne je eine Sicherung zählt die Frist ab den ersten eigenen Daten), Tab „Rechtliches“ (Rechtstexte der Hauptdomain, `VITE_LEGAL_BASE_URL`, Kontakt, Feedback, Datenschutz kurz) · (5) CLAUDE.md nachgezogen ✅ (Konto freiwillig, Tarife und Auslieferung).
   - **Hub-Anbindung mit Tarifen.**
   - **Paddle-Produkt mit Gründerpreis.**
   - **Besonderer Teil PAKS in den AGB.**
@@ -510,6 +512,7 @@ Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `des
 - Sync-Ordner bzw. ZIP-Sicherung als einzige Wege zum Gerätewechsel (beides nutzerkontrollierte Dateien, kein Server)
 - Weitergabe an andere nur über `stripForSharing()` (private Felder und Lernstand bleiben zurück)
 - Keine Telemetrie, kein Analytics, kein CDN für Schriften (alles lokal)
+- **Konto freiwillig:** nach außen geht nur die Tarifabfrage (Antwort in localStorage, nicht im Stand); Gratis braucht keine Anmeldung. Feedback läuft über ein externes Formular in einem neuen Tab, ohne Daten aus PAKS.
 
 ---
 
@@ -523,19 +526,15 @@ Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `des
 
 ---
 
-## Free / Premium (offene strategische Frage, noch nicht final)
+## Tarife und Auslieferung (entschieden für die Beta, 2026-12-16)
 
-Vorläufiger Schnitt:
-- **Lite (kostenlos):** Archiv (anlegen, taggen, durchsuchen, Stichwort-Galerie, Import des eigenen Bestands) + **eine** Wiederholungs-Variante (Diashow mit Aufdecken). Die Lernfunktion ist also im Free *sichtbar* — sie trägt die Positionierung („nachhaltiges Lernen im Beruf") und darf nicht komplett hinter der Paywall liegen.
-- **Premium:** **mehrere** Wiederholungs-Varianten (Galerie-Abruf, Shuffle, variierter Abruf), beiläufige „seltener zeigen"-Markierung, Spaced-Repetition-Scheduling (SM-2).
+- **Auslieferung:** gehostete Web-App; Konto, Kauf und Abo über den Hub (Paddle). PAKS bleibt lokal-first: Daten im Browser bzw. Sync-Ordner, kein Cloud-Speicher.
+- **Kostenlos** (ohne Anmeldung): bis **50 eigene Fälle** (Paket-Fälle und Willkommens-Notiz zählen nicht), Archiv, Import, eigene Felder, freies Üben, Pakete installieren, Sicherung, Sync-Ordner. Über der Grenze nur lesen, nie löschen.
+- **Plus** (Rang 2): alles, zusätzlich unbegrenzt eigene Fälle, Eingangsordner, Üben mit Wiederholungsplan (SM-2), Pakete erstellen. **Gründerpreis** nur monatlich, angeboten bis zum offiziellen Start; laufende Abos behalten ihn.
+- **Nach der Beta:** Aufteilung in mehrere Tarife (Rang 1 ist frei) — nur Konfiguration in `lib/plan/features.ts`.
+- Technik und Regeln: Abschnitt „Konto & Tarif“.
 
-Begründung: Das Archiv zieht rein und beweist Wert (löst den akuten Schmerz: brachliegender Screenshot-Bestand). Die *Vielfalt* der Wiederholungsmodi ist das, was Langzeitnutzung trägt — also der Premium-Hebel. Variierter Abruf ist zugleich lernpsychologisch der wirksamere Teil.
-
-**Auslieferungsmodell (entschieden):** PAKS wird als Download angeboten, den Premium-Kunden der Strukturen-App erhalten – aber als **eigenständiges, separates Produkt ohne technische Kopplung** an die Strukturen-App. Die Zugangskontrolle passiert **außerhalb der App** (Premium-Kunde → Download-Link), nicht in PAKS selbst. Dadurch bleibt PAKS vollständig **lokal-only, kontofrei, ohne Backend/Login** – die saubere Architektur bleibt erhalten, und das Download+lokal-Modell folgt zwingend aus der Datenschutz-Logik (nichts berührt je einen Server; zugleich ein Verkaufsargument für datenschutzbewusste Ärzte). Verbesserte Versionen werden auf der Website bereitgestellt, bewusst **gering kuratiert** (kein Live-Produkt mit Support-Versprechen, geringer Pflegeaufwand).
-
-> **Hinweis:** Dieses Download-Modell ersetzt die frühere Annahme, Premium erfordere „Konten, Login, Lizenzprüfung, Zahlung" in der App. Genau diese Kopplung wird durch die externe Zugangskontrolle umgangen – Lite *und* Premium bleiben lokal-only ohne Backend/Login.
-
-**Packaging-Hinweis (für späteren Build-Schritt, nicht jetzt):** Da PAKS heruntergeladen und lokal gestartet wird, sollte die Auslieferung möglichst **niederschwellig** sein – idealerweise eine **einzige, leicht zu startende Einheit** (z. B. doppelklickbare Datei) statt eines zu entpackenden Pakets. Beim ersten Start braucht es eine **klare Ersteinrichtung** („wähle eine Datei/einen Ordner für deine Sammlung", Weg B), da jeder Kunde dieselbe Frage hat: wo liegen meine Daten?
+> **Historisch (verworfen):** Früher war PAKS als Download für Premium-Kunden der Strukturen-App geplant, mit Zugangskontrolle außerhalb der App (kontofrei, ohne Login), und mit dem Schnitt „Lite = Archiv + eine Wiederholungs-Variante, Premium = Vielfalt der Wiederholungsmodi + SM-2“. Der Grundgedanke bleibt: Das Archiv zieht rein und beweist Wert, das Lernen ist auch in Gratis sichtbar (freies Üben).
 
 ---
 
