@@ -175,3 +175,37 @@ export function parseStored(raw: string | null): StoredEntitlement | null {
   }
   return { loggedIn, email, tierKey, tierName, rank, validUntil, checkedAt }
 }
+
+// -----------------------------------------------------------------------------
+// Bevor der Hub je geantwortet hat
+// -----------------------------------------------------------------------------
+// Ein neuer Browser kennt seinen Tarif noch nicht. Damit zahlende Nutzer beim
+// ersten Start nicht gebremst werden, gilt die Fall-Grenze erst, wenn der Hub
+// einmal gültig geantwortet hat — aber höchstens bis GRACE_DAYS nach dem ersten
+// Start. Danach gilt Gratis, bis eine gültige Antwort kommt; sonst bliebe ein
+// Browser, dessen Netz die Abfrage blockiert, dauerhaft unbegrenzt.
+
+export const FIRST_SEEN_KEY = 'paks.firstSeen.v1'
+
+/** Zeitpunkt des ersten Starts aus der Ablage; null = fehlt/beschädigt. */
+export function parseFirstSeen(raw: string | null): number | null {
+  if (raw === null) return null
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/**
+ * Bis wann gilt (ohne je eine Antwort) noch keine Fall-Grenze? null = gar
+ * nicht (mehr): Antwort vorhanden, Zeitpunkt unbekannt oder abgelaufen.
+ * Ein erster Start weit in der Zukunft (Uhr zurückgestellt) zählt nicht.
+ */
+export function unsettledUntil(
+  stored: StoredEntitlement | null,
+  firstSeen: number | null,
+  now: number,
+): number | null {
+  if (stored !== null || firstSeen === null) return null
+  if (firstSeen > now + DAY_MS) return null
+  const until = firstSeen + GRACE_DAYS * DAY_MS
+  return now < until ? until : null
+}

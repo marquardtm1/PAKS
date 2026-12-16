@@ -19,10 +19,10 @@ export interface PlanContextValue {
   /** Ist ein Hub konfiguriert (VITE_HUB_URL)? Ohne Hub kein Konto, nur Gratis. */
   hubConfigured: boolean
   /**
-   * Ist der Tarif bekannt (erste Abfrage beendet, gespeicherter Stand
-   * vorhanden oder kein Hub)? Vorher setzt der Store die Fall-Grenze nicht
-   * durch, damit zahlende Nutzer beim allerersten Start nicht kurz gebremst
-   * werden.
+   * Gilt die Fall-Grenze? false nur, solange der Hub in diesem Browser noch
+   * nie gültig geantwortet hat UND der erste Start keine 14 Tage zurückliegt
+   * — damit zahlende Nutzer auf einem neuen Gerät nicht gebremst werden.
+   * Danach gilt Gratis, bis eine gültige Antwort kommt. Ohne Hub immer true.
    */
   settled: boolean
   /** Läuft gerade eine Abfrage? */

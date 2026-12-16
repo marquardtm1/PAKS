@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   effectivePlan,
   GRACE_DAYS,
+  parseFirstSeen,
   parseHubEntitlement,
   parseStored,
   serializeStored,
   storedExpiry,
   toStored,
+  unsettledUntil,
   type HubEntitlement,
 } from './entitlement'
 
@@ -100,5 +102,27 @@ describe('Ablage', () => {
     expect(parseStored(null)).toBeNull()
     expect(parseStored('{kaputt')).toBeNull()
     expect(parseStored(JSON.stringify({ rank: 2 }))).toBeNull()
+  })
+})
+
+describe('Bevor der Hub je geantwortet hat', () => {
+  it('ohne Grenze bis 14 Tage nach dem ersten Start, danach nicht mehr', () => {
+    expect(unsettledUntil(null, T0, T0 + DAY)).toBe(T0 + GRACE_DAYS * DAY)
+    expect(unsettledUntil(null, T0, T0 + GRACE_DAYS * DAY)).toBeNull()
+  })
+
+  it('mit gespeicherter Antwort gilt der Tarif, nicht diese Frist', () => {
+    expect(unsettledUntil(toStored(hub(), T0), T0, T0 + DAY)).toBeNull()
+  })
+
+  it('unbekannter oder zukünftiger erster Start zählt nicht', () => {
+    expect(unsettledUntil(null, null, T0)).toBeNull()
+    expect(unsettledUntil(null, T0 + 5 * DAY, T0)).toBeNull()
+  })
+
+  it('liest den ersten Start aus der Ablage', () => {
+    expect(parseFirstSeen(String(T0))).toBe(T0)
+    expect(parseFirstSeen(null)).toBeNull()
+    expect(parseFirstSeen('kaputt')).toBeNull()
   })
 })

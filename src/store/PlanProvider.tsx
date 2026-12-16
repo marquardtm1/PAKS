@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  FIRST_SEEN_KEY,
   STORAGE_KEY,
   effectivePlan,
+  parseFirstSeen,
   parseStored,
   serializeStored,
   toStored,
+  unsettledUntil,
   type StoredEntitlement,
 } from '@/lib/plan/entitlement'
 import {
@@ -48,14 +51,29 @@ function writeStored(stored: StoredEntitlement): void {
   }
 }
 
+/**
+ * Erster Start in diesem Browser (für die Frist, bevor der Hub je geantwortet
+ * hat). Beim ersten Aufruf angelegt. null, wenn sich nichts ablegen lässt —
+ * dann gibt es keine Frist (sonst begänne sie in jeder Sitzung neu).
+ */
+function readOrInitFirstSeen(): number | null {
+  try {
+    const known = parseFirstSeen(localStorage.getItem(FIRST_SEEN_KEY))
+    if (known !== null) return known
+    const now = Date.now()
+    localStorage.setItem(FIRST_SEEN_KEY, String(now))
+    return parseFirstSeen(localStorage.getItem(FIRST_SEEN_KEY))
+  } catch {
+    return null
+  }
+}
+
 export function PlanProvider({ children }: { children: ReactNode }) {
   const base = useMemo(() => hubBaseUrl(), [])
   const [stored, setStored] = useState<StoredEntitlement | null>(readStored)
   const [checking, setChecking] = useState(false)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
-  // Tarif bekannt: ohne Hub sofort, mit gespeichertem Stand sofort, sonst nach
-  // der ersten Abfrage (auch wenn sie scheitert).
-  const [firstCheckDone, setFirstCheckDone] = useState(false)
+  const [firstSeen] = useState(readOrInitFirstSeen)
   const [lock, setLock] = useState<LockReason | null>(null)
   // Uhr für die Auswertung der Karenz; ein Zeitgeber stößt sie beim Ablauf an.
   const [now, setNow] = useState(() => Date.now())
@@ -80,7 +98,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       }
       setNow(t)
       setChecking(false)
-      setFirstCheckDone(true)
       inFlight.current = null
     })()
     inFlight.current = run
@@ -119,6 +136,18 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
   const plan = useMemo(() => effectivePlan(base ? stored : null, now), [base, stored, now])
 
+  // Hat der Hub noch nie geantwortet, gilt bis 14 Tage nach dem ersten Start
+  // keine Fall-Grenze (lib/plan/entitlement.ts, unsettledUntil).
+  const graceUntil = base ? unsettledUntil(stored, firstSeen, now) : null
+
+  // Beim Ablauf dieser Frist neu auswerten.
+  useEffect(() => {
+    if (graceUntil === null) return
+    const delay = Math.min(Math.max(graceUntil - Date.now(), 0) + 1_000, MAX_TIMER_MS)
+    const timer = setTimeout(() => setNow(Date.now()), delay)
+    return () => clearTimeout(timer)
+  }, [graceUntil])
+
   // Beim Ablauf der Karenz neu auswerten (App bleibt lange offen).
   useEffect(() => {
     if (plan.expiresAt === null) return
@@ -131,7 +160,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     () => ({
       plan,
       hubConfigured: base !== null,
-      settled: base === null || stored !== null || firstCheckDone,
+      settled: graceUntil === null,
       checking,
       lastCheckFailed,
       refresh,
@@ -147,7 +176,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       requestLock: setLock,
       closeLock: () => setLock(null),
     }),
-    [plan, base, stored, firstCheckDone, checking, lastCheckFailed, refresh, lock],
+    [plan, base, graceUntil, checking, lastCheckFailed, refresh, lock],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>
