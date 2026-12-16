@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { useStore } from '@/store/StoreProvider'
+import { usePlan } from '@/store/planContext'
 import { hasOwnData } from '@/lib/seed'
 import { saveBackup } from '@/lib/backupActions'
 import { Modal, ModalButton } from './Modal'
@@ -25,6 +26,11 @@ import { rich } from '@/i18n/rich'
  * ist alles gesichert, bei 'needs-reconnect'/'error' besitzt das Reconnect-Band
  * die Aktion (keine Doppelung). Nutzt die bestehenden Funktionen
  * (connectFolder, saveBackup) — kein neuer Pfad.
+ *
+ * Ohne Konto (Hub konfiguriert, nie angemeldet) übernimmt AccountStartDialog
+ * den ersten Start; hier erscheint dann nur die Warnung, falls eigene Fälle
+ * nur im Browser liegen (z. B. aus einer geladenen Sicherung). Entschieden
+ * wird erst nach der ersten Tarif-Abfrage (`ready`).
  */
 export function StartupStorageDialog() {
   const {
@@ -35,6 +41,7 @@ export function StartupStorageDialog() {
     updateSettings,
     connectFolder,
   } = useStore()
+  const { plan, hubConfigured, ready } = usePlan()
   const t = useT()
 
   const [open, setOpen] = useState(false)
@@ -52,11 +59,20 @@ export function StartupStorageDialog() {
 
   useEffect(() => {
     if (evaluated.current) return
-    if (status !== 'ready' || !snapshot || !fileRestoreSettled) return
+    if (status !== 'ready' || !snapshot || !fileRestoreSettled || !ready) return
 
     // Ab hier ist fileStatus verlässlich → genau einmal entscheiden.
     evaluated.current = true
     if (fileStatus !== 'none' && fileStatus !== 'unsupported') return // verbunden / Band
+
+    if (hubConfigured && !plan.hasAccount) {
+      // Ohne Konto: Start und Anonymisierung regelt AccountStartDialog.
+      if (hasOwnData(snapshot.cases)) {
+        setVariant('warning')
+        setOpen(true)
+      }
+      return
+    }
 
     if (!snapshot.settings.disclaimerAccepted) {
       // Allererster Start: Disclaimer + Willkommen in EINEM Dialog. (Echte Daten
@@ -71,7 +87,7 @@ export function StartupStorageDialog() {
       setVariant('welcome')
       setOpen(true)
     }
-  }, [status, snapshot, fileStatus, fileRestoreSettled])
+  }, [status, snapshot, fileStatus, fileRestoreSettled, ready, hubConfigured, plan.hasAccount])
 
   // Erfolgreich verbunden → Dialog schließen (egal über welchen Flow). Der
   // Disclaimer ist dann über den Verbinden-Knopf bereits quittiert (ack()).

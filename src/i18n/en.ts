@@ -501,6 +501,12 @@ export const en: Record<MessageKey, string | null> = {
   'startup.welcome': null,
   'startup.unsupported': null,
   'startup.dontShowAgain': null,
+  'accountStart.title': null,
+  'accountStart.text': null,
+  'accountStart.viewWelcome': null,
+  'accountStart.register': null,
+  'anonymize.title': null,
+  'anonymize.continue': null,
 
   'caseForm.registerImage': null,
   'caseForm.registerVideo': null,

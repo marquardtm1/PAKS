@@ -18,6 +18,12 @@ export interface PlanContextValue {
   plan: EffectivePlan
   /** Ist ein Hub konfiguriert (VITE_HUB_URL)? Ohne Hub kein Konto, nur Gratis. */
   hubConfigured: boolean
+  /**
+   * Ist die erste Abfrage beim Start abgeschlossen (mit oder ohne Antwort)?
+   * Ohne Hub immer true. Für Hinweise, die erst nach der Antwort entscheiden
+   * sollen (Startdialog „ohne Konto“).
+   */
+  ready: boolean
   /** Läuft gerade eine Abfrage? */
   checking: boolean
   /** Ist die letzte Abfrage gescheitert (Stand ggf. aus dem Speicher)? */

@@ -76,6 +76,8 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const base = useMemo(() => hubBaseUrl(), [])
   const [stored, setStored] = useState<StoredEntitlement | null>(readStored)
   const [checking, setChecking] = useState(false)
+  // Erste Abfrage abgeschlossen (gleich mit welchem Ergebnis)? Ohne Hub sofort.
+  const [ready, setReady] = useState(() => hubBaseUrl() === null)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
   const [lock, setLock] = useState<LockReason | null>(null)
   // Uhr für die Auswertung der Karenz; ein Zeitgeber stößt sie beim Ablauf an.
@@ -112,6 +114,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       }
       setNow(t)
       setChecking(false)
+      setReady(true)
       inFlight.current = null
     })()
     inFlight.current = run
@@ -163,6 +166,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     () => ({
       plan,
       hubConfigured: base !== null,
+      ready,
       checking,
       lastCheckFailed,
       refresh,
@@ -185,7 +189,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       requestLock: setLock,
       closeLock: () => setLock(null),
     }),
-    [plan, base, checking, lastCheckFailed, refresh, lock],
+    [plan, base, ready, checking, lastCheckFailed, refresh, lock],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>

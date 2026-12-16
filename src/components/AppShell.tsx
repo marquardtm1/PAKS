@@ -11,6 +11,8 @@ import type { Case, SortDir, SortKey } from '@/lib/types'
 import { Header } from './Header'
 import { FileReconnectBanner } from './FileReconnectBanner'
 import { StartupStorageDialog } from './StartupStorageDialog'
+import { AccountStartDialog } from './AccountStartDialog'
+import { AnonymizationDialog } from './AnonymizationDialog'
 import { ConflictDialog } from './ConflictDialog'
 // Hinweis: Der Datenschutz-Erststart-Hinweis ist jetzt in den StartupStorageDialog
 // gefaltet (ein kombinierter Dialog), kein separates Banner mehr.
@@ -113,6 +115,8 @@ export function AppShell() {
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
   const [packageCreateOpen, setPackageCreateOpen] = useState(false)
   const [packageInstall, setPackageInstall] = useState<PackageInstallIntent | null>(null)
+  // Neuer Fall wartet auf das Anonymisierungs-Häkchen (withAddCase).
+  const [pendingAdd, setPendingAdd] = useState<(() => void) | null>(null)
   const [practiceRun, setPracticeRun] = useState<{
     queue: string[]
     config: SessionConfig
@@ -337,11 +341,21 @@ export function AppShell() {
   }
 
   const overLimit = caseLimit.state === 'over'
-  /** Darf ein neuer eigener Fall angelegt werden? Sonst Hinweis. */
-  const canAddCase = () => {
-    if (caseLimit.remaining === null || caseLimit.remaining > 0) return true
-    requestLock({ kind: 'limitAdd' })
-    return false
+  /**
+   * Neuen eigenen Fall anlegen (Formular, Import, Ablegen im Fenster): erst die
+   * Fall-Grenze (ohne Konto: 0 → Hinweis „Anmelden / Konto erstellen“), dann
+   * einmalig das Anonymisierungs-Häkchen, falls es noch fehlt; danach `action`.
+   */
+  const withAddCase = (action: () => void) => {
+    if (caseLimit.remaining !== null && caseLimit.remaining <= 0) {
+      requestLock({ kind: 'limitAdd' })
+      return
+    }
+    if (!snapshot.settings.disclaimerAccepted) {
+      setPendingAdd(() => action)
+      return
+    }
+    action()
   }
   /** Paket installieren/aktualisieren/Gelöschte wiederherstellen — ab Gratis (Konto). */
   const openPackageInstall = (intent: PackageInstallIntent) => {
@@ -362,14 +376,15 @@ export function AppShell() {
       notify(t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'), 'warning')
       return
     }
-    if (!canAddCase()) return
-    if (plan.kind === 'form') {
-      setAddDrop({ file: plan.file, register: plan.register })
-      setAddOpen(true)
-    } else {
-      setImportFiles(plan.files)
-      setImportOpen(true)
-    }
+    withAddCase(() => {
+      if (plan.kind === 'form') {
+        setAddDrop({ file: plan.file, register: plan.register })
+        setAddOpen(true)
+      } else {
+        setImportFiles(plan.files)
+        setImportOpen(true)
+      }
+    })
     const skipped = plan.rejected + (plan.kind === 'import' ? plan.skippedVideos : 0)
     if (skipped > 0) {
       notify(
@@ -569,16 +584,18 @@ export function AppShell() {
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
             }
-            onAddCase={() => {
-              if (!canAddCase()) return
-              setAddDrop(null)
-              setAddOpen(true)
-            }}
-            onOpenImport={() => {
-              if (!canAddCase()) return
-              setImportFiles([])
-              setImportOpen(true)
-            }}
+            onAddCase={() =>
+              withAddCase(() => {
+                setAddDrop(null)
+                setAddOpen(true)
+              })
+            }
+            onOpenImport={() =>
+              withAddCase(() => {
+                setImportFiles([])
+                setImportOpen(true)
+              })
+            }
             inboxCount={inbox.active ? inbox.count : null}
             onOpenInbox={inbox.open}
             onInstallPackage={() => openPackageInstall({})}
@@ -845,6 +862,18 @@ export function AppShell() {
       {/* Start-Dialog (Weg B nicht verbunden): Willkommen (frisch) bzw. Warnung
           (echte Daten nur im Browser). Entscheidet/zeigt sich selbst. */}
       <StartupStorageDialog />
+      <AccountStartDialog />
+      {pendingAdd && (
+        <AnonymizationDialog
+          onConfirm={() => {
+            updateSettings({ disclaimerAccepted: true })
+            const action = pendingAdd
+            setPendingAdd(null)
+            action()
+          }}
+          onCancel={() => setPendingAdd(null)}
+        />
+      )}
 
       {slideshowCases && (
         <Slideshow

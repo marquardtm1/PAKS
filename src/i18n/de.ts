@@ -543,10 +543,17 @@ export const de = {
   'startup.warningOther':
     '<b>Ihre {count} Fälle liegen aktuell nur im Browser</b> (flüchtiger Speicher) und gehen bei „Browserdaten löschen" verloren. Sichern Sie sie — am besten dauerhaft, indem Sie mit einem Ordner synchronisieren.',
   'startup.welcome':
-    'Ihre Fälle werden vollständig <b>lokal</b> gespeichert — kein Konto, keine Cloud. Für dauerhafte Sicherung können Sie <b>mit einem Ordner synchronisieren</b> (auf Festplatte oder USB-Stick); jede Änderung landet dann sofort darin. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.',
+    'Ihre Fälle werden vollständig <b>lokal</b> gespeichert — nicht in der Cloud und nicht im Konto. Für dauerhafte Sicherung können Sie <b>mit einem Ordner synchronisieren</b> (auf Festplatte oder USB-Stick); jede Änderung landet dann sofort darin. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen" verloren.',
   'startup.unsupported':
     '<b>Mit einem Ordner synchronisieren</b> (jede Änderung landet sofort im Ordner) ist nur in Chrome oder Edge möglich. In diesem Browser speichern Sie regelmäßig eine Sicherung — und stellen sie bei Bedarf in den Einstellungen über „Sicherung laden" wieder her.',
   'startup.dontShowAgain': 'Nicht mehr anzeigen',
+  'accountStart.title': 'Willkommen bei PAKS',
+  'accountStart.text':
+    'Um eigene Fälle anzulegen, melden Sie sich an oder erstellen ein kostenloses Konto. Ihre Fälle bleiben trotzdem <b>nur auf diesem Gerät</b>; an das Konto werden keine Fälle oder Bilder übertragen. Bitte legen Sie nur anonymisierte Bilder und Texte ab.',
+  'accountStart.viewWelcome': 'Willkommensfälle ansehen',
+  'accountStart.register': 'Kostenloses Konto erstellen',
+  'anonymize.title': 'Nur anonymisierte Bilder',
+  'anonymize.continue': 'Weiter',
 
   // ── Anlege-/Bearbeiten-Formular (Umzug)
   'caseForm.registerImage': '🩻 Bild',
