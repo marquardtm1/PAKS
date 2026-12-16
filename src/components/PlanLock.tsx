@@ -37,10 +37,54 @@ function useTierName(): (key: PlanTierKey) => string {
 export function PlanLockDialog() {
   const t = useT()
   const tierName = useTierName()
-  const { lock, closeLock, plan, hubConfigured, login, purchaseUrl } = usePlan()
+  const { lock, closeLock, plan, hubConfigured, login, register, purchaseUrl } = usePlan()
   const { own, limit } = useCaseLimit()
   const leave = useSaveBeforeLeaving()
   if (!lock) return null
+
+  // Ohne Konto und mit einem Konto (Gratis) schon lösbar: Anmelden bzw.
+  // kostenloses Konto statt Tarife.
+  const needsAccount =
+    hubConfigured &&
+    !plan.hasAccount &&
+    (lock.kind !== 'feature' || tierFor(lock.feature) === 'free')
+  if (needsAccount) {
+    const add = lock.kind === 'limitAdd'
+    const edit = lock.kind === 'limitEdit'
+    const title = add
+      ? t('plan.lock.accountAddTitle')
+      : edit
+        ? t('plan.lock.accountEditTitle')
+        : t('plan.lock.featureTitle', { tier: tierName('free') })
+    const text = add
+      ? t('plan.lock.accountAddText')
+      : edit
+        ? t('plan.lock.accountEditText', { own })
+        : t('plan.lock.accountFeatureText', {
+            feature: lock.kind === 'feature' ? t(FEATURE_NAME[lock.feature]) : '',
+          })
+    return (
+      <Modal
+        title={title}
+        onClose={closeLock}
+        maxWidth={460}
+        footer={
+          <>
+            <ModalButton onClick={closeLock}>{t('common.close')}</ModalButton>
+            <ModalButton onClick={() => void leave(login)}>{t('plan.lock.login')}</ModalButton>
+            <ModalButton variant="primary" onClick={() => void leave(register)}>
+              {t('plan.lock.register')}
+            </ModalButton>
+          </>
+        }
+      >
+        <div className="text-text flex flex-col gap-3 p-5 text-[13px] leading-relaxed">
+          <p>{text}</p>
+          <p className="text-text-muted text-[12px]">{t('plan.lock.accountLocal')}</p>
+        </div>
+      </Modal>
+    )
+  }
 
   const free = tierName('free')
   let title: string
@@ -106,16 +150,19 @@ export function PlanLockDialog() {
 export function PlanLimitBanner() {
   const t = useT()
   const tierName = useTierName()
-  const { requestLock } = usePlan()
+  const { requestLock, plan, hubConfigured } = usePlan()
   const { own, limit, state } = useCaseLimit()
   if (state !== 'over' || limit === null) return null
+  const guest = hubConfigured && !plan.hasAccount
   return (
     <div className="border-warning/40 bg-warning/10 flex items-center gap-3 border-b px-5 py-2.5 text-[13px]">
       <span className="shrink-0 text-base" aria-hidden="true">
         🔒
       </span>
       <div className="text-text flex-1 leading-relaxed">
-        {t('plan.banner.readOnly', { own, limit, free: tierName('free') })}
+        {guest
+          ? t('plan.banner.readOnlyGuest', { own })
+          : t('plan.banner.readOnly', { own, limit, free: tierName('free') })}
       </div>
       <button
         type="button"

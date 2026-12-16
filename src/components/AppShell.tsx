@@ -343,6 +343,10 @@ export function AppShell() {
     requestLock({ kind: 'limitAdd' })
     return false
   }
+  /** Paket installieren/aktualisieren/Gelöschte wiederherstellen — ab Gratis (Konto). */
+  const openPackageInstall = (intent: PackageInstallIntent) => {
+    if (gate('packageInstall')) setPackageInstall(intent)
+  }
   /** Eigener Fall über der Grenze: nur Tags und eigene Notiz änderbar. */
   const limitLocked = (c: Case) => overLimit && isCountedCase(c)
 
@@ -577,7 +581,7 @@ export function AppShell() {
             }}
             inboxCount={inbox.active ? inbox.count : null}
             onOpenInbox={inbox.open}
-            onInstallPackage={() => setPackageInstall({})}
+            onInstallPackage={() => openPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
             practiceCounts={practiceCounts}
@@ -789,7 +793,7 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           applyMutation={applyMutation}
-          onInstallPackage={setPackageInstall}
+          onInstallPackage={openPackageInstall}
           onNotify={(text) => notify(text, 'success')}
           onClose={() => setSettingsOpen(false)}
         />

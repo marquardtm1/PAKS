@@ -26,8 +26,13 @@ export interface PlanContextValue {
   refresh: () => Promise<void>
   /** Zur Anmeldung im Hub (Seitenwechsel, Rücksprung hierher). */
   login: () => void
-  /** Abmelden im Hub (Seitenwechsel, Rücksprung hierher). */
+  /**
+   * Abmelden im Hub (Seitenwechsel, Rücksprung hierher). Löscht vorher den
+   * gespeicherten Stand: danach gilt „ohne Konto“.
+   */
   logout: () => void
+  /** Kostenloses Konto im Hub erstellen (Seitenwechsel, Rücksprung hierher). */
+  register: () => void
   /** Kaufseite im Hub, oder null ohne Hub. */
   purchaseUrl: string | null
   /** Kontoseite im Hub, oder null ohne Hub. */
