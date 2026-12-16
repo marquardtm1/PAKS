@@ -384,7 +384,7 @@ export const de = {
   'sidebar.gallery': 'Stichwort-Galerie',
   'sidebar.duplicates': 'Duplikate finden',
   'sidebar.settings': 'Einstellungen',
-  'sidebar.settingsTitle': 'Einstellungen (Tag-Gruppen, Synchronisierung & Sicherung, Darstellung)',
+  'sidebar.settingsTitle': 'Einstellungen (Darstellung, Kategorien, Felder, Üben, Daten & Sicherung, Pakete)',
   'sidebar.toggleTheme': 'Farbschema umschalten',
   'sidebar.toLight': 'Zu hellem Modus wechseln',
   'sidebar.toDark': 'Zu dunklem Modus wechseln',
@@ -399,7 +399,13 @@ export const de = {
 
   // ── Einstellungen (Gruppe B)
   'settings.title': 'Einstellungen',
-  'settings.groups.heading': 'Tag-Gruppen',
+  'settings.tab.appearance': 'Darstellung',
+  'settings.tab.categories': 'Kategorien',
+  'settings.tab.fields': 'Felder',
+  'settings.tab.practice': 'Üben',
+  'settings.tab.data': 'Daten & Sicherung',
+  'settings.tab.packages': 'Pakete',
+  'settings.groups.heading': 'Kategorien',
   'settings.groups.intro':
     'Gruppen strukturieren Ihre Fälle (z. B. „Modalität" → CT, MRT). Die Reihenfolge bestimmt die Anordnung in der Seitenleiste. Werte oder Gruppen zu löschen entfernt die jeweilige Zuordnung aus allen Fällen.',
   'settings.groups.newName': 'Neue Gruppe',

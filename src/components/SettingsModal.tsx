@@ -18,6 +18,7 @@ import {
 } from '@/lib/fieldOps'
 import { NOTES_FIELD_ID, effectivePlaceholder, orderedFields } from '@/lib/fields'
 import { useLocale, useT } from '@/i18n/useT'
+import type { MessageKey } from '@/i18n/de'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
@@ -46,11 +47,24 @@ const sectionHeadingClass =
   'text-text text-xs font-semibold uppercase tracking-[0.08em]'
 
 /**
- * Einstellungs-Ansicht „Tag-Gruppen verwalten". Zweistufig: Gruppen (Name,
- * Farbe, Pflicht, Reihenfolge) und je Gruppe deren Werte. Reihenfolge der
- * Gruppen entspricht der Sidebar-Anordnung. Alle Änderungen laufen über reine
- * Snapshot-Transforms (tagGroupOps) via applyMutation.
+ * Einstellungs-Dialog, in Tabs gegliedert. Jeder Tab zeigt seine Abschnitte;
+ * alle Änderungen laufen wie bisher über applyMutation bzw. updateSettings.
  */
+/** Tabs des Einstellungs-Dialogs (Reihenfolge = Anzeige). */
+export type SettingsTab = 'appearance' | 'categories' | 'fields' | 'practice' | 'data' | 'packages'
+
+const TABS: { key: SettingsTab; label: MessageKey }[] = [
+  { key: 'appearance', label: 'settings.tab.appearance' },
+  { key: 'categories', label: 'settings.tab.categories' },
+  { key: 'fields', label: 'settings.tab.fields' },
+  { key: 'practice', label: 'settings.tab.practice' },
+  { key: 'data', label: 'settings.tab.data' },
+  { key: 'packages', label: 'settings.tab.packages' },
+]
+
+/** Zuletzt gewählter Tab — bleibt für die Sitzung, nicht gespeichert. */
+let lastTab: SettingsTab = 'appearance'
+
 export function SettingsModal({
   snapshot,
   tagGroups,
@@ -60,6 +74,7 @@ export function SettingsModal({
   onInstallPackage,
   onNotify,
   onClose,
+  initialTab,
 }: {
   snapshot: Snapshot
   tagGroups: TagGroup[]
@@ -69,77 +84,162 @@ export function SettingsModal({
   onInstallPackage: (intent: PackageInstallIntent) => void
   onNotify: (message: string) => void
   onClose: () => void
+  /** Mit diesem Tab öffnen (sonst der zuletzt gewählte). */
+  initialTab?: SettingsTab
 }) {
   const t = useT()
-  const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
+  const [tab, setTabState] = useState<SettingsTab>(initialTab ?? lastTab)
+  const setTab = (next: SettingsTab) => {
+    lastTab = next
+    setTabState(next)
+  }
+  const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>())
+
+  // Pfeiltasten in der Tab-Liste (Muster „Tabs“ der ARIA-Praxis).
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = TABS.findIndex((x) => x.key === tab)
+    let j = -1
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') j = (i + 1) % TABS.length
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') j = (i - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') j = 0
+    else if (e.key === 'End') j = TABS.length - 1
+    if (j < 0) return
+    e.preventDefault()
+    const next = TABS[j].key
+    setTab(next)
+    tabRefs.current.get(next)?.focus()
+  }
 
   return (
     <Modal
       title={t('settings.title')}
       onClose={onClose}
-      maxWidth={640}
+      maxWidth={820}
       footer={<ModalButton onClick={onClose}>{t('common.close')}</ModalButton>}
     >
-      <div className="flex flex-col gap-3 p-5">
-        <h3 className={sectionHeadingClass}>{t('settings.groups.heading')}</h3>
-        <p className="text-text-muted text-xs leading-relaxed">{t('settings.groups.intro')}</p>
-
-        {ordered.map((group, i) => (
-          <GroupEditor
-            key={group.id}
-            group={group}
-            isFirst={i === 0}
-            isLast={i === ordered.length - 1}
-            mutate={applyMutation}
-          />
-        ))}
-
-        <button
-          type="button"
-          onClick={() => applyMutation((s) => addGroup(s, t('settings.groups.newName')))}
-          className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
+      <div className="flex h-[min(72vh,680px)] flex-col sm:flex-row">
+        <div
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label={t('settings.title')}
+          onKeyDown={onTabKey}
+          className="border-border bg-bg flex shrink-0 gap-0.5 overflow-x-auto border-b p-2 sm:w-[184px] sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0"
         >
-          {t('settings.groups.add')}
-        </button>
+          {TABS.map(({ key, label }) => {
+            const active = key === tab
+            return (
+              <button
+                key={key}
+                ref={(el) => {
+                  if (el) tabRefs.current.set(key, el)
+                  else tabRefs.current.delete(key)
+                }}
+                type="button"
+                role="tab"
+                id={`settings-tab-${key}`}
+                aria-selected={active}
+                aria-controls="settings-tabpanel"
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(key)}
+                className={[
+                  'shrink-0 rounded-[var(--radius-card)] px-3 py-1.5 text-left text-[13px] whitespace-nowrap transition-colors',
+                  active
+                    ? 'bg-surface-2 text-text font-semibold'
+                    : 'text-text-muted hover:bg-surface-2 hover:text-text',
+                ].join(' ')}
+              >
+                {t(label)}
+              </button>
+            )
+          })}
+        </div>
 
-        <hr className="border-border my-2" />
+        <div
+          role="tabpanel"
+          id="settings-tabpanel"
+          aria-labelledby={`settings-tab-${tab}`}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div key={tab} className="flex flex-col gap-3 p-5">
+            {tab === 'appearance' && (
+              <>
+                <AppearanceSettings settings={settings} updateSettings={updateSettings} />
+                <hr className="border-border my-2" />
+                <ViewerSettings settings={settings} updateSettings={updateSettings} />
+              </>
+            )}
 
-        <FieldSettings fieldDefs={snapshot.fieldDefs} mutate={applyMutation} />
+            {tab === 'categories' && (
+              <CategorySettings tagGroups={tagGroups} mutate={applyMutation} />
+            )}
 
-        <hr className="border-border my-2" />
+            {tab === 'fields' && (
+              <>
+                <FieldSettings fieldDefs={snapshot.fieldDefs} mutate={applyMutation} />
+                <hr className="border-border my-2" />
+                <FilenameImportSettings settings={settings} updateSettings={updateSettings} />
+              </>
+            )}
 
-        <AppearanceSettings settings={settings} updateSettings={updateSettings} />
+            {tab === 'practice' && (
+              <PracticeSettings settings={settings} updateSettings={updateSettings} />
+            )}
 
-        <hr className="border-border my-2" />
+            {tab === 'data' && (
+              <>
+                <LiveFileSettings />
+                <hr className="border-border my-2" />
+                <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
+              </>
+            )}
 
-        <FilenameImportSettings settings={settings} updateSettings={updateSettings} />
-
-        <hr className="border-border my-2" />
-
-        <ViewerSettings settings={settings} updateSettings={updateSettings} />
-
-        <hr className="border-border my-2" />
-
-        <PracticeSettings settings={settings} updateSettings={updateSettings} />
-
-        <hr className="border-border my-2" />
-
-        <LiveFileSettings />
-
-        <hr className="border-border my-2" />
-
-        <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
-
-        <hr className="border-border my-2" />
-
-        <PackageManager
-          snapshot={snapshot}
-          applyMutation={applyMutation}
-          onInstall={onInstallPackage}
-          onNotify={onNotify}
-        />
+            {tab === 'packages' && (
+              <PackageManager
+                snapshot={snapshot}
+                applyMutation={applyMutation}
+                onInstall={onInstallPackage}
+                onNotify={onNotify}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Einstellungs-Ansicht „Tag-Gruppen verwalten". Zweistufig: Gruppen (Name,
+ * Farbe, Pflicht, Reihenfolge) und je Gruppe deren Werte. Reihenfolge der
+ * Gruppen entspricht der Sidebar-Anordnung. Alle Änderungen laufen über reine
+ * Snapshot-Transforms (tagGroupOps) via applyMutation.
+ */
+function CategorySettings({ tagGroups, mutate }: { tagGroups: TagGroup[]; mutate: Mutate }) {
+  const t = useT()
+  const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
+  return (
+    <>
+      <h3 className={sectionHeadingClass}>{t('settings.groups.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.groups.intro')}</p>
+
+      {ordered.map((group, i) => (
+        <GroupEditor
+          key={group.id}
+          group={group}
+          isFirst={i === 0}
+          isLast={i === ordered.length - 1}
+          mutate={mutate}
+        />
+      ))}
+
+      <button
+        type="button"
+        onClick={() => mutate((s) => addGroup(s, t('settings.groups.newName')))}
+        className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
+      >
+        {t('settings.groups.add')}
+      </button>
+    </>
   )
 }
 

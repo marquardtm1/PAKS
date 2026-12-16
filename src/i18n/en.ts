@@ -367,6 +367,12 @@ export const en: Record<MessageKey, string | null> = {
 
   // ── Einstellungen (Gruppe B)
   'settings.title': null,
+  'settings.tab.appearance': 'Appearance',
+  'settings.tab.categories': 'Categories',
+  'settings.tab.fields': 'Fields',
+  'settings.tab.practice': 'Practice',
+  'settings.tab.data': 'Data & backup',
+  'settings.tab.packages': 'Packages',
   'settings.groups.heading': null,
   'settings.groups.intro': null,
   'settings.groups.newName': null,
