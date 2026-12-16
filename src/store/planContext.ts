@@ -39,8 +39,11 @@ export interface PlanContextValue {
   logout: () => void
   /** Kostenloses Konto im Hub erstellen (Seitenwechsel, Rücksprung hierher). */
   register: () => void
-  /** Kaufseite im Hub, oder null ohne Hub. */
-  purchaseUrl: string | null
+  /**
+   * Zur Kaufseite im Hub (Seitenwechsel im selben Tab, Rücksprung hierher;
+   * vorher sofort speichern, siehe useSaveBeforeLeaving). Ohne Hub: nichts.
+   */
+  purchase: () => void
   /** Kontoseite im Hub, oder null ohne Hub. */
   accountUrl: string | null
   /** Offener Hinweis auf eine Sperre (Dialog in AppShell), oder null. */

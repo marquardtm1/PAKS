@@ -46,7 +46,7 @@ export function AccountSettings() {
     login,
     register,
     logout,
-    purchaseUrl,
+    purchase,
     accountUrl,
   } = usePlan()
   const { own, limit } = useCaseLimit()
@@ -140,9 +140,9 @@ export function AccountSettings() {
           <ModalButton onClick={() => void refresh()} disabled={checking}>
             {t('account.recheck')}
           </ModalButton>
-          {purchaseUrl && plan.rank < TOP_TIER.rank && (
-            <ModalButton onClick={() => window.open(purchaseUrl, '_blank', 'noopener,noreferrer')}>
-              {t('account.showPlans')} ↗
+          {hubConfigured && plan.rank < TOP_TIER.rank && (
+            <ModalButton onClick={() => void leave(purchase)}>
+              {t('account.showPlans')}
             </ModalButton>
           )}
         </div>

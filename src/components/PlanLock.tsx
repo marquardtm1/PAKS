@@ -37,7 +37,7 @@ function useTierName(): (key: PlanTierKey) => string {
 export function PlanLockDialog() {
   const t = useT()
   const tierName = useTierName()
-  const { lock, closeLock, plan, hubConfigured, login, register, purchaseUrl } = usePlan()
+  const { lock, closeLock, plan, hubConfigured, login, register, purchase } = usePlan()
   const { own, limit } = useCaseLimit()
   const leave = useSaveBeforeLeaving()
   if (!lock) return null
@@ -124,14 +124,8 @@ export function PlanLockDialog() {
           {hubConfigured && !plan.loggedIn && (
             <ModalButton onClick={() => void leave(login)}>{t('plan.lock.login')}</ModalButton>
           )}
-          {purchaseUrl && (
-            <ModalButton
-              variant="primary"
-              onClick={() => {
-                window.open(purchaseUrl, '_blank', 'noopener,noreferrer')
-                closeLock()
-              }}
-            >
+          {hubConfigured && (
+            <ModalButton variant="primary" onClick={() => void leave(purchase)}>
               {t('plan.lock.showPlans')}
             </ModalButton>
           )}

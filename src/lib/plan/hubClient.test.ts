@@ -5,6 +5,7 @@ import {
   ENTITLEMENT_PATH,
   loginUrl,
   registerUrl,
+  purchaseUrl,
   normalizeHubUrl,
 } from './hubClient'
 
@@ -78,6 +79,9 @@ describe('Adressen', () => {
     )
     expect(registerUrl(BASE, ret)).toBe(
       `${BASE}/registrierung?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
+    )
+    expect(purchaseUrl(BASE, ret)).toBe(
+      `${BASE}/kaufen/paks?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
     )
   })
 })

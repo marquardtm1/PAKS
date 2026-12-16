@@ -89,9 +89,13 @@ export function accountUrl(base: string): string {
   return `${base}/`
 }
 
-/** Kaufseite für PAKS im Hub. */
-export function purchaseUrl(base: string): string {
-  return `${base}/kaufen/paks`
+/**
+ * Kaufseite für PAKS im Hub, mit Rücksprung: nach dem Kauf führt die
+ * Danke-Seite mit „Zu PAKS“ hierher zurück (PAKS lädt neu und fragt den Tarif
+ * dabei sofort ab).
+ */
+export function purchaseUrl(base: string, returnTo: string): string {
+  return `${base}/kaufen/paks?redirect=${encodeURIComponent(returnTo)}`
 }
 
 /**

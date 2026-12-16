@@ -183,7 +183,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       register: () => {
         if (base) window.location.assign(registerUrl(base, currentReturnUrl(window.location)))
       },
-      purchaseUrl: base ? purchaseUrl(base) : null,
+      purchase: () => {
+        if (base) window.location.assign(purchaseUrl(base, currentReturnUrl(window.location)))
+      },
       accountUrl: base ? accountUrl(base) : null,
       lock,
       requestLock: setLock,
