@@ -18,6 +18,7 @@ import {
   supportsFolderSync,
 } from '@/lib/persistence/folder'
 import { mediaService } from '@/lib/persistence/mediaService'
+import { createDebouncedSaver, flushOnLeave } from '@/lib/persistence/debouncedSave'
 import { openInbox } from '@/lib/persistence/inbox'
 import { normalizeLocale, translate, type Locale } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
@@ -277,6 +278,9 @@ const persistence = new PersistenceManager(new IndexedDBAdapter())
 
 const SAVE_DEBOUNCE_MS = 400
 
+// Verzögertes Speichern; beim Verlassen der Seite sofort (StoreProvider).
+const saver = createDebouncedSaver<Snapshot>((s) => persistence.save(s), SAVE_DEBOUNCE_MS)
+
 /**
  * Wie viele Schritte der Undo-/Redo-Ringpuffer hält (nur im Arbeitsspeicher der
  * Sitzung, nie persistiert).
@@ -297,8 +301,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pending = useRef<Snapshot | null>(null)
+  // Tab schließen/wechseln, Neuladen, Wegnavigieren: Ausstehendes sofort
+  // speichern statt die Verzögerung abzuwarten.
+  useEffect(() => flushOnLeave(() => saver.flush()), [])
 
   // Fall-Grenze des Tarifs (lib/plan). Als Ref, damit applyMutation stabil
   // bleibt; vor der ersten Tarif-Abfrage (settled = false) keine Grenze.
@@ -388,12 +393,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Jede Änderung markiert „lokal zuletzt geändert" — Vergleichszeit gegen die
     // Datei-savedAt im Konflikt-Dialog.
     localSavedAtRef.current = new Date().toISOString()
-    pending.current = next
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      const toSave = pending.current
-      if (toSave) void persistence.save(toSave)
-    }, SAVE_DEBOUNCE_MS)
+    saver.schedule(next)
   }, [])
 
   const applyMutation = useCallback(
@@ -817,13 +817,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // aus dem Eingang gelöscht werden: Sie dürfen erst weg, wenn paks.json im
   // Ordner auf ihre Kopien in media/ verweist.
   const flushToFolder = useCallback(async (): Promise<boolean> => {
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current)
-      saveTimer.current = null
-    }
+    saver.cancel()
     const current = snapshotRef.current
     if (!current) return false
-    pending.current = null
     const errorsBefore = fileErrorCount.current
     await persistence.save(current)
     return persistence.fileAttached && fileErrorCount.current === errorsBefore
