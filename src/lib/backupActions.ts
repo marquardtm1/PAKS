@@ -17,6 +17,7 @@ import {
   type Snapshot,
 } from '@/lib/persistence/format'
 import { mediaService } from '@/lib/persistence/mediaService'
+import { noteBackupSaved } from '@/lib/backupReminder'
 
 function errorText(locale: Locale, error: unknown): string {
   if (error instanceof BackupError) {
@@ -50,6 +51,7 @@ export async function saveBackup(snapshot: Snapshot): Promise<boolean> {
       return false
     }
     downloadBytes(built.bytes, defaultBackupFilename(), 'application/zip')
+    noteBackupSaved()
     return true
   } catch (e) {
     window.alert(translate(locale, 'backup.saveFailed', { error: errorText(locale, e) }))

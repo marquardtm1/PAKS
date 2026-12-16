@@ -4,6 +4,7 @@ import { Modal } from './Modal'
 import { FileSaveIndicator } from './FileSaveIndicator'
 import { FileConnectButton } from './FileConnectButton'
 import { QuickBackupButton } from './QuickBackupButton'
+import { BetaBadge, FeedbackButton } from './BetaBadge'
 
 /**
  * Schmale Kopfzeile: links die Wortmarke (Kurzform groß + aufgelöster Untertitel
@@ -36,11 +37,13 @@ export function Header() {
         <span className="text-text-muted hidden text-[13px] leading-none sm:block">
           {t('header.subtitle')}
         </span>
+        <BetaBadge />
       </div>
 
       {/* Flexibler Mittelbereich — reserviert für ein späteres Header-Bild. */}
       <div className="min-w-0 flex-1" />
 
+      <FeedbackButton />
       <FileSaveIndicator />
       <FileConnectButton />
       <QuickBackupButton />

@@ -775,6 +775,35 @@ export const de = {
   'account.plusFeatures': 'Mit {tier}: unbegrenzt viele eigene Fälle, Eingangsordner, Üben mit Wiederholungsplan, Pakete erstellen.',
   'account.navigateHint': 'Anmelden und Abmelden öffnen die Kontoseite und kehren danach hierher zurück. Ihre Daten bleiben dabei unverändert.',
 
+  // ── Beta, Sicherungs-Erinnerung, Rechtliches
+  'settings.tab.legal': 'Rechtliches',
+  'legal.heading': 'Rechtstexte',
+  'legal.impressum': 'Impressum',
+  'legal.datenschutz': 'Datenschutzerklärung',
+  'legal.agb': 'Allgemeine Geschäftsbedingungen',
+  'legal.widerruf': 'Widerrufsbelehrung',
+  'legal.rueckerstattung': 'Rückerstattungsrichtlinie',
+  'legal.haftungsausschluss': 'Haftungsausschluss',
+  'legal.contactHeading': 'Kontakt und Rückmeldung',
+  'legal.contact': 'Kontakt',
+  'legal.privacyHeading': 'Datenschutz in PAKS',
+  'legal.privacy': 'PAKS speichert Fälle, Bilder, Notizen und Lernstand nur in diesem Browser und, falls verbunden, in Ihrem Sync-Ordner. Es gibt keinen Cloud-Speicher, keine Telemetrie und keine Analyse. Mit Konto fragt PAKS beim Konto nur Ihren Tarif ab.',
+  'legal.anonymous': 'Legen Sie ausschließlich anonymisierte Bilder ab: keine Patientennamen, Geburtsdaten oder IDs im Bild.',
+  'beta.badge': 'Beta',
+  'beta.badgeTitle': 'PAKS ist in der Beta-Phase',
+  'beta.title': 'PAKS Beta',
+  'beta.text': 'PAKS ist in der Beta-Phase. Funktionen und Oberfläche können sich noch ändern, und es kann Fehler geben.',
+  'beta.backup': 'Speichern Sie deshalb regelmäßig eine Sicherung. Ein Sync-Ordner ersetzt keine Sicherung.',
+  'beta.feedback': 'Feedback geben',
+  'beta.feedbackText': 'Ihre Rückmeldung hilft, PAKS zu verbessern. Das Formular öffnet sich in einem neuen Tab; Ihre Fälle werden dabei nicht übertragen.',
+  'beta.feedbackTitle': 'Rückmeldung zu PAKS geben (öffnet ein Formular in einem neuen Tab)',
+  'backupReminder.never': 'Sie haben in diesem Browser seit über 7 Tagen keine Sicherung gespeichert.',
+  'backupReminder.daysOne': 'Ihre letzte Sicherung ist 1 Tag her.',
+  'backupReminder.daysOther': 'Ihre letzte Sicherung ist {count} Tage her.',
+  'backupReminder.syncNote': 'Der Sync-Ordner ersetzt keine Sicherung: Gelöschtes oder Beschädigtes wird dorthin mitkopiert.',
+  'backupReminder.save': 'Sicherung speichern',
+  'backupReminder.later': 'Später',
+
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

@@ -42,6 +42,7 @@ import { isCountedCase } from '@/lib/plan/features'
 import { useCan, useFeatureGate, usePlan } from '@/store/planContext'
 import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
 import { ToastStack } from './ToastStack'
+import { BackupReminderBanner } from './BackupReminderBanner'
 import { pushToast, removeToast, type Toast, type ToastAction, type ToastKind } from '@/lib/toasts'
 
 /**
@@ -535,6 +536,7 @@ export function AppShell() {
     <div className="flex h-full flex-col">
       <Header />
       <PlanLimitBanner />
+      <BackupReminderBanner />
       <FileReconnectBanner
         status={fileStatus}
         fileName={fileName}

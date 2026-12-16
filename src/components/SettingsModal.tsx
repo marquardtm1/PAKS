@@ -38,6 +38,7 @@ import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { PackageManager } from './PackageManager'
 import { AccountSettings } from './AccountSettings'
+import { LegalSettings } from './LegalSettings'
 import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
@@ -60,6 +61,7 @@ export type SettingsTab =
   | 'data'
   | 'packages'
   | 'account'
+  | 'legal'
 
 const TABS: { key: SettingsTab; label: MessageKey }[] = [
   { key: 'appearance', label: 'settings.tab.appearance' },
@@ -69,6 +71,7 @@ const TABS: { key: SettingsTab; label: MessageKey }[] = [
   { key: 'data', label: 'settings.tab.data' },
   { key: 'packages', label: 'settings.tab.packages' },
   { key: 'account', label: 'settings.tab.account' },
+  { key: 'legal', label: 'settings.tab.legal' },
 ]
 
 /** Zuletzt gewählter Tab — bleibt für die Sitzung, nicht gespeichert. */
@@ -203,6 +206,8 @@ export function SettingsModal({
             )}
 
             {tab === 'account' && <AccountSettings />}
+
+            {tab === 'legal' && <LegalSettings />}
 
             {tab === 'packages' && (
               <PackageManager
