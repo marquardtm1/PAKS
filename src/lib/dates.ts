@@ -7,3 +7,11 @@ export function intlLocale(locale: string): string {
 export function formatDate(ms: number, locale: string): string {
   return new Date(ms).toLocaleDateString(intlLocale(locale))
 }
+
+/** Datum und Uhrzeit (Stunde:Minute) in der Sprache der Oberfläche. */
+export function formatDateTime(ms: number, locale: string): string {
+  return new Date(ms).toLocaleString(intlLocale(locale), {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+}

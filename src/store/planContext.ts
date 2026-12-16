@@ -25,6 +25,8 @@ export interface PlanContextValue {
    * Danach gilt Gratis, bis eine gültige Antwort kommt. Ohne Hub immer true.
    */
   settled: boolean
+  /** Solange settled false ist: bis wann (Epoch-ms). Sonst null. */
+  unsettledUntil: number | null
   /** Läuft gerade eine Abfrage? */
   checking: boolean
   /** Ist die letzte Abfrage gescheitert (Stand ggf. aus dem Speicher)? */

@@ -161,6 +161,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       plan,
       hubConfigured: base !== null,
       settled: graceUntil === null,
+      unsettledUntil: graceUntil,
       checking,
       lastCheckFailed,
       refresh,

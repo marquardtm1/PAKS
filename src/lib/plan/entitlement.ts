@@ -59,6 +59,16 @@ export interface EffectivePlan {
   /** Bis wann der gespeicherte Stand ohne neue Prüfung gilt; null bei Rang 0. */
   expiresAt: number | null
   checkedAt: number | null
+  /** Ende laut Hub (Freischaltung, Zahlungsverzug), oder null = unbefristet. */
+  validUntil: number | null
+  /**
+   * Nur bei reason 'expired': warum — 'validUntil' = Ende laut Hub erreicht,
+   * 'grace' = letzte Bestätigung zu alt. Sonst null.
+   */
+  expiredBy: 'validUntil' | 'grace' | null
+  /** Nur bei reason 'expired': der abgelaufene Tarif (Schlüssel und Name). */
+  lapsedTierKey: string | null
+  lapsedTierName: string | null
 }
 
 const FREE: Omit<EffectivePlan, 'reason' | 'checkedAt'> = {
@@ -68,6 +78,10 @@ const FREE: Omit<EffectivePlan, 'reason' | 'checkedAt'> = {
   tierKey: 'free',
   tierName: '',
   expiresAt: null,
+  validUntil: null,
+  expiredBy: null,
+  lapsedTierKey: null,
+  lapsedTierName: null,
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -131,7 +145,16 @@ export function effectivePlan(stored: StoredEntitlement | null, now: number): Ef
   // Uhr zurückgestellt (checkedAt in der Zukunft): nicht als gültig werten.
   const expiresAt = storedExpiry(stored)
   if (now >= expiresAt || stored.checkedAt > now + DAY_MS) {
-    return { ...FREE, ...base, reason: 'expired', expiresAt: null }
+    const byHub = stored.validUntil !== null && now >= stored.validUntil
+    return {
+      ...FREE,
+      ...base,
+      reason: 'expired',
+      validUntil: stored.validUntil,
+      expiredBy: byHub ? 'validUntil' : 'grace',
+      lapsedTierKey: stored.tierKey,
+      lapsedTierName: stored.tierName,
+    }
   }
   return {
     ...base,
@@ -140,6 +163,10 @@ export function effectivePlan(stored: StoredEntitlement | null, now: number): Ef
     tierName: stored.tierName,
     reason: 'current',
     expiresAt,
+    validUntil: stored.validUntil,
+    expiredBy: null,
+    lapsedTierKey: null,
+    lapsedTierName: null,
   }
 }
 

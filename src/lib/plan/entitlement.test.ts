@@ -71,14 +71,20 @@ describe('effectivePlan', () => {
     expect(storedExpiry(s)).toBe(T0 + GRACE_DAYS * DAY)
     expect(effectivePlan(s, T0 + 13 * DAY).rank).toBe(2)
     const spaeter = effectivePlan(s, T0 + 14 * DAY)
-    expect(spaeter).toMatchObject({ rank: 0, reason: 'expired', loggedIn: true })
+    expect(spaeter).toMatchObject({
+      rank: 0,
+      reason: 'expired',
+      loggedIn: true,
+      expiredBy: 'grace',
+      lapsedTierKey: 'plus',
+    })
   })
 
   it('Freischaltung: endet spätestens mit gueltigBis', () => {
     const bis = new Date(T0 + 3 * DAY).toISOString()
     const s = toStored(hub({ gueltigBis: bis }), T0)
-    expect(effectivePlan(s, T0 + 3 * DAY - 1).rank).toBe(2)
-    expect(effectivePlan(s, T0 + 3 * DAY).rank).toBe(0)
+    expect(effectivePlan(s, T0 + 3 * DAY - 1)).toMatchObject({ rank: 2, validUntil: T0 + 3 * DAY })
+    expect(effectivePlan(s, T0 + 3 * DAY)).toMatchObject({ rank: 0, expiredBy: 'validUntil' })
   })
 
   it('gueltigBis nach der Karenz ändert nichts an der Karenz', () => {

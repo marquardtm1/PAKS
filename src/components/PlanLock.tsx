@@ -3,6 +3,7 @@ import type { MessageKey } from '@/i18n/de'
 import { tierFor, type Feature, type PlanTierKey } from '@/lib/plan/features'
 import { useCaseLimit } from '@/hooks/useCaseLimit'
 import { usePlan } from '@/store/planContext'
+import { useSaveBeforeLeaving } from '@/hooks/useSaveBeforeLeaving'
 import { Modal, ModalButton } from './Modal'
 
 // =============================================================================
@@ -36,6 +37,7 @@ export function PlanLockDialog() {
   const tierName = useTierName()
   const { lock, closeLock, plan, hubConfigured, login, purchaseUrl } = usePlan()
   const { own, limit } = useCaseLimit()
+  const leave = useSaveBeforeLeaving()
   if (!lock) return null
 
   const free = tierName('free')
@@ -74,7 +76,7 @@ export function PlanLockDialog() {
         <>
           <ModalButton onClick={closeLock}>{t('common.close')}</ModalButton>
           {hubConfigured && !plan.loggedIn && (
-            <ModalButton onClick={login}>{t('plan.lock.login')}</ModalButton>
+            <ModalButton onClick={() => void leave(login)}>{t('plan.lock.login')}</ModalButton>
           )}
           {purchaseUrl && (
             <ModalButton

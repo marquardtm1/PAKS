@@ -37,6 +37,7 @@ import { splitFilename } from '@/lib/image'
 import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { PackageManager } from './PackageManager'
+import { AccountSettings } from './AccountSettings'
 import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
@@ -51,7 +52,14 @@ const sectionHeadingClass =
  * alle Änderungen laufen wie bisher über applyMutation bzw. updateSettings.
  */
 /** Tabs des Einstellungs-Dialogs (Reihenfolge = Anzeige). */
-export type SettingsTab = 'appearance' | 'categories' | 'fields' | 'practice' | 'data' | 'packages'
+export type SettingsTab =
+  | 'appearance'
+  | 'categories'
+  | 'fields'
+  | 'practice'
+  | 'data'
+  | 'packages'
+  | 'account'
 
 const TABS: { key: SettingsTab; label: MessageKey }[] = [
   { key: 'appearance', label: 'settings.tab.appearance' },
@@ -60,6 +68,7 @@ const TABS: { key: SettingsTab; label: MessageKey }[] = [
   { key: 'practice', label: 'settings.tab.practice' },
   { key: 'data', label: 'settings.tab.data' },
   { key: 'packages', label: 'settings.tab.packages' },
+  { key: 'account', label: 'settings.tab.account' },
 ]
 
 /** Zuletzt gewählter Tab — bleibt für die Sitzung, nicht gespeichert. */
@@ -192,6 +201,8 @@ export function SettingsModal({
                 <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
               </>
             )}
+
+            {tab === 'account' && <AccountSettings />}
 
             {tab === 'packages' && (
               <PackageManager
