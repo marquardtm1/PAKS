@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  FIRST_SEEN_KEY,
+  LEGACY_FIRST_SEEN_KEY,
   STORAGE_KEY,
   effectivePlan,
-  parseFirstSeen,
   parseStored,
   serializeStored,
   toStored,
-  unsettledUntil,
   type StoredEntitlement,
 } from '@/lib/plan/entitlement'
 import {
@@ -51,20 +49,12 @@ function writeStored(stored: StoredEntitlement): void {
   }
 }
 
-/**
- * Erster Start in diesem Browser (für die Frist, bevor der Hub je geantwortet
- * hat). Beim ersten Aufruf angelegt. null, wenn sich nichts ablegen lässt —
- * dann gibt es keine Frist (sonst begänne sie in jeder Sitzung neu).
- */
-function readOrInitFirstSeen(): number | null {
+/** Frist vor der ersten Hub-Antwort ist entfallen: ihren Zeitstempel wegräumen. */
+function removeLegacyKeys(): void {
   try {
-    const known = parseFirstSeen(localStorage.getItem(FIRST_SEEN_KEY))
-    if (known !== null) return known
-    const now = Date.now()
-    localStorage.setItem(FIRST_SEEN_KEY, String(now))
-    return parseFirstSeen(localStorage.getItem(FIRST_SEEN_KEY))
+    localStorage.removeItem(LEGACY_FIRST_SEEN_KEY)
   } catch {
-    return null
+    // egal
   }
 }
 
@@ -73,12 +63,16 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<StoredEntitlement | null>(readStored)
   const [checking, setChecking] = useState(false)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
-  const [firstSeen] = useState(readOrInitFirstSeen)
   const [lock, setLock] = useState<LockReason | null>(null)
   // Uhr für die Auswertung der Karenz; ein Zeitgeber stößt sie beim Ablauf an.
   const [now, setNow] = useState(() => Date.now())
   const lastAttempt = useRef(0)
   const inFlight = useRef<Promise<void> | null>(null)
+  // Letzter Stand, auch wenn localStorage nicht schreibbar ist (privater Modus).
+  const storedRef = useRef(stored)
+  useEffect(() => {
+    storedRef.current = stored
+  }, [stored])
 
   const refresh = useCallback(async () => {
     if (!base) return
@@ -89,7 +83,8 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       const result = await checkEntitlement(base)
       const t = Date.now()
       if (result.kind === 'ok') {
-        const next = toStored(result.hub, t)
+        // Bisheriger Stand: „hat ein Konto“ bleibt stehen (auch aus anderem Tab).
+        const next = toStored(result.hub, t, readStored() ?? storedRef.current)
         writeStored(next)
         setStored(next)
         setLastCheckFailed(false)
@@ -105,6 +100,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [base])
 
   // Start.
+  useEffect(removeLegacyKeys, [])
   useEffect(() => {
     void refresh()
   }, [refresh])
@@ -134,19 +130,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  const plan = useMemo(() => effectivePlan(base ? stored : null, now), [base, stored, now])
-
-  // Hat der Hub noch nie geantwortet, gilt bis 14 Tage nach dem ersten Start
-  // keine Fall-Grenze (lib/plan/entitlement.ts, unsettledUntil).
-  const graceUntil = base ? unsettledUntil(stored, firstSeen, now) : null
-
-  // Beim Ablauf dieser Frist neu auswerten.
-  useEffect(() => {
-    if (graceUntil === null) return
-    const delay = Math.min(Math.max(graceUntil - Date.now(), 0) + 1_000, MAX_TIMER_MS)
-    const timer = setTimeout(() => setNow(Date.now()), delay)
-    return () => clearTimeout(timer)
-  }, [graceUntil])
+  const plan = useMemo(() => effectivePlan(stored, now, base !== null), [base, stored, now])
 
   // Beim Ablauf der Karenz neu auswerten (App bleibt lange offen).
   useEffect(() => {
@@ -160,8 +144,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     () => ({
       plan,
       hubConfigured: base !== null,
-      settled: graceUntil === null,
-      unsettledUntil: graceUntil,
       checking,
       lastCheckFailed,
       refresh,
@@ -177,7 +159,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       requestLock: setLock,
       closeLock: () => setLock(null),
     }),
-    [plan, base, graceUntil, checking, lastCheckFailed, refresh, lock],
+    [plan, base, checking, lastCheckFailed, refresh, lock],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>

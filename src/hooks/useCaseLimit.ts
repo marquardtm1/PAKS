@@ -6,7 +6,7 @@ import { useStore } from '@/store/StoreProvider'
 export interface CaseLimitInfo {
   /** Eigene Fälle (zählen auf die Grenze). */
   own: number
-  /** Grenze des Tarifs; null = unbegrenzt (oder Tarif noch unbekannt). */
+  /** Grenze des Tarifs; null = unbegrenzt. */
   limit: number | null
   state: LimitState
   /** Wie viele eigene Fälle noch angelegt werden können; null = unbegrenzt. */
@@ -19,16 +19,16 @@ export interface CaseLimitInfo {
  * erst zu öffnen und den Nur-lesen-Zustand anzuzeigen.
  */
 export function useCaseLimit(): CaseLimitInfo {
-  const { plan, settled } = usePlan()
+  const { plan } = usePlan()
   const cases = useStore().snapshot?.cases
   return useMemo(() => {
     const own = cases ? countOwnCases(cases) : 0
-    const limit = settled ? ownCaseLimit(plan.rank) : null
+    const limit = ownCaseLimit(plan.rank)
     return {
       own,
       limit,
       state: limitState(own, limit),
       remaining: limit === null ? null : Math.max(0, limit - own),
     }
-  }, [cases, settled, plan.rank])
+  }, [cases, plan.rank])
 }

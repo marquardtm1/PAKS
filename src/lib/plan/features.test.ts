@@ -4,6 +4,8 @@ import {
   canUse,
   countOwnCases,
   FEATURE_MIN_RANK,
+  FREE_RANK,
+  GUEST_RANK,
   limitState,
   ownCaseLimit,
   tierFor,
@@ -18,18 +20,27 @@ const pkg = (id: string) => ({
 })
 
 describe('Sperr-Matrix', () => {
-  it('Gratis (0) darf keine gesperrte Funktion, Plus (2) alle', () => {
+  it('Plus (2) darf alles, ohne Konto (−1) nichts Sperrbares', () => {
     for (const f of Object.keys(FEATURE_MIN_RANK) as Feature[]) {
-      expect(canUse(0, f)).toBe(false)
+      expect(canUse(GUEST_RANK, f)).toBe(false)
       expect(canUse(2, f)).toBe(true)
     }
   })
 
+  it('Gratis: Pakete installieren ja, Plus-Funktionen nein', () => {
+    expect(canUse(FREE_RANK, 'packageInstall')).toBe(true)
+    expect(canUse(FREE_RANK, 'inbox')).toBe(false)
+    expect(canUse(FREE_RANK, 'scheduledPractice')).toBe(false)
+    expect(canUse(FREE_RANK, 'packageCreate')).toBe(false)
+  })
+
   it('nennt den niedrigsten freischaltenden Tarif', () => {
     expect(tierFor('inbox')).toBe('plus')
+    expect(tierFor('packageInstall')).toBe('free')
   })
 
   it('ordnet Ränge bekannten Tarifen zu', () => {
+    expect(tierForRank(GUEST_RANK)).toBe('guest')
     expect(tierForRank(0)).toBe('free')
     expect(tierForRank(1)).toBe('free')
     expect(tierForRank(2)).toBe('plus')
@@ -38,7 +49,8 @@ describe('Sperr-Matrix', () => {
 })
 
 describe('Fall-Grenze', () => {
-  it('50 eigene Fälle für Gratis, unbegrenzt ab Rang 1', () => {
+  it('ohne Konto 0, Gratis 50 eigene Fälle, unbegrenzt ab Rang 1', () => {
+    expect(ownCaseLimit(GUEST_RANK)).toBe(0)
     expect(ownCaseLimit(0)).toBe(50)
     expect(ownCaseLimit(1)).toBeNull()
     expect(ownCaseLimit(2)).toBeNull()

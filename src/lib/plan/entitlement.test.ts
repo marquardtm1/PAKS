@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   effectivePlan,
   GRACE_DAYS,
-  parseFirstSeen,
   parseHubEntitlement,
   parseStored,
   serializeStored,
   storedExpiry,
   toStored,
-  unsettledUntil,
   type HubEntitlement,
 } from './entitlement'
+import { FREE_RANK, GUEST_RANK } from './features'
 
 const DAY = 86_400_000
 const T0 = Date.UTC(2027, 0, 10, 12)
@@ -26,6 +25,9 @@ function hub(partial: Partial<HubEntitlement> = {}): HubEntitlement {
     ...partial,
   }
 }
+
+const abgemeldet = () => hub({ angemeldet: false, email: null, tarif: { key: 'free', name: 'Kostenlos', rang: 0 } })
+const gratis = () => hub({ tarif: { key: 'free', name: 'Kostenlos', rang: 0 } })
 
 describe('parseHubEntitlement', () => {
   it('nimmt eine gültige Antwort an', () => {
@@ -46,33 +48,62 @@ describe('parseHubEntitlement', () => {
   })
 })
 
-describe('effectivePlan', () => {
-  it('ohne Prüfung: Gratis', () => {
+describe('ohne Konto', () => {
+  it('noch nie geprüft: ohne Konto (keine Frist bis zur ersten Antwort)', () => {
     const p = effectivePlan(null, T0)
-    expect(p.rank).toBe(0)
-    expect(p.reason).toBe('none')
+    expect(p).toMatchObject({ rank: GUEST_RANK, hasAccount: false, tierKey: 'guest', reason: 'none' })
   })
 
-  it('nicht angemeldet: sofort Gratis', () => {
-    const p = effectivePlan(toStored(hub({ angemeldet: false }), T0), T0)
-    expect(p).toMatchObject({ rank: 0, loggedIn: false, reason: 'current' })
+  it('Hub meldet „nicht angemeldet“, nie angemeldet gewesen: ohne Konto', () => {
+    const p = effectivePlan(toStored(abgemeldet(), T0), T0)
+    expect(p).toMatchObject({ rank: GUEST_RANK, loggedIn: false, hasAccount: false, reason: 'current' })
   })
 
-  it('angemeldet mit Gratis-Tarif: Rang 0, aber angemeldet', () => {
-    const p = effectivePlan(
-      toStored(hub({ tarif: { key: 'free', name: 'Kostenlos', rang: 0 } }), T0),
-      T0,
-    )
-    expect(p).toMatchObject({ rank: 0, loggedIn: true, email: 'a@b.ch' })
+  it('ohne Hub gibt es kein Konto: Gratis', () => {
+    expect(effectivePlan(null, T0, false)).toMatchObject({ rank: FREE_RANK, hasAccount: true })
+  })
+})
+
+describe('einmal angemeldet: Gratis bleibt', () => {
+  it('angemeldet mit Gratis-Tarif: Rang 0, angemeldet', () => {
+    const p = effectivePlan(toStored(gratis(), T0), T0)
+    expect(p).toMatchObject({ rank: FREE_RANK, loggedIn: true, hasAccount: true, email: 'a@b.ch' })
   })
 
-  it('Abo: gilt 14 Tage nach der letzten Prüfung, dann Gratis', () => {
+  it('Sitzung abgelaufen („nicht angemeldet“ nach Anmeldung): weiter Gratis', () => {
+    const vorher = toStored(gratis(), T0)
+    const nachher = toStored(abgemeldet(), T0 + DAY, vorher)
+    expect(nachher.hasAccount).toBe(true)
+    expect(effectivePlan(nachher, T0 + DAY)).toMatchObject({
+      rank: FREE_RANK,
+      loggedIn: false,
+      hasAccount: true,
+    })
+  })
+
+  it('bleibt über viele Antworten „nicht angemeldet“ und lange offline erhalten', () => {
+    let s = toStored(gratis(), T0)
+    for (let i = 1; i <= 3; i++) s = toStored(abgemeldet(), T0 + i * DAY, s)
+    expect(effectivePlan(s, T0 + 400 * DAY).rank).toBe(FREE_RANK)
+  })
+
+  it('Abmelden in PAKS (Stand gelöscht): wieder ohne Konto', () => {
+    // PlanProvider entfernt beim Abmelden den gespeicherten Stand; die
+    // nächste Antwort „nicht angemeldet“ kennt dann kein früheres Konto.
+    expect(effectivePlan(null, T0).rank).toBe(GUEST_RANK)
+    expect(effectivePlan(toStored(abgemeldet(), T0, null), T0).rank).toBe(GUEST_RANK)
+  })
+})
+
+describe('bezahlter Tarif und Karenz', () => {
+  it('Abo: gilt 14 Tage nach der letzten Prüfung, dann Gratis (nicht ohne Konto)', () => {
     const s = toStored(hub(), T0)
     expect(storedExpiry(s)).toBe(T0 + GRACE_DAYS * DAY)
     expect(effectivePlan(s, T0 + 13 * DAY).rank).toBe(2)
     const spaeter = effectivePlan(s, T0 + 14 * DAY)
     expect(spaeter).toMatchObject({
-      rank: 0,
+      rank: FREE_RANK,
+      hasAccount: true,
       reason: 'expired',
       loggedIn: true,
       expiredBy: 'grace',
@@ -80,11 +111,11 @@ describe('effectivePlan', () => {
     })
   })
 
-  it('Freischaltung: endet spätestens mit gueltigBis', () => {
+  it('Freischaltung: endet spätestens mit gueltigBis, danach Gratis', () => {
     const bis = new Date(T0 + 3 * DAY).toISOString()
     const s = toStored(hub({ gueltigBis: bis }), T0)
     expect(effectivePlan(s, T0 + 3 * DAY - 1)).toMatchObject({ rank: 2, validUntil: T0 + 3 * DAY })
-    expect(effectivePlan(s, T0 + 3 * DAY)).toMatchObject({ rank: 0, expiredBy: 'validUntil' })
+    expect(effectivePlan(s, T0 + 3 * DAY)).toMatchObject({ rank: FREE_RANK, expiredBy: 'validUntil' })
   })
 
   it('gueltigBis nach der Karenz ändert nichts an der Karenz', () => {
@@ -92,9 +123,15 @@ describe('effectivePlan', () => {
     expect(storedExpiry(toStored(hub({ gueltigBis: bis }), T0))).toBe(T0 + GRACE_DAYS * DAY)
   })
 
-  it('Prüfzeit weit in der Zukunft (Uhr zurückgestellt): nicht gültig', () => {
+  it('Prüfzeit weit in der Zukunft (Uhr zurückgestellt): nicht gültig, aber Gratis', () => {
     const s = toStored(hub(), T0 + 5 * DAY)
-    expect(effectivePlan(s, T0).rank).toBe(0)
+    expect(effectivePlan(s, T0).rank).toBe(FREE_RANK)
+  })
+
+  it('Plus, dann Sitzung abgelaufen: sofort Gratis, nicht ohne Konto', () => {
+    const plus = toStored(hub(), T0)
+    const s = toStored(abgemeldet(), T0 + DAY, plus)
+    expect(effectivePlan(s, T0 + DAY)).toMatchObject({ rank: FREE_RANK, hasAccount: true })
   })
 })
 
@@ -108,27 +145,16 @@ describe('Ablage', () => {
     expect(parseStored(null)).toBeNull()
     expect(parseStored('{kaputt')).toBeNull()
     expect(parseStored(JSON.stringify({ rank: 2 }))).toBeNull()
-  })
-})
-
-describe('Bevor der Hub je geantwortet hat', () => {
-  it('ohne Grenze bis 14 Tage nach dem ersten Start, danach nicht mehr', () => {
-    expect(unsettledUntil(null, T0, T0 + DAY)).toBe(T0 + GRACE_DAYS * DAY)
-    expect(unsettledUntil(null, T0, T0 + GRACE_DAYS * DAY)).toBeNull()
+    expect(parseStored(JSON.stringify({ ...toStored(hub(), T0), hasAccount: 'ja' }))).toBeNull()
   })
 
-  it('mit gespeicherter Antwort gilt der Tarif, nicht diese Frist', () => {
-    expect(unsettledUntil(toStored(hub(), T0), T0, T0 + DAY)).toBeNull()
-  })
-
-  it('unbekannter oder zukünftiger erster Start zählt nicht', () => {
-    expect(unsettledUntil(null, null, T0)).toBeNull()
-    expect(unsettledUntil(null, T0 + 5 * DAY, T0)).toBeNull()
-  })
-
-  it('liest den ersten Start aus der Ablage', () => {
-    expect(parseFirstSeen(String(T0))).toBe(T0)
-    expect(parseFirstSeen(null)).toBeNull()
-    expect(parseFirstSeen('kaputt')).toBeNull()
+  it('Stand ohne Merkmal (vor dieser Version): angemeldet heißt Konto', () => {
+    const alt = (loggedIn: boolean) => {
+      const { hasAccount: _drop, ...rest } = toStored(loggedIn ? gratis() : abgemeldet(), T0)
+      void _drop
+      return JSON.stringify(rest)
+    }
+    expect(parseStored(alt(true))?.hasAccount).toBe(true)
+    expect(parseStored(alt(false))?.hasAccount).toBe(false)
   })
 })

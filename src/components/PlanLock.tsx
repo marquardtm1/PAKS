@@ -17,9 +17,11 @@ const FEATURE_NAME: Record<Feature, MessageKey> = {
   inbox: 'plan.feature.inbox',
   scheduledPractice: 'plan.feature.scheduledPractice',
   packageCreate: 'plan.feature.packageCreate',
+  packageInstall: 'plan.feature.packageInstall',
 }
 
 const TIER_NAME: Record<PlanTierKey, MessageKey> = {
+  guest: 'plan.tier.guest',
   free: 'plan.tier.free',
   plus: 'plan.tier.plus',
 }

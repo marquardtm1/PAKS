@@ -19,6 +19,7 @@ import { ModalButton } from './Modal'
 const sectionHeadingClass = 'text-text text-xs font-semibold uppercase tracking-[0.08em]'
 
 const TIER_NAME: Record<PlanTierKey, MessageKey> = {
+  guest: 'plan.tier.guest',
   free: 'plan.tier.free',
   plus: 'plan.tier.plus',
 }
@@ -36,7 +37,6 @@ export function AccountSettings() {
   const {
     plan,
     hubConfigured,
-    unsettledUntil,
     checking,
     lastCheckFailed,
     refresh,
@@ -66,8 +66,6 @@ export function AccountSettings() {
             free,
           })
         : t('account.expiredGrace', { tier: lapsed, free })
-  } else if (unsettledUntil !== null) {
-    tierNote = t('account.unsettled', { date: formatDate(unsettledUntil, locale), free })
   } else if (plan.rank > 0 && plan.validUntil !== null) {
     // Ende = erster Augenblick danach → letzter Tag mit Zugang.
     tierNote = t('account.validUntil', { date: formatDate(plan.validUntil - 1, locale) })

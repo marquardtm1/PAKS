@@ -1,3 +1,5 @@
+import { FREE_RANK, GUEST_RANK } from './features'
+
 // =============================================================================
 // Berechtigungsstand: Antwort des Hubs, gespeicherter Stand, Karenzfrist
 // =============================================================================
@@ -6,12 +8,21 @@
 // und welchen Rang das Konto hat. PAKS merkt sich die letzte erfolgreiche
 // Antwort und rechnet daraus den geltenden Rang:
 //
-//   * Antwort „nicht angemeldet“ → Rang 0, sofort.
-//   * Hub nicht erreichbar (kein Netz, 5xx, Start vom USB-Stick) → der
-//     gespeicherte Rang gilt weiter, bis 14 Tage nach der letzten
-//     erfolgreichen Prüfung, höchstens bis `gueltigBis` des Hubs.
-//   * Danach Rang 0. Gelöscht wird nie etwas; über der Fall-Grenze wird PAKS
-//     nur schreibgeschützt.
+//   * Noch nie angemeldet (in diesem Browser) → „ohne Konto“ (Rang −1): nur
+//     ansehen, keine eigenen Fälle. Das gilt auch, solange der Hub noch nie
+//     geantwortet hat (keine Frist mehr, Entscheidung 2026-12-16).
+//   * Einmal angemeldet → mindestens Gratis (Rang 0), dauerhaft: auch offline
+//     und auch, wenn der Hub später „nicht angemeldet“ meldet (abgelaufene
+//     Sitzung, Abmelden in einer anderen App). Zurück auf „ohne Konto“ nur
+//     durch Abmelden in PAKS selbst (PlanProvider löscht dann den Stand).
+//   * Bezahlter Tarif: Hub nicht erreichbar (kein Netz, 5xx, Start vom
+//     USB-Stick) → der gespeicherte Rang gilt weiter, bis 14 Tage nach der
+//     letzten erfolgreichen Prüfung, höchstens bis `gueltigBis` des Hubs.
+//     Danach Gratis, nicht „ohne Konto“.
+//   * Ohne Hub (kein VITE_HUB_URL) gibt es kein Konto: dann gilt Gratis
+//     (`accountRequired` = false).
+//   * Gelöscht wird nie etwas; über der Fall-Grenze wird PAKS nur
+//     schreibgeschützt.
 //
 // Die Prüfung ist bewusst nicht fälschungssicher (lokale App) — siehe Plan.
 
@@ -31,6 +42,12 @@ export interface HubEntitlement {
 /** Was PAKS sich merkt (localStorage, NICHT im Stand: geht nicht mit Sicherung oder Sync-Ordner mit). */
 export interface StoredEntitlement {
   loggedIn: boolean
+  /**
+   * Hat sich in diesem Browser schon einmal jemand angemeldet? Bleibt stehen,
+   * auch wenn der Hub später „nicht angemeldet“ meldet; weg nur durch
+   * Abmelden in PAKS (der ganze Stand wird gelöscht).
+   */
+  hasAccount: boolean
   email: string | null
   tierKey: string
   tierName: string
@@ -51,12 +68,18 @@ export type EffectiveReason =
 
 export interface EffectivePlan {
   rank: number
+  /** Jetzt beim Hub angemeldet (laut letzter Antwort)? */
   loggedIn: boolean
+  /**
+   * Gilt ein Konto für diesen Browser (einmal angemeldet, nicht in PAKS
+   * abgemeldet)? Ohne Hub immer true (kein Konto nötig).
+   */
+  hasAccount: boolean
   email: string | null
   tierKey: string
   tierName: string
   reason: EffectiveReason
-  /** Bis wann der gespeicherte Stand ohne neue Prüfung gilt; null bei Rang 0. */
+  /** Bis wann der gespeicherte Stand ohne neue Prüfung gilt; null ohne bezahlten Tarif. */
   expiresAt: number | null
   checkedAt: number | null
   /** Ende laut Hub (Freischaltung, Zahlungsverzug), oder null = unbefristet. */
@@ -71,17 +94,21 @@ export interface EffectivePlan {
   lapsedTierName: string | null
 }
 
-const FREE: Omit<EffectivePlan, 'reason' | 'checkedAt'> = {
-  rank: 0,
-  loggedIn: false,
-  email: null,
-  tierKey: 'free',
-  tierName: '',
-  expiresAt: null,
-  validUntil: null,
-  expiredBy: null,
-  lapsedTierKey: null,
-  lapsedTierName: null,
+/** Grundstand ohne bezahlten Tarif: Gratis mit Konto, sonst „ohne Konto“. */
+function basePlan(hasAccount: boolean): Omit<EffectivePlan, 'reason' | 'checkedAt'> {
+  return {
+    rank: hasAccount ? FREE_RANK : GUEST_RANK,
+    loggedIn: false,
+    hasAccount,
+    email: null,
+    tierKey: hasAccount ? 'free' : 'guest',
+    tierName: '',
+    expiresAt: null,
+    validUntil: null,
+    expiredBy: null,
+    lapsedTierKey: null,
+    lapsedTierName: null,
+  }
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -111,16 +138,25 @@ export function parseHubEntitlement(json: unknown): HubEntitlement | null {
   }
 }
 
-/** Neuer gespeicherter Stand aus einer erfolgreichen Antwort. */
-export function toStored(hub: HubEntitlement, now: number): StoredEntitlement {
-  const rank = hub.angemeldet ? hub.tarif.rang : 0
+/**
+ * Neuer gespeicherter Stand aus einer erfolgreichen Antwort. `prev` ist der
+ * bisherige Stand: „hat ein Konto“ bleibt stehen, auch wenn der Hub jetzt
+ * „nicht angemeldet“ meldet.
+ */
+export function toStored(
+  hub: HubEntitlement,
+  now: number,
+  prev: StoredEntitlement | null = null,
+): StoredEntitlement {
+  const rank = hub.angemeldet ? hub.tarif.rang : FREE_RANK
   return {
     loggedIn: hub.angemeldet,
+    hasAccount: hub.angemeldet || (prev?.hasAccount ?? false),
     email: hub.angemeldet ? hub.email : null,
-    tierKey: rank > 0 ? hub.tarif.key : 'free',
-    tierName: rank > 0 ? hub.tarif.name : '',
+    tierKey: rank > FREE_RANK ? hub.tarif.key : 'free',
+    tierName: rank > FREE_RANK ? hub.tarif.name : '',
     rank,
-    validUntil: rank > 0 && hub.gueltigBis ? Date.parse(hub.gueltigBis) : null,
+    validUntil: rank > FREE_RANK && hub.gueltigBis ? Date.parse(hub.gueltigBis) : null,
     checkedAt: now,
   }
 }
@@ -131,23 +167,34 @@ export function storedExpiry(stored: StoredEntitlement): number {
   return stored.validUntil === null ? grace : Math.min(grace, stored.validUntil)
 }
 
-export function effectivePlan(stored: StoredEntitlement | null, now: number): EffectivePlan {
-  if (!stored) return { ...FREE, reason: 'none', checkedAt: null }
+/**
+ * Geltender Tarif. `accountRequired` = ein Hub ist konfiguriert; ohne Hub gibt
+ * es kein Konto und es gilt Gratis.
+ */
+export function effectivePlan(
+  stored: StoredEntitlement | null,
+  now: number,
+  accountRequired = true,
+): EffectivePlan {
+  const hasAccount = !accountRequired || (stored?.hasAccount ?? false)
+  if (!stored) return { ...basePlan(hasAccount), reason: 'none', checkedAt: null }
 
   const base = {
     loggedIn: stored.loggedIn,
     email: stored.email,
     checkedAt: stored.checkedAt,
   }
-  if (stored.rank === 0) {
-    return { ...FREE, ...base, reason: 'current' }
+  if (stored.rank <= FREE_RANK) {
+    return { ...basePlan(hasAccount), ...base, reason: 'current' }
   }
   // Uhr zurückgestellt (checkedAt in der Zukunft): nicht als gültig werten.
   const expiresAt = storedExpiry(stored)
   if (now >= expiresAt || stored.checkedAt > now + DAY_MS) {
     const byHub = stored.validUntil !== null && now >= stored.validUntil
     return {
-      ...FREE,
+      // Ein bezahlter Tarif setzt eine Anmeldung voraus: nach der Karenz
+      // Gratis, nie „ohne Konto“.
+      ...basePlan(true),
       ...base,
       reason: 'expired',
       validUntil: stored.validUntil,
@@ -158,6 +205,7 @@ export function effectivePlan(stored: StoredEntitlement | null, now: number): Ef
   }
   return {
     ...base,
+    hasAccount: true,
     rank: stored.rank,
     tierKey: stored.tierKey,
     tierName: stored.tierName,
@@ -175,6 +223,9 @@ export function effectivePlan(stored: StoredEntitlement | null, now: number): Ef
 // -----------------------------------------------------------------------------
 export const STORAGE_KEY = 'paks.entitlement.v1'
 
+/** Frühere Frist vor der ersten Hub-Antwort (entfallen); wird beim Start entfernt. */
+export const LEGACY_FIRST_SEEN_KEY = 'paks.firstSeen.v1'
+
 export function serializeStored(stored: StoredEntitlement): string {
   return JSON.stringify(stored)
 }
@@ -188,9 +239,10 @@ export function parseStored(raw: string | null): StoredEntitlement | null {
     return null
   }
   if (!isObject(v)) return null
-  const { loggedIn, email, tierKey, tierName, rank, validUntil, checkedAt } = v
+  const { loggedIn, hasAccount, email, tierKey, tierName, rank, validUntil, checkedAt } = v
   if (
     typeof loggedIn !== 'boolean' ||
+    (hasAccount !== undefined && typeof hasAccount !== 'boolean') ||
     (email !== null && typeof email !== 'string') ||
     typeof tierKey !== 'string' ||
     typeof tierName !== 'string' ||
@@ -200,39 +252,7 @@ export function parseStored(raw: string | null): StoredEntitlement | null {
   ) {
     return null
   }
-  return { loggedIn, email, tierKey, tierName, rank, validUntil, checkedAt }
-}
-
-// -----------------------------------------------------------------------------
-// Bevor der Hub je geantwortet hat
-// -----------------------------------------------------------------------------
-// Ein neuer Browser kennt seinen Tarif noch nicht. Damit zahlende Nutzer beim
-// ersten Start nicht gebremst werden, gilt die Fall-Grenze erst, wenn der Hub
-// einmal gültig geantwortet hat — aber höchstens bis GRACE_DAYS nach dem ersten
-// Start. Danach gilt Gratis, bis eine gültige Antwort kommt; sonst bliebe ein
-// Browser, dessen Netz die Abfrage blockiert, dauerhaft unbegrenzt.
-
-export const FIRST_SEEN_KEY = 'paks.firstSeen.v1'
-
-/** Zeitpunkt des ersten Starts aus der Ablage; null = fehlt/beschädigt. */
-export function parseFirstSeen(raw: string | null): number | null {
-  if (raw === null) return null
-  const n = Number(raw)
-  return Number.isFinite(n) && n > 0 ? n : null
-}
-
-/**
- * Bis wann gilt (ohne je eine Antwort) noch keine Fall-Grenze? null = gar
- * nicht (mehr): Antwort vorhanden, Zeitpunkt unbekannt oder abgelaufen.
- * Ein erster Start weit in der Zukunft (Uhr zurückgestellt) zählt nicht.
- */
-export function unsettledUntil(
-  stored: StoredEntitlement | null,
-  firstSeen: number | null,
-  now: number,
-): number | null {
-  if (stored !== null || firstSeen === null) return null
-  if (firstSeen > now + DAY_MS) return null
-  const until = firstSeen + GRACE_DAYS * DAY_MS
-  return now < until ? until : null
+  // Stände vor dem Merkmal: wer angemeldet war, hat ein Konto.
+  const account = typeof hasAccount === 'boolean' ? hasAccount : loggedIn
+  return { loggedIn, hasAccount: account, email, tierKey, tierName, rank, validUntil, checkedAt }
 }

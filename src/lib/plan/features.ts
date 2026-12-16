@@ -12,13 +12,26 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 // Stand Beta (2026-12): Kostenlos (0) und Plus (2) mit allen Funktionen.
 // Rang 1 ist frei für einen späteren kleineren Tarif.
 //
+// Darunter „ohne Konto“ (Rang −1, Entscheidung 2026-12-16): PAKS ist dann nur
+// eine Ansicht — keine eigenen Fälle (Grenze 0, der Nur-lesen-Mechanismus der
+// Fall-Grenze greift), keine Pakete installieren. Diesen Rang vergibt nicht
+// der Hub (der kennt nur ≥ 0), sondern PAKS selbst, solange sich in diesem
+// Browser noch niemand angemeldet hat (lib/plan/entitlement.ts).
+//
 // Bewusst NIE gesperrt (Datensicherheit): Sicherung speichern/laden,
-// Sync-Ordner, Löschen, Rückgängig. Frei für alle (Entscheidung 2026-12-16):
-// eigene Felder, freies Üben, Pakete installieren, Diashow, Markierungen.
+// Sync-Ordner, Löschen, Rückgängig. Frei auch ohne Konto: freies Üben,
+// Diashow. Ab Gratis (Entscheidung 2026-12-16): eigene Felder, Markierungen,
+// Pakete installieren.
+
+/** Rang ohne Konto: nur ansehen. */
+export const GUEST_RANK = -1
+/** Rang des Gratis-Tarifs (Konto ohne Kauf). */
+export const FREE_RANK = 0
 
 /** Bekannte Tarife, aufsteigend. Anzeigename über i18n `plan.tier.<key>`. */
 export const PLAN_TIERS = [
-  { key: 'free', rank: 0 },
+  { key: 'guest', rank: GUEST_RANK },
+  { key: 'free', rank: FREE_RANK },
   { key: 'plus', rank: 2 },
 ] as const
 
@@ -30,13 +43,16 @@ export type Feature =
   | 'inbox'
   /** Üben mit Planung (SM-2, „Fällige Fälle“); freies Üben ist frei. */
   | 'scheduledPractice'
-  /** Pakete erstellen; Installieren ist frei. */
+  /** Pakete erstellen. */
   | 'packageCreate'
+  /** Pakete installieren, aktualisieren, Gelöschte wiederherstellen; Deinstallieren ist frei. */
+  | 'packageInstall'
 
 export const FEATURE_MIN_RANK: Record<Feature, number> = {
   inbox: 2,
   scheduledPractice: 2,
   packageCreate: 2,
+  packageInstall: FREE_RANK,
 }
 
 /**
@@ -45,7 +61,8 @@ export const FEATURE_MIN_RANK: Record<Feature, number> = {
  * zählen nicht.
  */
 export const CASE_LIMITS: readonly { minRank: number; limit: number | null }[] = [
-  { minRank: 0, limit: 50 },
+  { minRank: GUEST_RANK, limit: 0 },
+  { minRank: FREE_RANK, limit: 50 },
   { minRank: 1, limit: null },
 ]
 

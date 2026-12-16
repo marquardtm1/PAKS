@@ -307,16 +307,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => flushOnLeave(() => saver.flush()), [])
 
   // Fall-Grenze des Tarifs (lib/plan). Als Ref, damit applyMutation stabil
-  // bleibt; vor der ersten Tarif-Abfrage (settled = false) keine Grenze.
-  const { plan, settled, requestLock } = usePlan()
+  // bleibt.
+  const { plan, requestLock } = usePlan()
   const caseLimitRef = useRef<number | null>(null)
   const inboxAllowedRef = useRef(false)
   const requestLockRef = useRef(requestLock)
   useEffect(() => {
-    caseLimitRef.current = settled ? ownCaseLimit(plan.rank) : null
+    caseLimitRef.current = ownCaseLimit(plan.rank)
     inboxAllowedRef.current = canUse(plan.rank, 'inbox')
     requestLockRef.current = requestLock
-  }, [plan.rank, settled, requestLock])
+  }, [plan.rank, requestLock])
 
   // Synchroner Spiegel des aktuellen Snapshots: erlaubt applyMutation, den
   // „current"-Zustand zu lesen, ohne einen Seiteneffekt im setState-Updater zu

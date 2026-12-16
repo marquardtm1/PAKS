@@ -97,3 +97,31 @@ describe('Fall-Grenze', () => {
     expect(enforceCaseLimit(prev, next, 50)).toEqual({ snapshot: next, blocked: null })
   })
 })
+
+describe('Ohne Konto (Grenze 0)', () => {
+  it('kein eigener Fall anlegbar; Paket-Fälle und Willkommens-Fall bleiben ohne Wirkung', () => {
+    const prev = snap([])
+    expect(enforceCaseLimit(prev, add(prev, ...own(1)), 0)).toEqual({ snapshot: prev, blocked: 'add' })
+    expect(enforceCaseLimit(prev, add(prev, pkg()), 0).blocked).toBeNull()
+  })
+
+  it('Willkommens-Notiz bleibt bearbeitbar, auch mit vorhandenen eigenen Fällen', () => {
+    const welcome = { ...createCase({ title: 'W' }), id: WELCOME_NOTE_ID }
+    const leer = snap([welcome])
+    expect(enforceCaseLimit(leer, edit(leer, WELCOME_NOTE_ID, { title: 'neu' }), 0).blocked).toBeNull()
+    const mitFaellen = snap([welcome, ...own(2)])
+    expect(
+      enforceCaseLimit(mitFaellen, edit(mitFaellen, WELCOME_NOTE_ID, { title: 'neu' }), 0).blocked,
+    ).toBeNull()
+  })
+
+  it('vorhandene eigene Fälle (z. B. aus einer Sicherung): nur lesen, Löschen und Tags erlaubt', () => {
+    const prev = snap(own(3))
+    const id = prev.cases[0].id
+    expect(enforceCaseLimit(prev, edit(prev, id, { title: 'neu' }), 0).blocked).toBe('edit')
+    const tags = edit(prev, id, { freeTags: ['x'] })
+    expect(enforceCaseLimit(prev, tags, 0).blocked).toBeNull()
+    const weniger = { ...prev, cases: prev.cases.slice(1) }
+    expect(enforceCaseLimit(prev, weniger, 0).blocked).toBeNull()
+  })
+})
