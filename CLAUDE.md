@@ -423,14 +423,21 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Import-Dialog:** Dateinamen-Aufteilung (Titel/Notizen) als **sichtbare** Option mit Trennzeichen + Live-Vorschau (Titel | Notiz); Wahl persistiert, teilt geladene (nicht manuell editierte) Einträge sofort neu auf (Teil von #2).
 - **Tooling/Qualität:** ESLint (`rules-of-hooks`) + Typecheck als `lint`-Script, im Build vorgeschaltet und als Pre-Commit-Hook (Husky) — nur lauffähige Stände sind committbar.
 
-### Nächste Schritte (Stand 2026-12-15)
-- v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
-- **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
+### Nächste Schritte (Stand 2026-12-16)
+- **Live auf master:** v2 und Übungsmodus seit 2026-12-14; Pakete seit 2026-12-15 (✅ Nutzertest bestanden, Merge-Checkliste unten abgearbeitet); Übersetzbarkeit, Dateien ins Fenster ziehen, Eingangsordner (#40), Änderungen von außen (#39, Teil) und Konflikt-Dialog (#37) seit 2026-12-16.
+- **Nächstes Vorhaben: Beta-Start.**
+  - **Hub-Anbindung mit Tarifen.**
+  - **Paddle-Produkt mit Gründerpreis.**
+  - **Besonderer Teil PAKS in den AGB.**
+  - **Produktseite.**
+  - **Feedbackformular.**
 - **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
-## Pakete-Merge-Checkliste (vor dem Merge nach master — master geht sofort live)
+## Pakete-Merge-Checkliste — ✅ ERLEDIGT (Pakete seit 2026-12-15 auf master)
+
+> Abgearbeitet; bleibt als Vorlage für künftige Merges nach master (master geht sofort live).
 
 1. Nutzertest der Schritte 1–7 auf `pakete` bestanden.
 2. Vor dem Merge eine **ZIP-Sicherung** des Live-Bestands speichern. Keine Migration nötig: `authoredPackages` und `personalNotes` sind additiv, ältere Stände laden unverändert.
