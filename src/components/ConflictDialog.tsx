@@ -1,19 +1,25 @@
+import { useMemo, useState } from 'react'
 import type { FileConflict } from '@/store/StoreProvider'
+import { isEmptySideOnly, onlyOnSide, type SideOnly } from '@/lib/snapshotDiff'
 import { Modal, ModalButton } from './Modal'
 import { useLocale, useT } from '@/i18n/useT'
 import { intlLocale } from '@/lib/dates'
 
+type Side = 'file' | 'local'
+
 /**
- * Konflikt-Dialog beim Verbinden eines Ordners, dessen Inhalt vom aktuellen lokalen
- * Stand abweicht (z. B. die Stick-Datei wurde an einem anderen Rechner neuer
- * gespeichert). Zeigt beide Seiten mit Fallzahl + Speicherzeit und hebt die
- * neuere hervor, damit der Nutzer informiert entscheidet. Bewusst KEIN
- * automatisches Mergen — eine Seite gewinnt; die andere geht verloren, daher der
- * ausdrückliche Backup-Hinweis.
+ * Konflikt-Dialog (Backlog #37): Ordner-Stand und Browser-Stand als zwei
+ * anklickbare Karten. Keine ist vorausgewählt — die Wahl ersetzt den anderen
+ * Stand, also bewusste Entscheidung statt Default. „Übernehmen" ist gesperrt,
+ * bis eine Karte gewählt ist.
  *
- * Zweiter Anlass (`reason: 'external'`): paks.json wurde von außen geändert,
- * z. B. von einem anderen Gerät über einen Cloud-Ordner. Dann gibt es kein
- * Abbrechen — bis zur Entscheidung schreibt PAKS nicht in den Ordner.
+ * Je Karte steht, was NUR auf dieser Seite liegt (eigene Fälle, Pakete mit
+ * Fallzahl, Übungsergebnisse) und wann zuletzt geändert wurde. Ist eine Karte
+ * gewählt, steht bei der anderen rot, was dabei verloren geht.
+ *
+ * Anlässe: beim Verbinden (`reason: 'connect'`, mit Abbrechen) und wenn
+ * paks.json von außen geändert wurde (`'external'`, ohne Abbrechen — bis zur
+ * Wahl schreibt PAKS nicht in den Ordner).
  */
 export function ConflictDialog({
   conflict,
@@ -23,26 +29,36 @@ export function ConflictDialog({
   onResolve: (choice: 'file' | 'local' | 'cancel') => void
 }) {
   const t = useT()
+  const [chosen, setChosen] = useState<Side | null>(null)
+  const external = conflict.reason === 'external'
   const fileNewer = isNewer(conflict.fileSavedAt, conflict.localSavedAt)
   const localNewer = isNewer(conflict.localSavedAt, conflict.fileSavedAt)
-  const external = conflict.reason === 'external'
+  const onlyFolder = useMemo(
+    () => onlyOnSide(conflict.folder, conflict.browser),
+    [conflict.folder, conflict.browser],
+  )
+  const onlyBrowser = useMemo(
+    () => onlyOnSide(conflict.browser, conflict.folder),
+    [conflict.folder, conflict.browser],
+  )
 
   return (
     <Modal
       title={t(external ? 'sync.external.title' : 'sync.conflict.title')}
       onClose={() => onResolve('cancel')}
       dismissable={!external}
-      maxWidth={560}
+      maxWidth={620}
       footer={
         <>
           {!external && (
             <ModalButton onClick={() => onResolve('cancel')}>{t('common.cancel')}</ModalButton>
           )}
-          <ModalButton onClick={() => onResolve('local')}>
-            {t('sync.conflict.keepBrowser')}
-          </ModalButton>
-          <ModalButton variant="primary" onClick={() => onResolve('file')}>
-            {t('sync.conflict.useFolder')}
+          <ModalButton
+            variant="primary"
+            disabled={chosen === null}
+            onClick={() => chosen && onResolve(chosen)}
+          >
+            {t('sync.conflict.apply')}
           </ModalButton>
         </>
       }
@@ -52,23 +68,29 @@ export function ConflictDialog({
           {t(external ? 'sync.external.body' : 'sync.conflict.body', { name: conflict.fileName })}
         </p>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3" role="radiogroup">
           <SideCard
             label={t('sync.conflict.sideFolder')}
-            caseCount={conflict.fileCaseCount}
+            caseCount={conflict.folder.cases.length}
             savedAt={conflict.fileSavedAt}
             newer={fileNewer}
+            only={onlyFolder}
+            state={chosen === null ? 'open' : chosen === 'file' ? 'chosen' : 'lost'}
+            onChoose={() => setChosen('file')}
           />
           <SideCard
             label={t('sync.conflict.sideBrowser')}
-            caseCount={conflict.localCaseCount}
+            caseCount={conflict.browser.cases.length}
             savedAt={conflict.localSavedAt}
             newer={localNewer}
+            only={onlyBrowser}
+            state={chosen === null ? 'open' : chosen === 'local' ? 'chosen' : 'lost'}
+            onChoose={() => setChosen('local')}
           />
         </div>
 
         <p className="text-text-muted text-[12px] leading-relaxed opacity-80">
-          {t('sync.conflict.explain')}
+          {chosen === null ? t('sync.conflict.pick') : t('sync.conflict.explain')}
         </p>
       </div>
     </Modal>
@@ -80,41 +102,130 @@ function SideCard({
   caseCount,
   savedAt,
   newer,
+  only,
+  state,
+  onChoose,
 }: {
   label: string
   caseCount: number
   savedAt: string | null
   newer: boolean
+  only: SideOnly
+  /** open: noch nichts gewählt · chosen: dieser Stand gilt · lost: der andere gilt. */
+  state: 'open' | 'chosen' | 'lost'
+  onChoose: () => void
 }) {
   const t = useT()
   const locale = useLocale()
+  const lines = onlyLines(only, t)
+  const lost = state === 'lost'
+
   return (
-    <div
+    <button
+      type="button"
+      role="radio"
+      aria-checked={state === 'chosen'}
+      onClick={onChoose}
       className={[
-        'rounded-[var(--radius-card)] border p-3',
-        newer ? 'border-accent bg-accent/10' : 'border-border bg-surface-2',
+        'flex flex-col rounded-[var(--radius-card)] border-2 p-3 text-left transition-colors',
+        state === 'chosen'
+          ? 'border-accent bg-accent/10'
+          : lost
+            ? 'border-border bg-surface-2 opacity-80 hover:opacity-100'
+            : 'border-border bg-surface-2 hover:border-accent',
       ].join(' ')}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-text text-[13px] font-semibold">{label}</span>
-        {newer && (
-          <span className="text-accent text-[10px] font-semibold tracking-[0.08em] uppercase">
-            {t('sync.conflict.newer')}
-          </span>
-        )}
+        <span className="flex gap-1.5">
+          {newer && (
+            <span className="text-text-muted text-[10px] font-semibold tracking-[0.08em] uppercase">
+              {t('sync.conflict.newer')}
+            </span>
+          )}
+          {state === 'chosen' && (
+            <span className="text-accent text-[10px] font-semibold tracking-[0.08em] uppercase">
+              ✓ {t('sync.conflict.chosen')}
+            </span>
+          )}
+        </span>
       </div>
-      <div className="text-text mt-2 text-[13px]">
+      <div className="text-text-muted mt-1 text-[12px]">
+        {savedAt
+          ? t('sync.conflict.savedAt', {
+              when: formatWhen(savedAt, t('conflict.unknownDate'), locale),
+            })
+          : t('sync.conflict.savedUnknown')}
+      </div>
+      <div className="text-text-muted text-[12px]">
         {t(caseCount === 1 ? 'sync.conflict.caseOne' : 'sync.conflict.caseOther', {
           count: caseCount,
         })}
       </div>
-      <div className="text-text-muted mt-0.5 text-[12px]">
-        {savedAt
-          ? t('sync.conflict.savedAt', { when: formatWhen(savedAt, t('conflict.unknownDate'), locale) })
-          : t('sync.conflict.savedUnknown')}
+
+      <div
+        className={[
+          'mt-2.5 border-t pt-2 text-[12px]',
+          lost && lines.length > 0 ? 'border-danger text-danger' : 'border-border text-text',
+        ].join(' ')}
+      >
+        {lines.length === 0 ? (
+          <span className="text-text-muted">{t('sync.conflict.nothingOnly')}</span>
+        ) : (
+          <>
+            <div className="mb-1 font-semibold">
+              {t(lost ? 'sync.conflict.lost' : 'sync.conflict.onlyHere')}
+            </div>
+            <ul className="flex flex-col gap-0.5">
+              {lines.map((line) => (
+                <li key={line}>· {line}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
-    </div>
+    </button>
   )
+}
+
+/** Zeilen „nur hier vorhanden" in fester Reihenfolge. */
+function onlyLines(only: SideOnly, t: ReturnType<typeof useT>): string[] {
+  if (isEmptySideOnly(only)) return []
+  const lines: string[] = []
+  if (only.ownCases > 0) {
+    lines.push(
+      t(only.ownCases === 1 ? 'sync.conflict.ownCasesOne' : 'sync.conflict.ownCasesOther', {
+        count: only.ownCases,
+      }),
+    )
+  }
+  if (only.ownCasesNewer > 0) {
+    lines.push(
+      t(only.ownCasesNewer === 1 ? 'sync.conflict.ownNewerOne' : 'sync.conflict.ownNewerOther', {
+        count: only.ownCasesNewer,
+      }),
+    )
+  }
+  for (const p of only.packages) {
+    lines.push(
+      t(p.caseCount === 1 ? 'sync.conflict.packageOne' : 'sync.conflict.packageOther', {
+        name: p.name,
+        version: p.version,
+        count: p.caseCount,
+      }) +
+        (p.otherVersion
+          ? t('sync.conflict.packageOtherVersion', { version: p.otherVersion })
+          : ''),
+    )
+  }
+  if (only.reviews > 0) {
+    lines.push(
+      t(only.reviews === 1 ? 'sync.conflict.reviewsOne' : 'sync.conflict.reviewsOther', {
+        count: only.reviews,
+      }),
+    )
+  }
+  return lines
 }
 
 /** ISO-Zeitstempel als Datum + Uhrzeit in der Sprache der Oberfläche (`unknown` bei ungültigem Wert). */

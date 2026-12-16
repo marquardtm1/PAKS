@@ -365,7 +365,9 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - **Optionaler Timer:** zeigt an, **wie viel Zeit bis zum nächsten Bild** bleibt (z. B. als Restzeit/Fortschrittsanzeige); ein-/ausschaltbar.
 - Zusammenhang: gehört zur Lern-Engine (#5 Shuffle, #6 SM-2, #11 Quiz) — bei der Überarbeitung mitdenken.
 
-### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ❌ OFFEN
+### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ✅ ERLEDIGT (Branch `i18n`, 2026-12-16, nicht gemergt)
+> **Stand:** umgesetzt in `ConflictDialog` + `lib/snapshotDiff.ts` (`onlyOnSide`, getestet). `FileConflict` trägt jetzt beide Stände (`folder`, `browser`) statt Fallzahlen. Je Karte: zuletzt geändert, Fälle insgesamt, „Nur hier vorhanden:" = eigene Fälle, die drüben fehlen · eigene Fälle, die hier später bearbeitet wurden · Pakete nur hier oder in anderer Version (mit Fallzahl) · Übungsergebnisse nur hier (Abgleich über den Zeitstempel der Antwort). Ist eine Karte gewählt, steht bei der anderen rot „Geht beim Übernehmen verloren:". „Abbrechen" nur beim Verbinden (`reason: 'connect'`); bei Änderungen von außen (#39) gibt es keins. Die Planung unten ist historisch.
+
 `ConflictDialog` (Ordner-Stand ↔ Browser-Stand) auf eine eindeutige Auswahl umbauen:
 - **Ordner-Stand und Browser-Stand als zwei anklickbare Karten** (mit Fallzahl + Speicherzeit, „neuer"-Hinweis wie bisher).
 - Darunter nur **„Abbrechen"** und **„Übernehmen"**; „Übernehmen" ist **gesperrt, bis eine Karte gewählt** ist.
@@ -381,7 +383,7 @@ Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Ve
 
 ### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — 🟡 TEILWEISE
 Der Nutzer legt den Sync-Ordner (Weg B) in einen Cloud-Ordner; der Dienst gleicht zwischen seinen Geräten ab — **auf seine Verantwortung**. PAKS selbst spricht weiterhin mit keinem Server (kein eigener Cloud-Sync, siehe Datenschutz). Funktioniert grundsätzlich schon mit v2; damit es robust wird:
-- ✅ **Änderungen von außen erkennen** (Branch `i18n`, 2026-12-16): beim Zurückkehren ins Fenster (Fokus/`visibilitychange`, entprellt) prüft `checkExternalChanges` (Store) über `FolderAdapter.readIfChangedExternally`, ob `paks.json` seit dem letzten eigenen Lesen/Schreiben geändert wurde (erst Änderungszeit/Größe, dann `savedAt`; gleicher Stand neu abgelegt zählt nicht, eigenes laufendes Schreiben auch nicht). Dann Konflikt-Dialog im Modus `reason: 'external'` (ohne Abbrechen); bis zur Wahl schreibt PAKS nicht in den Ordner. „Ordner-Stand übernehmen" liest `media/` neu ein (`FolderMediaMirror.rescan`), **leert den Rückgängig-Verlauf** (sonst überschriebe Strg+Z den fremden Stand) und schreibt sofort; „Browser-Stand behalten" überschreibt den Ordner sofort. Läuft immer **vor** der Eingangsprüfung (#40).
+- ✅ **Änderungen von außen erkennen** (Branch `i18n`, 2026-12-16): beim Zurückkehren ins Fenster (Fokus/`visibilitychange`, entprellt) prüft `checkExternalChanges` (Store) über `FolderAdapter.readIfChangedExternally`, ob `paks.json` seit dem letzten eigenen Lesen/Schreiben geändert wurde (erst Änderungszeit/Größe, dann `savedAt`; gleicher Stand neu abgelegt zählt nicht, eigenes laufendes Schreiben auch nicht). Dann Konflikt-Dialog (#37) im Modus `reason: 'external'` (ohne Abbrechen); bis zur Wahl schreibt PAKS nicht in den Ordner. Wahl des Ordner-Stands liest `media/` neu ein (`FolderMediaMirror.rescan`), **leert den Rückgängig-Verlauf** (sonst überschriebe Strg+Z den fremden Stand) und schreibt sofort; Wahl des Browser-Stands überschreibt den Ordner sofort. Läuft immer **vor** der Eingangsprüfung (#40).
 - **Konfliktkopien erkennen:** liegen im Ordner Dateien wie „paks (Konflikt).json" oder „paks (conflicted copy).json", **deutlich warnen** und zeigen, wie man sie zusammenführt.
 - **Hinweis „in Benutzung":** kleine Markierungsdatei mit Gerätename und Zeitpunkt; ein zweites Gerät warnt, solange sie frisch ist.
 - **Hilfe-Text:** Ordner auf „immer auf diesem Gerät behalten" stellen; nur **ein Gerät gleichzeitig**; **private Felder liegen unverschlüsselt beim Cloud-Anbieter**; auf verwalteten Klinik-PCs nicht verfügbar.
@@ -395,6 +397,19 @@ Unterordner **`Eingang`** im Sync-Ordner (fester Name, Teil der Daten, sprachuna
 - **Abbrechen:** Dateien bleiben und gelten für die Sitzung als zurückgestellt (öffnen sich erst mit einer neuen Datei wieder; über die Seitenleiste jederzeit).
 - **Rückgängig** eines Eingangs-Imports legt die gelöschten Dateien aus dem Bild-Speicher in den Eingang zurück (gleicher Name, sonst „name (2).ext"; identische nicht doppelt), **Wiederherstellen** entfernt sie wieder (nur unverändert). Umgesetzt als `MutationOptions.undoEffect`.
 - **Seitenleiste:** „Eingang (N)" unter „Hinzufügen", nur bei aktivem Eingang und N > 0. **Einstellung** „Eingangsordner prüfen" (`settings.inboxEnabled`, Standard an) unter „Mit Ordner synchronisieren".
+
+### 41. Stapel: Bildfolgen durchblättern wie am PACS — ❌ OFFEN (nur Backlog)
+Ein Fall als **Stapel aus Einzelbildern** (Schichten), durchblätterbar wie am PACS. **Abgrenzung:** keine DICOM-Stacks (siehe „Was dieses Projekt NICHT ist") — Quelle sind gewöhnliche Bild-/Videodateien (z. B. PNG-Einzelbildexport aus dem PACS, anonymisiert), keine DICOM-Header. Passt zum Datenmodell: `Case.items` ist bereits eine Bildfolge.
+- **Import:**
+  - **Einzelbilder als Stapel** (Mehrfach-Import → ein Fall), **Sortierung nach Dateiname**, **gemeinsamer Zuschnitt** auf dem ersten Bild für alle Schichten.
+  - **Videos optional „In Stapel umwandeln"** beim Import: **bildgenau in Einzelbilder zerlegen (WebCodecs)**, danach ein normaler Stapel.
+  - **Hinweis in der Oberfläche:** Einzelbild-Export aus dem PACS ist für feine Anatomie besser als verlustbehafteter Video-Export.
+- **Bedienung wie am PACS** — in **Großansicht, Übung und Diashow**:
+  - **Mausrad** blättert bei Stapel-Fällen durch die Schichten; **Fallwechsel über die Pfeiltasten**; **Strg+Rad zoomt** weiterhin.
+  - Zwei Werkzeuge fürs Ziehen: **„Blättern"** (Standard bei Stapeln) und **„Verschieben"** (bei Zoom).
+  - **Schichtanzeige „12 / 48"** und **Schieberegler**.
+- **Eingebettet in scrollende Bereiche** (z. B. Vorschau im Formular): Blättern erst **nach Klick in den Stapel** aktivieren (wie bei Radiopaedia), damit das Mausrad sonst die Seite scrollt.
+- **Annotationen pro Schicht** (hängen ohnehin am `MediaItem`).
 
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
@@ -440,7 +455,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
   | `fileStatus 'connected'` / `'needs-reconnect'` | Synchronisiert / Nicht synchronisiert | – |
   | Weg A: ZIP-Sicherung (`saveBackup`, inkl. `QuickBackupButton`) | **Sicherung speichern** (Datei `paks-sicherung-<Datum>.zip`) | Download-Pfeil |
   | Weg A: Sicherung laden (`loadBackup`) | **Sicherung laden** | Upload-Pfeil |
-  | Ordner-Stand übernehmen (Konflikt) | Ordner-Stand übernehmen / Browser-Stand behalten | – |
+  | Konflikt-Dialog (`ConflictDialog`) | Karten **Ordner-Stand** / **Browser-Stand** · Knopf **Übernehmen** | – |
   | IndexedDB-Spiegel | „im Browser" | – |
   | `createPackage` / `planInstall`+`applyInstall` / `PackageManager` | **Paket erstellen** · **Paket installieren** · Einstellungen → **Pakete** | – |
 

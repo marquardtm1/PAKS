@@ -60,9 +60,10 @@ export type FileSaveState = 'idle' | 'saving' | 'saved' | 'error'
 export type ConflictChoice = 'file' | 'local' | 'cancel'
 
 /**
- * Daten für den Konflikt-Dialog: beide Seiten mit Fallzahl + Speicherzeit, damit
- * der Nutzer informiert entscheidet, welche Seite gewinnt (savedAt zeigt, welche
- * neuer ist). localSavedAt kann null sein, wenn lokal noch nichts gespeichert war.
+ * Daten für den Konflikt-Dialog: beide Stände + Speicherzeit, damit der Nutzer
+ * informiert entscheidet, welche Seite gewinnt — der Dialog zeigt je Seite, was
+ * nur dort liegt (lib/snapshotDiff). localSavedAt kann null sein, wenn lokal noch
+ * nichts gespeichert war.
  */
 export interface FileConflict {
   /**
@@ -71,9 +72,11 @@ export interface FileConflict {
    */
   reason: 'connect' | 'external'
   fileName: string
-  fileCaseCount: number
+  /** Stand im Ordner. */
+  folder: Snapshot
   fileSavedAt: string
-  localCaseCount: number
+  /** Stand im Browser. */
+  browser: Snapshot
   localSavedAt: string | null
 }
 
@@ -610,9 +613,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const choice = await askConflict({
           reason: 'connect',
           fileName: dir.name,
-          fileCaseCount: folderSnap.cases.length,
+          folder: folderSnap,
           fileSavedAt: folderSnap.savedAt,
-          localCaseCount: current.cases.length,
+          browser: current,
           localSavedAt: localSavedAtRef.current,
         })
         if (choice === 'cancel') return false
@@ -824,9 +827,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         choice = await askConflict({
           reason: 'external',
           fileName: adapter.dir.name,
-          fileCaseCount: external.cases.length,
+          folder: external,
           fileSavedAt: external.savedAt,
-          localCaseCount: current.cases.length,
+          browser: current,
           localSavedAt: localSavedAtRef.current,
         })
       } finally {
