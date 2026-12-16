@@ -33,6 +33,9 @@ import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
 import { DuplicatesModal } from './DuplicatesModal'
+import { WindowFileDrop } from './WindowFileDrop'
+import { isAnyModalOpen } from './modalStack'
+import { planFileDrop } from '@/lib/fileDrop'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
@@ -69,6 +72,8 @@ export function AppShell() {
   // Neuanlegen öffnet das Formular auf dem Default-Register (Bild); andere
   // Register sind im Modal per Tab erreichbar.
   const [addOpen, setAddOpen] = useState(false)
+  // Aus dem Fenster abgelegte Datei, mit der das Formular öffnet (sonst leer).
+  const [addDrop, setAddDrop] = useState<{ file: File; register: 'case' | 'video' } | null>(null)
   // Vollbild-Ansicht: Position im aktuellen Betrachtungs-Set (nicht Fall-ID,
   // damit Pfeil-Navigation direkt darauf arbeitet). `viewerMode` legt fest, ob
   // dieses Set das ganze gefilterte Set ist oder nur die Auswahl (Doppelklick
@@ -80,6 +85,8 @@ export function AppShell() {
   const [editCase, setEditCase] = useState<Case | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
+  const [importFiles, setImportFiles] = useState<File[]>([])
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
@@ -300,6 +307,34 @@ export function AppShell() {
     addCase(createCase(data))
   }
 
+  // Dateien aus dem Explorer ins Fenster abgelegt: eine Bild-/Videodatei →
+  // Formular, mehrere Bilder → Import-Dialog, sonst Hinweis.
+  const handleWindowFiles = (files: File[]) => {
+    const plan = planFileDrop(files)
+    if (plan.kind === 'reject') {
+      setToast({
+        text: t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'),
+        id: Date.now(),
+      })
+      return
+    }
+    if (plan.kind === 'form') {
+      setAddDrop({ file: plan.file, register: plan.register })
+      setAddOpen(true)
+    } else {
+      setImportFiles(plan.files)
+      setImportOpen(true)
+    }
+    const skipped = plan.rejected + (plan.kind === 'import' ? plan.skippedVideos : 0)
+    if (skipped > 0) {
+      setToast({
+        text:
+          skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
+        id: Date.now(),
+      })
+    }
+  }
+
   // Batch-Import: alle neuen Fälle in EINEM applyMutation einfügen (ein Persist).
   const handleBatchImport = (inputs: NewCaseInput[]) => {
     if (!inputs.length) return
@@ -492,8 +527,14 @@ export function AppShell() {
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
             }
-            onAddCase={() => setAddOpen(true)}
-            onOpenImport={() => setImportOpen(true)}
+            onAddCase={() => {
+              setAddDrop(null)
+              setAddOpen(true)
+            }}
+            onOpenImport={() => {
+              setImportFiles([])
+              setImportOpen(true)
+            }}
             onInstallPackage={() => setPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
@@ -542,12 +583,16 @@ export function AppShell() {
 
       {addOpen && (
         <CaseFormModal
-          mode="case"
+          mode={addDrop?.register ?? 'case'}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          initialFile={addDrop?.file}
           onSubmit={handleCreate}
-          onClose={() => setAddOpen(false)}
+          onClose={() => {
+            setAddOpen(false)
+            setAddDrop(null)
+          }}
         />
       )}
 
@@ -721,8 +766,12 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           settings={snapshot.settings}
           updateSettings={updateSettings}
+          initialFiles={importFiles}
           onImport={handleBatchImport}
-          onClose={() => setImportOpen(false)}
+          onClose={() => {
+            setImportOpen(false)
+            setImportFiles([])
+          }}
         />
       )}
 
@@ -753,6 +802,17 @@ export function AppShell() {
           onClose={() => setSlideshowCases(null)}
         />
       )}
+
+      <WindowFileDrop
+        isBlocked={() =>
+          isAnyModalOpen() ||
+          viewerIndex !== null ||
+          slideshowCases !== null ||
+          practiceRun !== null ||
+          practiceViewer !== null
+        }
+        onDropFiles={handleWindowFiles}
+      />
 
       {toast && (
         <div

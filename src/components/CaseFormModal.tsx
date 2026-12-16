@@ -180,6 +180,7 @@ export function CaseFormModal({
   initial,
   packageName,
   personalNote = '',
+  initialFile,
   onSubmit,
   onClose,
 }: {
@@ -196,6 +197,12 @@ export function CaseFormModal({
   packageName?: string
   /** Eigene Notiz zum Paket-Fall (eigene Ebene neben dem Fall). */
   personalNote?: string
+  /**
+   * Neuanlegen mit bereits gewählter Datei (aus dem Fenster abgelegt): wird beim
+   * Öffnen wie eine in die Ablagefläche gezogene Datei übernommen (Bild →
+   * Bild-Register, Video → Video-Register „einbetten").
+   */
+  initialFile?: File
   onSubmit: (data: NewCaseInput, personalNote?: string) => void
   onClose: () => void
 }) {
@@ -320,7 +327,7 @@ export function CaseFormModal({
 
   // Videodatei EINBETTEN: ganze Datei im Bild-Speicher ablegen (videoData)
   // + Standbild als Vorschau extrahieren. Vor dem Einbetten großer Dateien
-  // deutlich warnen (Datendatei/Export). Der Nutzer kann trotzdem fortfahren.
+  // deutlich warnen (Browser, Sync-Ordner, Sicherung). Der Nutzer kann trotzdem fortfahren.
   async function handleEmbedVideoFile(file: File | undefined | null) {
     if (!file || !file.type.startsWith('video/')) return
     if (file.size > EMBED_WARN_BYTES) {
@@ -375,6 +382,18 @@ export function CaseFormModal({
       setExtracting(false)
     }
   }
+
+  // Vorab übergebene Datei genau einmal übernehmen (StrictMode ruft Effekte
+  // in der Entwicklung doppelt auf — der Ref verhindert doppeltes Ablegen).
+  const initialFileTaken = useRef(false)
+  useEffect(() => {
+    if (!initialFile || initialFileTaken.current) return
+    initialFileTaken.current = true
+    if (initialFile.type.startsWith('video/')) void handleEmbedVideoFile(initialFile)
+    else void handleFile(initialFile)
+    // Nur beim Öffnen; die Handler lesen ausschließlich Einstellungen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Strg+V: landet IMMER in der ausgewählten Ablagefläche; ist keine
   // ausgewählt, in der Standardfläche des Modus (Bild-Register → Bild; Video-

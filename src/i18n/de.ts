@@ -417,9 +417,9 @@ export const de = {
   'tagGroup.deleteGroupConfirm': 'Gruppe „{name}" löschen? Die Zuordnung wird aus allen Fällen entfernt.',
   'tagGroup.deleteValueConfirm': 'Wert „{value}" löschen? Die Zuordnung wird aus allen Fällen entfernt.',
 
-  // ── Datendatei-Format (paks.json)
+  // ── Format des Stands (paks.json)
   'format.error.invalidJson': 'Datei ist kein gültiges JSON.',
-  'format.error.notPaks': 'Keine PAKS-Datendatei (Erkennungsmarke fehlt).',
+  'format.error.notPaks': 'Keine PAKS-Datei (Erkennungsmarke fehlt).',
   'format.error.newer': 'Datei stammt aus einer neueren PAKS-Version (Format {version}). Bitte App aktualisieren.',
   'format.error.older': 'Datei stammt aus einer älteren PAKS-Version (Format {version}) und kann nicht mehr geladen werden.',
 
@@ -442,6 +442,12 @@ export const de = {
   'app.slideshowNoImagesSelection': 'Keine Bilder in der Auswahl für die Diashow.',
   'app.slideshowNoImagesView': 'Keine Bilder im aktuellen Set für die Diashow.',
   'app.sidebarResize': 'Breite der Seitenleiste anpassen',
+  'app.dropFilesHere': 'Dateien hier ablegen',
+  'app.dropFilesHint': 'Ein Bild oder Video → neuer Fall · mehrere Bilder → Import',
+  'app.dropRejected': 'Nur Bild- und Videodateien lassen sich ablegen.',
+  'app.dropVideosOneByOne': 'Videos bitte einzeln ablegen — der Import nimmt nur Bilder an.',
+  'app.dropSkippedOne': '1 Datei übergangen — abgelegt werden können Bilder und Videos, Videos nur einzeln.',
+  'app.dropSkippedOther': '{count} Dateien übergangen — abgelegt werden können Bilder und Videos, Videos nur einzeln.',
 
   // ── Kopfzeile & „Über PAKS"
   'header.subtitle': 'Personal Archive & Knowledge System',
@@ -523,7 +529,7 @@ export const de = {
   'caseForm.embedLabel': 'Videodatei einbetten',
   'caseForm.embedding': 'Video wird eingebettet …',
   'caseForm.embedZoneNote':
-    'Bleibt lokal. Große Videos (> 50 MB) vergrößern die Datendatei spürbar — dann lieber „Per Pfad referenzieren".',
+    'Bleibt lokal. Große Videos (> 50 MB) belegen viel Platz im Browser, im Sync-Ordner und in jeder Sicherung — dann lieber „Per Pfad referenzieren".',
   'caseForm.embedThumbnailFailed':
     'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
   'caseForm.referenceLabel': 'Videodatei → Vorschaubild',

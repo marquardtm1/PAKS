@@ -1,8 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useT } from '@/i18n/useT'
-
-/** Offene Modals in Öffnungsreihenfolge — Esc gilt nur dem obersten. */
-const openModals: object[] = []
+import { openModals } from './modalStack'
 
 /**
  * Generischer Modal-Rahmen: abgedunkeltes Overlay, Panel mit Kopfzeile +

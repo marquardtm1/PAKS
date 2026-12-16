@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Settings, TagGroup } from '@/lib/types'
 import { uid } from '@/lib/id'
 import { cleanFilename, splitFilename } from '@/lib/image'
@@ -45,6 +45,7 @@ export function BatchImportModal({
   tagGroups,
   settings,
   updateSettings,
+  initialFiles,
   onImport,
   onClose,
 }: {
@@ -52,6 +53,8 @@ export function BatchImportModal({
   settings: Settings
   /** Aufteilungs-Wahl persistieren (gemerkt für den nächsten Import). */
   updateSettings: (patch: Partial<Settings>) => void
+  /** Bereits gewählte Dateien (aus dem Fenster abgelegt), beim Öffnen übernommen. */
+  initialFiles?: readonly File[]
   onImport: (cases: NewCaseInput[]) => void
   onClose: () => void
 }) {
@@ -61,7 +64,7 @@ export function BatchImportModal({
   const [dragOver, setDragOver] = useState(false)
   const t = useT()
 
-  async function addFiles(fileList: FileList | null | undefined) {
+  async function addFiles(fileList: FileList | readonly File[] | null | undefined) {
     if (!fileList) return
     const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'))
     if (!files.length) return
@@ -90,6 +93,16 @@ export function BatchImportModal({
     setItems((prev) => [...prev, ...newItems])
     setBusy(false)
   }
+
+  // Vorab übergebene Dateien genau einmal übernehmen (StrictMode-sicher).
+  const initialTaken = useRef(false)
+  useEffect(() => {
+    if (!initialFiles?.length || initialTaken.current) return
+    initialTaken.current = true
+    void addFiles(initialFiles)
+    // Nur beim Öffnen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Aufteilungs-Wahl ändern: persistieren (für den nächsten Import gemerkt) UND
   // bereits geladene, noch NICHT manuell editierte Einträge sofort neu aufteilen,

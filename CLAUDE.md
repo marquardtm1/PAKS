@@ -109,7 +109,7 @@ Nutzer definiert selbst Tag-Gruppen:
 ### 2. Import des eigenen Bestands (hohe Priorität — erster echter Nutzen) — ✅ WEITGEHEND ERLEDIGT
 Ordner mit bereits benannten, getaggten Screenshots auf einmal einlesen. Dateiname → Titel. Das aktiviert brachliegende Sammlungen (der akute Schmerzpunkt) und liefert sofort Wert beim ersten Start.
 
-> **Stand:** Mehrfach-Upload / Drag&Drop erledigt; Dateiname→Titel inkl. konfigurierbarem Aufteilen (Titel + Notizen, Trennzeichen wählbar, Settings). Datei-Datum (`fileModified`) wird beim Import mitgespeichert. **Offen:** echtes *Ordner*-Einlesen (Verzeichnis-Picker) — aktuell nur Mehrfach-Dateiauswahl.
+> **Stand:** Mehrfach-Upload / Drag&Drop erledigt; **Dateien aus dem Explorer direkt ins Fenster ziehen** (`WindowFileDrop` + `lib/fileDrop.ts`): Fläche „Dateien hier ablegen", eine Bild-/Videodatei → Fall-Formular (Video: Register Video, einbetten), mehrere Bilder → Import-Dialog (Videos daneben bleiben liegen, mehrere Videos allein → Hinweis „einzeln ablegen"), andere Dateitypen → Hinweis; interne Drags (eigene MIME-Typen) unberührt; bei offenem Dialog/Großansicht/Diashow/Übung greift nur dessen Ablagefläche, sonst wird das Ablegen gesperrt (Browser öffnet die Datei nie anstelle der App); Dateiname→Titel inkl. konfigurierbarem Aufteilen (Titel + Notizen, Trennzeichen wählbar, Settings). Datei-Datum (`fileModified`) wird beim Import mitgespeichert. **Offen:** echtes *Ordner*-Einlesen (Verzeichnis-Picker) — aktuell nur Mehrfach-Dateiauswahl.
 
 ### 3. Datendatei & Geräte-Übertragung (Weg B + Fallback) — ✅ ERLEDIGT (v2: Ordner statt Datei)
 

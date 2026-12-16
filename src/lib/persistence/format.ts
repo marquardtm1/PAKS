@@ -107,7 +107,7 @@ export function createEmptySnapshot(): Snapshot {
   }
 }
 
-/** Fehler beim Lesen/Parsen einer Datendatei — von der UI abfangbar. */
+/** Fehler beim Lesen/Parsen eines Stands (paks.json) — von der UI abfangbar. */
 export type SnapshotFormatErrorCode = 'invalid-json' | 'not-paks' | 'newer' | 'older'
 
 export class SnapshotFormatError extends Error {
@@ -163,7 +163,7 @@ export function deserialize(raw: string): Snapshot {
 /** Wie deserialize(), aber für bereits geparste Objekte (z. B. aus IndexedDB). */
 export function fromParsed(parsed: unknown): Snapshot {
   if (!isRecord(parsed) || parsed.magic !== SNAPSHOT_MAGIC) {
-    throw new SnapshotFormatError('not-paks', 'Keine PAKS-Datendatei (Erkennungsmarke fehlt).')
+    throw new SnapshotFormatError('not-paks', 'Keine PAKS-Datei (Erkennungsmarke fehlt).')
   }
   const version =
     typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 0
