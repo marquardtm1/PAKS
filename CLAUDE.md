@@ -74,6 +74,17 @@ Branch `pakete` (Dezember 2026). Ein Paket bündelt eigene Fälle (oder nur Feld
 
 ---
 
+## Konto & Tarif (Beta, Branch `beta`)
+
+Seit dem Beta-Start (Dezember 2026) hat PAKS ein **freiwilliges** Konto über den Hub (Monorepo `neurorad-strukturen-app`, `apps/hub`, my.…). Gratis läuft ohne Anmeldung. Fälle, Bilder und Lernstand verlassen den Browser weiterhin nie; nach außen geht nur die Tarifabfrage.
+
+- **Hub-Abfrage (`lib/plan/hubClient.ts`):** `GET <VITE_HUB_URL>/api/paks/berechtigung` mit `credentials: 'include'` (gemeinsames Session-Cookie der Domain). Nur eine gültige 200-Antwort zählt; 503, kein Netz, CORS-Sperre → „unbekannt“, nie „abgemeldet“. Anmelden = Seitenwechsel zu `/login?redirect=…`, Abmelden = POST-Formular an `/abmelden`. Ohne `VITE_HUB_URL` kein Konto (nur Gratis). Im Hub muss `NEXT_PUBLIC_PRODUCT_URLS` `paks=<PAKS-Adresse>` enthalten (CORS).
+- **Stand und Karenz (`lib/plan/entitlement.ts`, rein, getestet):** letzte erfolgreiche Antwort in `localStorage` (`paks.entitlement.v1`), **nicht** im Snapshot (geht nicht mit Sicherung/Sync-Ordner mit). Geltender Rang: „nicht angemeldet“ → sofort 0; sonst bis **14 Tage** nach der letzten Prüfung, höchstens bis `gueltigBis` (Beta-Freischaltung). Danach 0 — gelöscht wird nie etwas.
+- **Sperr-Matrix (`lib/plan/features.ts`):** einzige Stelle für Tarif-Regeln. `PLAN_TIERS` (Kostenlos 0, Plus 2; Rang 1 frei), `FEATURE_MIN_RANK` (`customFields`, `inbox`, `scheduledPractice`, `packageCreate` → Plus), `CASE_LIMITS` (Gratis 50 eigene Fälle; Paket-Fälle und Willkommens-Fall zählen nicht). Weitere Tarife = nur Konfiguration. Nie gesperrt: Sicherung, Sync-Ordner, Löschen, Rückgängig.
+- **Oberfläche:** `PlanProvider` (außen um `StoreProvider`), `usePlan()` / `useCan(feature)` aus `store/planContext.ts`. Abfrage beim Start und bei Rückkehr ins Fenster (höchstens alle 15 Min.).
+- **Grenze über dem Limit (geplant, Schritt 2):** an der Grenze keine neuen eigenen Fälle; darüber nur lesen (gesperrt: anlegen, Inhalt ändern; erlaubt: Löschen, Tags, eigene Notiz, Üben, Sicherung, Sync-Ordner). Ganze Stände (`replaceAll`) bleiben erlaubt.
+- **Vor dem Merge nach master:** Der Hub mit `/api/paks/berechtigung` muss live sein und `VITE_HUB_URL` in der Hosting-Umgebung gesetzt — sonst wären nach Schritt 2 alle Bestandsnutzer auf 50 Fälle begrenzt.
+
 ## Aktueller Stand
 
 Ein funktionierender Prototyp existiert als einzelne HTML-Datei (`radlearn_prototype.html`). Dieser enthält:
@@ -411,6 +422,9 @@ Ein Fall als **Stapel aus Einzelbildern** (Schichten), durchblätterbar wie am P
 - **Eingebettet in scrollende Bereiche** (z. B. Vorschau im Formular): Blättern erst **nach Klick in den Stapel** aktivieren (wie bei Radiopaedia), damit das Mausrad sonst die Seite scrollt.
 - **Annotationen pro Schicht** (hängen ohnehin am `MediaItem`).
 
+### 42. Symbolleiste mit wenigen Gruppen, Seitenleiste nur zum Filtern — ❌ OFFEN (erst nach dem ersten Beta-Feedback)
+Funktionen in einer **Symbolleiste** mit wenigen Gruppen bündeln: **Fälle hinzufügen · Lernen · Pakete · Sicherung**. Die **Seitenleiste** dient danach **nur noch zum Filtern** (Typ, Eigenschaften, Kategorien, Herkunft). Bewusst erst nach dem ersten Beta-Feedback angehen (Entscheidung Nutzer, 2026-12-16).
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
@@ -425,7 +439,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 
 ### Nächste Schritte (Stand 2026-12-16)
 - **Live auf master:** v2 und Übungsmodus seit 2026-12-14; Pakete seit 2026-12-15 (✅ Nutzertest bestanden, Merge-Checkliste unten abgearbeitet); Übersetzbarkeit, Dateien ins Fenster ziehen, Eingangsordner (#40), Änderungen von außen (#39, Teil) und Konflikt-Dialog (#37) seit 2026-12-16.
-- **Nächstes Vorhaben: Beta-Start.**
+- **Nächstes Vorhaben: Beta-Start** (Plan und Entscheidungen 2026-12-16; siehe „Konto & Tarif“). Hub-Seite auf Branch `paks-beta` im Monorepo: Tarife + `tier_prices`, Berechtigungsauskunft, `/abmelden`, Admin „Beta-Zugang“ erledigt; Kaufseite wartet auf die Rechtstexte. PAKS-Seite auf Branch `beta`, Reihenfolge: (1) `lib/plan` + Hub-Abfrage/Karenz ✅ · (2) Fall-Grenze in `applyMutation` + Sperr-Popover · (2b) **Einstellungen in Tabs gliedern:** Darstellung · Kategorien · Felder · Üben · Daten & Sicherung (Sync-Ordner, Eingang, Sicherung) · Pakete · Konto · Rechtliches · (3) Kontobereich im Tab „Konto“ · (4) Beta-Abzeichen, Feedback-Link (`VITE_FEEDBACK_URL`, Tally), Sicherungs-Erinnerung nach 7 Tagen, Rechtslinks im Tab „Rechtliches“.
   - **Hub-Anbindung mit Tarifen.**
   - **Paddle-Produkt mit Gründerpreis.**
   - **Besonderer Teil PAKS in den AGB.**
