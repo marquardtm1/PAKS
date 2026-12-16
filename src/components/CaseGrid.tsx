@@ -2,6 +2,7 @@ import type { Case, FieldDef, SortDir, SortKey, TagGroup } from '@/lib/types'
 import type { PersonalNotes } from '@/lib/filter'
 import { CaseCard } from './CaseCard'
 import type { TagDragData } from '@/lib/dnd'
+import { useT } from '@/i18n/useT'
 
 export type ViewMode = 'grid' | 'list'
 
@@ -62,6 +63,7 @@ export function CaseGrid({
   packageNames: Map<string, string>
   personalNotes: PersonalNotes
 }) {
+  const t = useT()
   // Klick in den leeren Bereich (nicht auf Kachel oder Toolbar) hebt die Auswahl auf.
   function handleBackgroundClick(e: React.MouseEvent) {
     const target = e.target as HTMLElement
@@ -86,11 +88,11 @@ export function CaseGrid({
           {cases.length}
           <span className="@max-[420px]:hidden">
             {' '}
-            {cases.length === 1 ? 'Fall' : 'Fälle'}
+            {cases.length === 1 ? t('grid.caseWordOne') : t('grid.caseWordOther')}
           </span>
           {selectedIds.size > 0 && (
             <span className="text-accent @max-[420px]:hidden">
-              {' '}· {selectedIds.size} ausgewählt
+              {' '}· {t('grid.selected', { count: selectedIds.size })}
             </span>
           )}
         </span>
@@ -101,11 +103,11 @@ export function CaseGrid({
           type="button"
           onClick={onUndo}
           disabled={!canUndo}
-          title={canUndo ? 'Rückgängig (Strg+Z)' : 'Nichts rückgängig zu machen'}
+          title={canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
           className="bg-surface-2 border-border text-text hover:border-accent inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:border-[color:var(--color-border)]"
         >
           <UndoIcon />
-          <span className="@max-[560px]:hidden">Rückgängig</span>
+          <span className="@max-[560px]:hidden">{t('grid.undo')}</span>
         </button>
 
         {/* Wiederherstellen (Strg+Y / Strg+Shift+Z) — inaktiv ohne Redo-Verlauf */}
@@ -115,20 +117,20 @@ export function CaseGrid({
           disabled={!canRedo}
           title={
             canRedo
-              ? 'Wiederherstellen (Strg+Y)'
-              : 'Nichts wiederherzustellen'
+              ? t('grid.redoTitle')
+              : t('grid.redoNothing')
           }
           className="bg-surface-2 border-border text-text hover:border-accent inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:border-[color:var(--color-border)]"
         >
           <RedoIcon />
-          <span className="@max-[560px]:hidden">Wiederherstellen</span>
+          <span className="@max-[560px]:hidden">{t('grid.redo')}</span>
         </button>
 
         <div className="mx-1 h-5 w-px shrink-0 bg-[color:var(--color-border)]" />
 
         {/* Sortierung: Schlüssel (Titel/Datum) + Richtung */}
         <span className="text-text-muted shrink-0 text-xs @max-[480px]:hidden">
-          Sortieren
+          {t('grid.sort')}
         </span>
         <div className="flex shrink-0">
           <SegButton
@@ -136,21 +138,21 @@ export function CaseGrid({
             onClick={() => onSortChange('title', sortDir)}
             rounded="left"
           >
-            Titel
+            {t('grid.sortTitle')}
           </SegButton>
           <SegButton
             active={sortKey === 'date'}
             onClick={() => onSortChange('date', sortDir)}
             rounded="right"
           >
-            Datum
+            {t('grid.sortDate')}
           </SegButton>
         </div>
         <button
           type="button"
           onClick={() => onSortChange(sortKey, sortDir === 'asc' ? 'desc' : 'asc')}
-          title={sortDir === 'asc' ? 'Aufsteigend' : 'Absteigend'}
-          aria-label="Sortierrichtung umschalten"
+          title={sortDir === 'asc' ? t('grid.sortAsc') : t('grid.sortDesc')}
+          aria-label={t('grid.sortDirToggle')}
           className="bg-surface-2 border-border text-text-muted hover:text-text hover:border-accent inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--radius-card)] border text-sm transition-colors"
         >
           {sortDir === 'asc' ? '↑' : '↓'}
@@ -162,7 +164,7 @@ export function CaseGrid({
           <ViewButton
             active={view === 'grid'}
             onClick={() => onViewChange('grid')}
-            title="Kacheln"
+            title={t('grid.viewGrid')}
             rounded="left"
           >
             <GridIcon />
@@ -170,7 +172,7 @@ export function CaseGrid({
           <ViewButton
             active={view === 'list'}
             onClick={() => onViewChange('list')}
-            title="Liste"
+            title={t('grid.viewList')}
             rounded="right"
           >
             <ListIcon />
@@ -215,16 +217,17 @@ export function CaseGrid({
 }
 
 function EmptyState({ hasAnyCases }: { hasAnyCases: boolean }) {
+  const t = useT()
   return (
     <div className="text-text-muted py-16 text-center">
       <div className="mb-3 text-5xl opacity-40">🩻</div>
       <h3 className="text-text mb-1.5 text-base">
-        {hasAnyCases ? 'Keine Treffer' : 'Noch keine Fälle'}
+        {hasAnyCases ? t('grid.emptyNoMatches') : t('grid.emptyNoCases')}
       </h3>
       <p className="text-sm">
         {hasAnyCases
-          ? 'Suchbegriff oder Filter anpassen.'
-          : 'Legen Sie Ihren ersten Fall an, um zu starten.'}
+          ? t('grid.emptyNoMatchesHint')
+          : t('grid.emptyNoCasesHint')}
       </p>
     </div>
   )

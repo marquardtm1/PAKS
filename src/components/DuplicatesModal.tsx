@@ -13,7 +13,9 @@ import {
   type DuplicateGroup,
 } from '@/lib/duplicates'
 import { leadText } from '@/lib/fields'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
+import { intlLocale } from '@/lib/dates'
+import { rich } from '@/i18n/rich'
 import { useStore } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { TagChip } from './TagChip'
@@ -106,7 +108,7 @@ export function DuplicatesModal({
   // Vollständige Titelliste der zu löschenden Fälle (für die scrollbare Bestätigung).
   const deleteTitles = resolved
     .flatMap((r) => r.others)
-    .map((o) => o.title.trim() || '(ohne Titel)')
+    .map((o) => o.title.trim() || t('duplicates.untitled'))
 
   function executeDelete() {
     applyMutation(
@@ -134,7 +136,7 @@ export function DuplicatesModal({
             .map((c) => replacements.get(c.id) ?? c),
         }
       },
-      { label: `Duplikate entfernt (${deleteCount})` },
+      { label: t('duplicates.undoLabel', { count: deleteCount }) },
     )
     onClose()
   }
@@ -143,15 +145,17 @@ export function DuplicatesModal({
 
   return (
     <Modal
-      title={confirming ? 'Löschen bestätigen' : 'Duplikate finden'}
+      title={confirming ? t('duplicates.confirmTitle') : t('duplicates.title')}
       onClose={onClose}
       maxWidth={880}
       footer={
         confirming ? (
           <div className="flex w-full items-center justify-end gap-2">
-            <ModalButton onClick={() => setConfirming(false)}>Zurück</ModalButton>
+            <ModalButton onClick={() => setConfirming(false)}>
+              {t('duplicates.back')}
+            </ModalButton>
             <ModalButton variant="primary" onClick={executeDelete}>
-              Endgültig löschen ({deleteCount})
+              {t('duplicates.deleteFinal', { count: deleteCount })}
             </ModalButton>
           </div>
         ) : showActions ? (
@@ -163,17 +167,17 @@ export function DuplicatesModal({
                 onChange={(e) => setGlobalMergeAll(e.target.checked)}
               />
               {t('duplicates.mergeAll')}
-              {anyLoss && <span className="text-accent"> (empfohlen)</span>}
+              {anyLoss && <span className="text-accent">{t('duplicates.recommended')}</span>}
             </label>
             <div className="flex gap-2">
-              <ModalButton onClick={onClose}>Abbrechen</ModalButton>
+              <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
               <ModalButton variant="primary" onClick={() => setConfirming(true)}>
-                Markierte löschen ({deleteCount})
+                {t('duplicates.deleteMarked', { count: deleteCount })}
               </ModalButton>
             </div>
           </div>
         ) : (
-          <ModalButton onClick={onClose}>Schließen</ModalButton>
+          <ModalButton onClick={onClose}>{t('common.close')}</ModalButton>
         )
       }
     >
@@ -186,37 +190,41 @@ export function DuplicatesModal({
       ) : (
         <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-xs leading-relaxed">
-          Prüft den gesamten Bestand auf <strong>bitweise identische Bilder</strong>{' '}
-          (Hash der Bilddaten). Pro Gruppe wählen Sie den Fall, der{' '}
-          <strong>behalten</strong> wird — die übrigen werden nach Bestätigung
-          gelöscht. Nie automatisch.
+          {rich(t('duplicates.intro'))}
         </p>
 
         {status === 'scanning' && (
           <div className="text-text-muted py-10 text-center text-sm">
-            Prüfe {cases.filter((c) => primaryItem(c)?.media).length} Bilder …
+            {t('duplicates.scanning', {
+              count: cases.filter((c) => primaryItem(c)?.media).length,
+            })}
           </div>
         )}
 
         {status === 'error' && (
           <div className="text-danger py-10 text-center text-sm">
-            Die Prüfung ist fehlgeschlagen (Hash-Funktion nicht verfügbar).
+            {t('duplicates.scanFailed')}
           </div>
         )}
 
         {status === 'done' && groups.length === 0 && (
           <div className="text-text py-10 text-center">
             <div className="mb-2 text-4xl opacity-40">✅</div>
-            <div className="text-sm">Keine Duplikate gefunden.</div>
+            <div className="text-sm">{t('duplicates.none')}</div>
           </div>
         )}
 
         {showActions && (
           <>
             <div className="text-text text-[13px]">
-              {groups.length} {groups.length === 1 ? 'Gruppe' : 'Gruppen'} ·{' '}
-              {deleteCount} {deleteCount === 1 ? 'Fall' : 'Fälle'} zum Löschen
-              markiert
+              {t('duplicates.summary', {
+                groups: t(groups.length === 1 ? 'duplicates.groupsOne' : 'duplicates.groupsOther', {
+                  count: groups.length,
+                }),
+                cases: t(deleteCount === 1 ? 'duplicates.casesOne' : 'duplicates.casesOther', {
+                  count: deleteCount,
+                }),
+              })}
             </div>
             <div className="flex flex-col gap-5">
               {resolved.map(({ group, keep, others, loss }, i) => (
@@ -264,8 +272,9 @@ function DeleteConfirmView({
   return (
     <div className="flex flex-col gap-3 p-5">
       <p className="text-text text-[13px]">
-        {titles.length} {titles.length === 1 ? 'Fall wird' : 'Fälle werden'}{' '}
-        gelöscht. Folgende Fälle werden entfernt:
+        {t(titles.length === 1 ? 'duplicates.confirmOne' : 'duplicates.confirmOther', {
+          count: titles.length,
+        })}
       </p>
       <div className="border-border bg-surface-2 max-h-[45vh] overflow-y-auto rounded-[var(--radius-card)] border">
         <ul className="divide-border divide-y">
@@ -279,15 +288,14 @@ function DeleteConfirmView({
       {lossGroupCount > 0 && (
         <p className="text-text-muted text-xs leading-relaxed">
           {mergedLossCount === 0
-            ? `In keiner von ${lossGroupCount} Gruppe(n) mit zusätzlichen Metadaten ` +
-              `werden diese übernommen — sie gehen verloren.`
+            ? t('duplicates.noneMerged', { total: lossGroupCount })
             : t('duplicates.mergedSummary', {
                 merged: mergedLossCount,
                 total: lossGroupCount,
               })}
         </p>
       )}
-      <p className="text-text-muted text-xs">Rückgängig per Strg+Z möglich.</p>
+      <p className="text-text-muted text-xs">{t('duplicates.undoHint')}</p>
     </div>
   )
 }
@@ -319,7 +327,7 @@ function DuplicateGroupView({
   return (
     <div className="border-border bg-surface-2 rounded-[var(--radius-card)] border p-3">
       <div className="text-text-muted mb-2.5 text-[11px] font-semibold tracking-[0.06em] uppercase">
-        Gruppe {index} · {group.cases.length} identische Bilder
+        {t('duplicates.groupHeading', { index, count: group.cases.length })}
       </div>
       <div className="flex flex-wrap gap-3">
         {group.cases.map((c) => (
@@ -349,10 +357,11 @@ function DuplicateGroupView({
             {t('duplicates.mergeGroup')}
           </label>
           <div className={merge ? 'text-text mt-1' : 'text-danger mt-1'}>
-            {merge ? '↪ Wird übernommen' : '⚠ Geht beim Löschen verloren'}:{' '}
+            {merge ? t('duplicates.lossMerged') : t('duplicates.lossDropped')}{' '}
             {loss.tags.length > 0 && (
               <>
-                Tags <span className="font-semibold">{loss.tags.join(', ')}</span>
+                {t('duplicates.lossTags')}{' '}
+                <span className="font-semibold">{loss.tags.join(', ')}</span>
                 {loss.texts && ' · '}
               </>
             )}
@@ -360,7 +369,7 @@ function DuplicateGroupView({
             {!merge && (
               <span className="text-text-muted">
                 {' '}
-                — nur beim behaltenen Fall fehlend.
+                {t('duplicates.lossOnlyKept')}
               </span>
             )}
           </div>
@@ -381,6 +390,8 @@ function DuplicateCaseCard({
   tagGroups: TagGroup[]
   onKeep: () => void
 }) {
+  const t = useT()
+  const locale = useLocale()
   const chips = caseChips(c, tagGroups)
   const coverUrl = useMediaUrl(coverHash(c))
   const fieldDefs = useStore().snapshot?.fieldDefs ?? []
@@ -406,11 +417,13 @@ function DuplicateCaseCard({
       )}
       <div className="flex flex-col gap-1.5 p-2.5">
         <div className="truncate text-[13px] font-semibold" title={c.title}>
-          {c.title || '(ohne Titel)'}
+          {c.title || t('duplicates.untitled')}
         </div>
 
         <div className="text-text-muted text-[10px]">
-          {dated ? 'Datei' : 'Hinzugefügt'}: {formatDate(dateMs)}
+          {t(dated ? 'duplicates.dateFile' : 'duplicates.dateAdded', {
+            date: formatDayDate(dateMs, locale),
+          })}
         </div>
 
         {chips.length > 0 ? (
@@ -421,7 +434,7 @@ function DuplicateCaseCard({
           </div>
         ) : (
           <div className="text-text-muted text-[10px] italic opacity-60">
-            keine Tags
+            {t('duplicates.noTags')}
           </div>
         )}
 
@@ -448,18 +461,20 @@ function DuplicateCaseCard({
             onChange={onKeep}
             className="sr-only"
           />
-          {kept ? '✓ Behalten' : 'Behalten'}
+          {kept ? t('duplicates.kept') : t('duplicates.keep')}
         </label>
         {!kept && (
-          <div className="text-danger text-center text-[10px]">wird gelöscht</div>
+          <div className="text-danger text-center text-[10px]">
+            {t('duplicates.willDelete')}
+          </div>
         )}
       </div>
     </div>
   )
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleDateString('de-DE', {
+function formatDayDate(ms: number, locale: string): string {
+  return new Date(ms).toLocaleDateString(intlLocale(locale), {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

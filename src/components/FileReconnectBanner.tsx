@@ -26,7 +26,7 @@ export function FileReconnectBanner({
   if (status !== 'needs-reconnect' && status !== 'error') return null
 
   const isError = status === 'error'
-  const name = fileName ? `„${fileName}“` : t('sync.banner.folderFallback')
+  const name = fileName ? t('storage.quotedName', { name: fileName }) : t('sync.banner.folderFallback')
 
   return (
     <div className="border-warning/40 bg-warning/10 flex items-start gap-3 border-b px-5 py-2.5 text-[13px]">

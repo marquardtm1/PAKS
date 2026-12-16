@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useT } from '@/i18n/useT'
 import { Modal } from './Modal'
 import { FileSaveIndicator } from './FileSaveIndicator'
 import { FileConnectButton } from './FileConnectButton'
@@ -18,6 +19,7 @@ import { QuickBackupButton } from './QuickBackupButton'
  * Info-Knopf (rechts): der flexible Mittelbereich (`flex-1`) ist dafür frei.
  */
 export function Header() {
+  const t = useT()
   const [infoOpen, setInfoOpen] = useState(false)
 
   return (
@@ -32,7 +34,7 @@ export function Header() {
           className="border-border hidden h-4 self-center border-l sm:block"
         />
         <span className="text-text-muted hidden text-[13px] leading-none sm:block">
-          Personal Archive &amp; Knowledge System
+          {t('header.subtitle')}
         </span>
       </div>
 
@@ -46,8 +48,8 @@ export function Header() {
       <button
         type="button"
         onClick={() => setInfoOpen(true)}
-        aria-label="Informationen zur App"
-        title="Über PAKS"
+        aria-label={t('header.infoLabel')}
+        title={t('about.title')}
         className="text-text-muted hover:text-text hover:border-accent border-border bg-surface-2 inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-colors"
       >
         <InfoIcon />
@@ -60,32 +62,33 @@ export function Header() {
 
 /** „Über PAKS" — Platzhalter-Inhalt; Texte werden später vom Urheber gefüllt. */
 function InfoModal({ onClose }: { onClose: () => void }) {
+  const t = useT()
   return (
-    <Modal title="Über PAKS" onClose={onClose} maxWidth={480}>
+    <Modal title={t('about.title')} onClose={onClose} maxWidth={480}>
       <div className="space-y-4 px-5 py-5 text-[13px] leading-relaxed">
         <div>
           <div className="text-text font-semibold">
-            PAKS – Personal Archive &amp; Knowledge System
+            {t('about.name')}
           </div>
           <p className="text-text-muted mt-1">
             {/* Platzhalter: Kurzbeschreibung der App (vom Urheber zu füllen). */}
-            Lokal-first Bild- und Wissensarchiv für eigene Fallbilder.
+            {t('about.description')}
           </p>
         </div>
 
         <div>
           <div className="text-text-muted text-[10px] font-semibold tracking-[0.1em] uppercase">
-            Urheber &amp; Copyright
+            {t('about.authorHeading')}
           </div>
           <p className="text-text mt-1">
             {/* Platzhalter: Name / Copyright-Zeile (vom Urheber zu füllen). */}
-            © {new Date().getFullYear()} Michael Marquardt. Alle Rechte vorbehalten.
+            {t('about.copyright', { year: new Date().getFullYear() })}
           </p>
         </div>
 
         <div>
           <div className="text-text-muted text-[10px] font-semibold tracking-[0.1em] uppercase">
-            Version
+            {t('about.versionHeading')}
           </div>
           <p className="text-text-muted mt-1">
             {/* Platzhalter: Versionsangabe (vom Urheber zu füllen). */}

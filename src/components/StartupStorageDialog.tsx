@@ -6,6 +6,7 @@ import { saveBackup } from '@/lib/backupActions'
 import { Modal, ModalButton } from './Modal'
 import { DownloadIcon, SyncIcon } from './StorageIcons'
 import { useT } from '@/i18n/useT'
+import { rich } from '@/i18n/rich'
 
 /**
  * Start-Dialog beim App-Öffnen, wenn KEINE lebende Datei verbunden ist (Weg B).
@@ -116,14 +117,14 @@ export function StartupStorageDialog() {
   }
 
   const closeLabel = includeDisclaimer
-    ? 'Verstanden – später / nur im Browser'
+    ? t('startup.closeFirstRun')
     : isWarning
-      ? 'Schließen'
-      : 'Später / nur im Browser'
+      ? t('common.close')
+      : t('startup.closeLater')
 
   return (
     <Modal
-      title={isWarning ? 'Daten nur im Browser gespeichert' : 'Willkommen bei PAKS'}
+      title={isWarning ? t('startup.titleWarning') : t('startup.titleWelcome')}
       onClose={close}
       maxWidth={460}
       // Erststart: nur per Knopf schließbar (Disclaimer bewusst quittieren).
@@ -139,12 +140,7 @@ export function StartupStorageDialog() {
           <div className="border-warning/40 bg-warning/10 text-text space-y-3 rounded-[var(--radius-card)] border px-3 py-2.5">
             <div className="flex items-start gap-2.5">
               <span className="shrink-0 text-base">⚠️</span>
-              <p>
-                <strong>Nur anonymisierte Bilder.</strong> Laden Sie keine
-                Patientendaten hoch (keine Namen, Geburtsdaten, IDs im Bild). Ihre
-                Daten bleiben lokal — liegen sie auf einem USB-Stick, ist ein
-                Verlust Ihr Risiko.
-              </p>
+              <p>{rich(t('startup.disclaimer'), (s) => <strong>{s}</strong>)}</p>
             </div>
             <label className="text-text flex cursor-pointer items-start gap-2 text-[12.5px] font-medium">
               <input
@@ -153,33 +149,21 @@ export function StartupStorageDialog() {
                 onChange={(e) => setConfirmed(e.target.checked)}
                 className="mt-0.5 shrink-0 accent-[color:var(--color-accent)]"
               />
-              <span>
-                Ich habe verstanden und verwende ausschließlich anonymisierte
-                Bilder (keine Patientennamen, Geburtsdaten oder IDs im Bild).
-              </span>
+              <span>{t('startup.disclaimerConfirm')}</span>
             </label>
           </div>
         )}
 
         {isWarning ? (
           <p className="text-text">
-            <span className="text-warning font-semibold">
-              {caseCount === 1 ? 'Ihr' : 'Ihre'} {caseCount}{' '}
-              {caseCount === 1 ? 'Fall liegt' : 'Fälle liegen'}{' '}
-              aktuell nur im Browser
-            </span>{' '}
-            (flüchtiger Speicher) und {caseCount === 1 ? 'geht' : 'gehen'} bei
-            „Browserdaten löschen" verloren. Sichern Sie {caseCount === 1 ? 'ihn' : 'sie'}{' '}
-            — am besten dauerhaft, indem Sie mit einem Ordner synchronisieren.
+            {rich(
+              t(caseCount === 1 ? 'startup.warningOne' : 'startup.warningOther', { count: caseCount }),
+              (s) => <span className="text-warning font-semibold">{s}</span>,
+            )}
           </p>
         ) : (
           <p className="text-text">
-            Ihre Fälle werden vollständig <strong>lokal</strong> gespeichert — kein
-            Konto, keine Cloud. Für dauerhafte Sicherung können Sie{' '}
-            <strong>mit einem Ordner synchronisieren</strong> (auf Festplatte oder
-            USB-Stick); jede Änderung landet dann sofort darin. Ohne
-            Synchronisierung liegen die Daten nur im Browser und gehen bei
-            „Browserdaten löschen" verloren.
+            {rich(t('startup.welcome'), (s) => <strong>{s}</strong>)}
           </p>
         )}
 
@@ -205,10 +189,7 @@ export function StartupStorageDialog() {
 
         {!supported && (
           <p className="text-text-muted text-[12px] leading-relaxed">
-            <strong>Mit einem Ordner synchronisieren</strong> (jede Änderung landet
-            sofort im Ordner) ist nur in Chrome oder Edge möglich. In diesem
-            Browser speichern Sie regelmäßig eine Sicherung — und stellen sie bei
-            Bedarf in den Einstellungen über „Sicherung laden" wieder her.
+            {rich(t('startup.unsupported'), (s) => <strong>{s}</strong>)}
           </p>
         )}
 
@@ -220,10 +201,11 @@ export function StartupStorageDialog() {
               onChange={(e) => setDismiss(e.target.checked)}
               className="accent-[color:var(--color-accent)]"
             />
-            Nicht mehr anzeigen
+            {t('startup.dontShowAgain')}
           </label>
         )}
       </div>
     </Modal>
   )
 }
+

@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useT } from '@/i18n/useT'
 
 export const MIN_SIDEBAR_WIDTH = 180
 export const MAX_SIDEBAR_WIDTH = 420
@@ -18,6 +19,7 @@ export function ResizableSidebar({
   onCommit: (width: number) => void
   children: ReactNode
 }) {
+  const t = useT()
   const wrapRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(
     null,
@@ -73,7 +75,7 @@ export function ResizableSidebar({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Breite der Seitenleiste anpassen"
+        aria-label={t('app.sidebarResize')}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

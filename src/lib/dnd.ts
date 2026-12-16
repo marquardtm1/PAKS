@@ -7,8 +7,9 @@ import type { DragEvent } from 'react'
  *
  * Jede Richtung hat ihren eigenen MIME-Typ. Drop-Ziele nehmen NUR den für sie
  * bestimmten Typ an: Werte nur Kachel-Drags, Kacheln nur Tag-Drags. Dateien von
- * außerhalb tragen keinen dieser Typen und werden von beiden ignoriert; Datei-
- * Drops gibt es nur in den Import-/Formular-Dialogen. Ein späteres Umsortieren
+ * außerhalb tragen keinen dieser Typen und werden von beiden ignoriert; sie
+ * landen in den Ablageflächen der Dialoge bzw. — ohne offenen Dialog — in der
+ * Fenster-Ablage (`fileDrop.ts`, `WindowFileDrop`). Ein späteres Umsortieren
  * der Seitenleiste (Backlog #14) bekommt ebenfalls einen eigenen Typ.
  */
 export const CASE_DND_MIME = 'application/x-paks-case-id'

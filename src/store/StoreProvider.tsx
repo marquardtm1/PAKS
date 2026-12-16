@@ -18,9 +18,14 @@ import {
   supportsFolderSync,
 } from '@/lib/persistence/folder'
 import { mediaService } from '@/lib/persistence/mediaService'
-import { translate } from '@/i18n/translate'
+import { openInbox } from '@/lib/persistence/inbox'
+import { normalizeLocale, translate, type Locale } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
-import type { Snapshot } from '@/lib/persistence/format'
+import {
+  SnapshotFormatError,
+  snapshotFormatErrorText,
+  type Snapshot,
+} from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import {
@@ -55,20 +60,34 @@ export type FileSaveState = 'idle' | 'saving' | 'saved' | 'error'
 export type ConflictChoice = 'file' | 'local' | 'cancel'
 
 /**
- * Daten für den Konflikt-Dialog: beide Seiten mit Fallzahl + Speicherzeit, damit
- * der Nutzer informiert entscheidet, welche Seite gewinnt (savedAt zeigt, welche
- * neuer ist). localSavedAt kann null sein, wenn lokal noch nichts gespeichert war.
+ * Daten für den Konflikt-Dialog: beide Stände + Speicherzeit, damit der Nutzer
+ * informiert entscheidet, welche Seite gewinnt — der Dialog zeigt je Seite, was
+ * nur dort liegt (lib/snapshotDiff). localSavedAt kann null sein, wenn lokal noch
+ * nichts gespeichert war.
  */
 export interface FileConflict {
+  /**
+   * connect: beim Verbinden (Abbrechen möglich). external: paks.json wurde von
+   * außen geändert (anderes Gerät, Cloud-Ordner) — eine Seite muss gewählt werden.
+   */
+  reason: 'connect' | 'external'
   fileName: string
-  fileCaseCount: number
+  /** Stand im Ordner. */
+  folder: Snapshot
   fileSavedAt: string
-  localCaseCount: number
+  /** Stand im Browser. */
+  browser: Snapshot
   localSavedAt: string | null
 }
 
+/** Sprache der Oberfläche aus dem Stand (vor dem Laden: Standard). */
+function localeOf(snapshot: Snapshot | null | undefined): Locale {
+  return normalizeLocale(snapshot?.settings.locale)
+}
+
 /** Lesbare Fehlermeldung aus einem unbekannten Fehlerwert. */
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, locale: Locale): string {
+  if (error instanceof SnapshotFormatError) return snapshotFormatErrorText(locale, error)
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -90,9 +109,7 @@ async function writeAndVerify(
     readBack.cases.length !== snapshot.cases.length ||
     readBack.tagGroups.length !== snapshot.tagGroups.length
   ) {
-    throw new Error(
-      'Überprüfung nach dem Schreiben fehlgeschlagen — paks.json ist unvollständig.',
-    )
+    throw new Error(translate(localeOf(snapshot), 'sync.verifyFailed'))
   }
 }
 
@@ -189,6 +206,19 @@ interface StoreValue {
   conflict: FileConflict | null
   /** Entscheidung im Konflikt-Dialog zurückmelden. */
   resolveConflict: (choice: ConflictChoice) => void
+  /** Der verbundene Sync-Ordner (null = nicht verbunden) — z. B. für den Eingang. */
+  syncDir: FileSystemDirectoryHandle | null
+  /**
+   * Prüfen, ob paks.json seit dem letzten Lesen/Schreiben von außen geändert
+   * wurde; dann den fremden Stand anbieten (Konflikt-Dialog), statt ihn beim
+   * nächsten Speichern zu überschreiben. Ruhig, wenn nichts verbunden ist.
+   */
+  checkExternalChanges: () => Promise<void>
+  /**
+   * Den aktuellen Stand sofort (ohne Verzögerung) speichern. true, wenn er im
+   * verbundenen Sync-Ordner angekommen ist.
+   */
+  flushToFolder: () => Promise<boolean>
 }
 
 /** Optionen einer Datenänderung. */
@@ -210,6 +240,17 @@ export interface MutationOptions {
    * Rückgängig lässt den inzwischen geübten Lernstand stehen.
    */
   fullUndo?: boolean
+  /**
+   * Begleitwirkung außerhalb des Stands, die Rückgängig/Wiederherstellen
+   * mitnehmen (z. B. Dateien in den Eingang zurücklegen). Wird nicht abgewartet.
+   */
+  undoEffect?: UndoEffect
+}
+
+/** Seiteneffekt eines Undo-Schritts (siehe MutationOptions.undoEffect). */
+export interface UndoEffect {
+  undo: () => void
+  redo: () => void
 }
 
 /** Patch für updateCase: fester Teil-Fall oder Berechnung aus dem aktuellen Fall. */
@@ -221,6 +262,7 @@ interface UndoEntry {
   label: string
   /** Rücknahme eines fremden Stands (fullUndo) → auch Lernstand exakt zurück. */
   full?: boolean
+  effect?: UndoEffect
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
@@ -289,6 +331,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Gab es seit dem letzten erfolgreichen Schreiben einen Fehler? Dann beim
   // nächsten Erfolg fehlende Bilder in den Ordner nachkopieren.
   const hadFileErrorRef = useRef(false)
+  // Anzahl Schreibfehler (für flushToFolder: kam DIESES Schreiben an?).
+  const fileErrorCount = useRef(0)
+  // Verbundener Ordner: Adapter (Fremdänderungen) und Bild-Spiegel (neu einlesen).
+  const folderAdapterRef = useRef<FolderAdapter | null>(null)
+  const folderMirrorRef = useRef<FolderMediaMirror | null>(null)
+  const [syncDir, setSyncDir] = useState<FileSystemDirectoryHandle | null>(null)
+  const externalCheckRunning = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -309,7 +358,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setStatus('ready')
       } catch (e) {
         if (!active) return
-        setError(e instanceof Error ? e.message : String(e))
+        setError(errorMessage(e, localeOf(null)))
         setStatus('error')
       }
     })()
@@ -362,7 +411,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // werden geteilt.
       if (opts?.recordUndo !== false) {
         const stack = undoStack.current
-        stack.push({ snapshot: current, label: opts?.label ?? 'Änderung', full: !!opts?.fullUndo })
+        stack.push({
+          snapshot: current,
+          label: opts?.label ?? translate(localeOf(current), 'undo.change'),
+          full: !!opts?.fullUndo,
+          effect: opts?.undoEffect,
+        })
         if (stack.length > UNDO_LIMIT) stack.shift()
         setCanUndo(true)
         // Eine neue echte Mutation kappt den Redo-Pfad — sonst entstünden
@@ -408,7 +462,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Aktuellen Stand für ein späteres Redo sichern (statt verwerfen). Das Label
     // der rückgenommenen Aktion wandert mit, damit der Redo-Toast dazu passt.
     if (current) {
-      redoStack.current.push({ snapshot: current, label: entry.label, full: entry.full })
+      redoStack.current.push({
+        snapshot: current,
+        label: entry.label,
+        full: entry.full,
+        effect: entry.effect,
+      })
       if (redoStack.current.length > UNDO_LIMIT) redoStack.current.shift()
       setCanRedo(true)
     }
@@ -420,6 +479,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSnapshot(restored)
     schedulePersist(restored)
     setCanUndo(stack.length > 0)
+    entry.effect?.undo()
     return entry.label
   }, [schedulePersist])
 
@@ -431,7 +491,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!entry) return null
     const current = snapshotRef.current
     if (current) {
-      undoStack.current.push({ snapshot: current, label: entry.label, full: entry.full })
+      undoStack.current.push({
+        snapshot: current,
+        label: entry.label,
+        full: entry.full,
+        effect: entry.effect,
+      })
       if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift()
       setCanUndo(true)
     }
@@ -443,6 +508,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSnapshot(restored)
     schedulePersist(restored)
     setCanRedo(redoStack.current.length > 0)
+    entry.effect?.redo()
     return entry.label
   }, [schedulePersist])
 
@@ -450,8 +516,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Spiegel hat den Stand bereits, es gehen keine Daten verloren.
   const handleFileError = useCallback((e: unknown) => {
     hadFileErrorRef.current = true
+    fileErrorCount.current++
     setFileStatus('error')
-    setFileError(errorMessage(e))
+    setFileError(errorMessage(e, localeOf(snapshotRef.current)))
     setFileSaveState('error')
   }, [])
 
@@ -544,10 +611,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let useFolder = false
       if (folderSnap != null && snapshotsDiffer(folderSnap, current)) {
         const choice = await askConflict({
+          reason: 'connect',
           fileName: dir.name,
-          fileCaseCount: folderSnap.cases.length,
+          folder: folderSnap,
           fileSavedAt: folderSnap.savedAt,
-          localCaseCount: current.cases.length,
+          browser: current,
           localSavedAt: localSavedAtRef.current,
         })
         if (choice === 'cancel') return false
@@ -559,7 +627,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         applyMutation(() => folderSnap, {
           replaceAll: true,
           recordUndo: false,
-          label: 'Ordner-Stand übernommen',
+          label: translate(localeOf(current), 'undo.folderAdopted'),
         })
       } else {
         await mediaService.pushTo(mirror, allReferencedHashes(current.cases))
@@ -571,6 +639,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       persistence.attachFile(adapter)
       mediaService.attachMirror(mirror)
+      folderAdapterRef.current = adapter
+      folderMirrorRef.current = mirror
+      // Eingang anlegen, damit er im Ordner sichtbar ist (nur wenn eingeschaltet).
+      if (snapshotRef.current?.settings.inboxEnabled) {
+        await openInbox(dir, true).catch((e) =>
+          console.warn('[PAKS] Eingang konnte nicht angelegt werden:', e),
+        )
+      }
+      setSyncDir(dir)
       setFileName(dir.name)
       setFileError(null)
       setFileSaveState('saved')
@@ -628,8 +705,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (isAbortError(e)) return
       setFileSaveState('idle')
-      setFileError(errorMessage(e))
-      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e) }))
+      setFileError(errorMessage(e, locale))
+      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }))
     }
   }, [reconcileAndAttach])
 
@@ -651,7 +728,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       await reconcileAndAttach(dir)
     } catch (e) {
-      setFileError(errorMessage(e))
+      setFileError(errorMessage(e, localeOf(snapshotRef.current)))
       setFileStatus('error')
     }
   }, [reconcileAndAttach])
@@ -661,6 +738,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const disconnectFile = useCallback(async () => {
     persistence.detachFile()
     mediaService.detachMirror()
+    folderAdapterRef.current = null
+    folderMirrorRef.current = null
+    setSyncDir(null)
     await clearHandle()
     setFileName(null)
     setFileError(null)
@@ -701,7 +781,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setFileStatus('needs-reconnect')
         }
       } catch (e) {
-        setFileError(errorMessage(e))
+        setFileError(errorMessage(e, localeOf(snapshotRef.current)))
         setFileStatus('error')
       } finally {
         // In jedem Zweig ist der Startversuch jetzt abgeschlossen → Start-Dialog
@@ -712,6 +792,83 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })()
   }, [status, reconcileAndAttach, cleanupUnreferencedMedia])
 
+  // Stand sofort speichern (statt nach der Verzögerung) — z. B. bevor Dateien
+  // aus dem Eingang gelöscht werden: Sie dürfen erst weg, wenn paks.json im
+  // Ordner auf ihre Kopien in media/ verweist.
+  const flushToFolder = useCallback(async (): Promise<boolean> => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    const current = snapshotRef.current
+    if (!current) return false
+    pending.current = null
+    const errorsBefore = fileErrorCount.current
+    await persistence.save(current)
+    return persistence.fileAttached && fileErrorCount.current === errorsBefore
+  }, [])
+
+  // Änderungen von außen (Backlog #39): paks.json hat sich seit dem letzten
+  // Lesen/Schreiben geändert → den fremden Stand anbieten. Solange der Dialog
+  // offen ist, schreibt PAKS nicht in den Ordner (sonst wäre der fremde Stand
+  // überschrieben, bevor der Nutzer entschieden hat).
+  const checkExternalChanges = useCallback(async () => {
+    const adapter = folderAdapterRef.current
+    if (!adapter || !snapshotRef.current) return
+    if (externalCheckRunning.current || conflictResolver.current) return
+    externalCheckRunning.current = true
+    try {
+      const external = await adapter.readIfChangedExternally()
+      const current = snapshotRef.current
+      if (!external || !current || folderAdapterRef.current !== adapter) return
+      persistence.detachFile()
+      let choice: ConflictChoice
+      try {
+        choice = await askConflict({
+          reason: 'external',
+          fileName: adapter.dir.name,
+          folder: external,
+          fileSavedAt: external.savedAt,
+          browser: current,
+          localSavedAt: localSavedAtRef.current,
+        })
+      } finally {
+        // Inzwischen getrennt (Synchronisierung beendet) → nicht wieder anhängen.
+        if (folderAdapterRef.current === adapter) persistence.attachFile(adapter)
+      }
+      if (folderAdapterRef.current !== adapter) return
+      if (choice === 'file') {
+        // Neue Bilder des anderen Geräts kennen, bevor der Stand auf sie verweist.
+        await folderMirrorRef.current?.rescan()
+        // Der Verlauf gehört zum abgelösten Stand: Rückgängig würde sonst den
+        // fremden Stand stillschweigend wieder überschreiben.
+        undoStack.current = []
+        redoStack.current = []
+        setCanUndo(false)
+        setCanRedo(false)
+        applyMutation(() => external, {
+          replaceAll: true,
+          recordUndo: false,
+          label: translate(localeOf(current), 'undo.folderAdopted'),
+        })
+        const mirror = folderMirrorRef.current
+        if (mirror) {
+          void mediaService
+            .pullFrom(mirror, allReferencedHashes(external.cases))
+            .catch((e) => console.warn('[PAKS] Bilder aus dem Ordner übernehmen fehlgeschlagen:', e))
+        }
+      }
+      // Sofort schreiben: Danach kennt der Adapter den gültigen Stand, und eine
+      // gleich folgende Prüfung meldet nichts erneut. „Browser-Stand behalten"
+      // überschreibt damit den Ordner.
+      await flushToFolder()
+    } catch (e) {
+      console.warn('[PAKS] Prüfung auf Änderungen im Ordner fehlgeschlagen:', e)
+    } finally {
+      externalCheckRunning.current = false
+    }
+  }, [applyMutation, askConflict, flushToFolder])
+
   const acceptDisclaimer = useCallback(() => {
     updateSettings({ disclaimerAccepted: true })
   }, [updateSettings])
@@ -719,11 +876,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addCase = useCallback(
     (c: Case) => {
       applyMutation((current) => ({ ...current, cases: [c, ...current.cases] }), {
-        label: isVideoCase(c)
-          ? 'Video angelegt'
-          : isTextCase(c)
-            ? 'Textfall angelegt'
-            : 'Fall angelegt',
+        label: translate(
+          localeOf(snapshotRef.current),
+          isVideoCase(c)
+            ? 'undo.videoAdded'
+            : isTextCase(c)
+              ? 'undo.textCaseAdded'
+              : 'undo.caseAdded',
+        ),
       })
     },
     [applyMutation],
@@ -744,7 +904,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : c,
           ),
         }),
-        { label: 'Fall bearbeitet' },
+        { label: translate(localeOf(snapshotRef.current), 'undo.caseEdited') },
       )
     },
     [applyMutation],
@@ -757,7 +917,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...current,
           cases: current.cases.filter((c) => c.id !== id),
         }),
-        { label: 'Fall gelöscht' },
+        { label: translate(localeOf(snapshotRef.current), 'undo.caseDeleted') },
       )
     },
     [applyMutation],
@@ -805,6 +965,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         fileRestoreSettled,
         conflict,
         resolveConflict,
+        syncDir,
+        checkExternalChanges,
+        flushToFolder,
       }}
     >
       {children}

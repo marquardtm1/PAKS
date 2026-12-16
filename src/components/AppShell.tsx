@@ -33,6 +33,10 @@ import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
 import { DuplicatesModal } from './DuplicatesModal'
+import { WindowFileDrop } from './WindowFileDrop'
+import { isAnyModalOpen } from './modalStack'
+import { planFileDrop } from '@/lib/fileDrop'
+import { useInbox } from '@/hooks/useInbox'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
@@ -69,6 +73,8 @@ export function AppShell() {
   // Neuanlegen öffnet das Formular auf dem Default-Register (Bild); andere
   // Register sind im Modal per Tab erreichbar.
   const [addOpen, setAddOpen] = useState(false)
+  // Aus dem Fenster abgelegte Datei, mit der das Formular öffnet (sonst leer).
+  const [addDrop, setAddDrop] = useState<{ file: File; register: 'case' | 'video' } | null>(null)
   // Vollbild-Ansicht: Position im aktuellen Betrachtungs-Set (nicht Fall-ID,
   // damit Pfeil-Navigation direkt darauf arbeitet). `viewerMode` legt fest, ob
   // dieses Set das ganze gefilterte Set ist oder nur die Auswahl (Doppelklick
@@ -80,6 +86,8 @@ export function AppShell() {
   const [editCase, setEditCase] = useState<Case | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
+  const [importFiles, setImportFiles] = useState<File[]>([])
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
@@ -166,8 +174,8 @@ export function AppShell() {
   // Auto-Ausblenden des Toasts.
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToast(null), 2600)
+    return () => clearTimeout(timer)
   }, [toast])
 
   // Rückgängigmachen samt Rückmeldung. Ein Pfad für Strg+Z und Button: undo()
@@ -176,8 +184,8 @@ export function AppShell() {
     const label = undo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: `Rückgängig: ${label}`, id: Date.now() })
-  }, [undo])
+    if (label) setToast({ text: t('app.undoToast', { label }), id: Date.now() })
+  }, [undo, t])
 
   // Wiederherstellen (Gegenstück zu runUndo): selber Pfad für Strg+Y /
   // Strg+Shift+Z und die Buttons; redo() liefert das Label für den Toast.
@@ -185,13 +193,28 @@ export function AppShell() {
     const label = redo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: `Wiederhergestellt: ${label}`, id: Date.now() })
-  }, [redo])
+    if (label) setToast({ text: t('app.redoToast', { label }), id: Date.now() })
+  }, [redo, t])
 
   // Tastatur im Grid-Kontext: Entf löscht die Auswahl, Strg/Cmd+Z macht die
   // letzte Datenänderung rückgängig. Gemeinsame Guards: nicht bei offenem
   // Overlay und nicht während Texteingaben (Input/Textarea/contenteditable).
+  // Irgendetwas liegt über der Hauptansicht (Dialog, Großansicht, Diashow,
+  // Übung) → Fenster-Ablage und automatisches Öffnen des Eingangs warten.
+  // Wird erst beim Ereignis aufgerufen, liest also den Stand dieses Renders.
+  const isMainBlocked = () =>
+    isAnyModalOpen() ||
+    viewerIndex !== null ||
+    slideshowCases !== null ||
+    practiceRun !== null ||
+    practiceViewer !== null
+  const inbox = useInbox({
+    isBlocked: isMainBlocked,
+    notify: (text) => setToast({ text, id: Date.now() }),
+  })
+
   const overlayOpen =
+    inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
@@ -221,11 +244,11 @@ export function AppShell() {
         if (selectedIds.size === 0) return
         e.preventDefault()
         const n = selectedIds.size
-        if (window.confirm(`${n} ${n === 1 ? 'Fall' : 'Fälle'} löschen?`)) {
+        if (window.confirm(t(n === 1 ? 'app.deleteConfirmOne' : 'app.deleteConfirmOther', { count: n }))) {
           const ids = selectedIds
           applyMutation(
             (s) => ({ ...s, cases: s.cases.filter((c) => !ids.has(c.id)) }),
-            { label: n === 1 ? 'Fall gelöscht' : `Löschen von ${n} Fällen` },
+            { label: n === 1 ? t('app.undoDeleteOne') : t('app.undoDeleteOther', { count: n }) },
           )
           setSelectedIds(new Set())
           setAnchorId(null)
@@ -274,15 +297,16 @@ export function AppShell() {
     runUndo,
     canRedo,
     runRedo,
+    t,
   ])
 
   if (status === 'loading') {
-    return <CenterMessage>Lade Daten …</CenterMessage>
+    return <CenterMessage>{t('app.loading')}</CenterMessage>
   }
   if (status === 'error' || !snapshot) {
     return (
       <CenterMessage tone="danger">
-        Fehler beim Laden: {error ?? 'unbekannt'}
+        {t('app.loadError', { error: error ?? t('app.loadErrorUnknown') })}
       </CenterMessage>
     )
   }
@@ -299,6 +323,34 @@ export function AppShell() {
     addCase(createCase(data))
   }
 
+  // Dateien aus dem Explorer ins Fenster abgelegt: eine Bild-/Videodatei →
+  // Formular, mehrere Bilder → Import-Dialog, sonst Hinweis.
+  const handleWindowFiles = (files: File[]) => {
+    const plan = planFileDrop(files)
+    if (plan.kind === 'reject') {
+      setToast({
+        text: t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'),
+        id: Date.now(),
+      })
+      return
+    }
+    if (plan.kind === 'form') {
+      setAddDrop({ file: plan.file, register: plan.register })
+      setAddOpen(true)
+    } else {
+      setImportFiles(plan.files)
+      setImportOpen(true)
+    }
+    const skipped = plan.rejected + (plan.kind === 'import' ? plan.skippedVideos : 0)
+    if (skipped > 0) {
+      setToast({
+        text:
+          skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
+        id: Date.now(),
+      })
+    }
+  }
+
   // Batch-Import: alle neuen Fälle in EINEM applyMutation einfügen (ein Persist).
   const handleBatchImport = (inputs: NewCaseInput[]) => {
     if (!inputs.length) return
@@ -308,8 +360,8 @@ export function AppShell() {
     applyMutation((s) => ({ ...s, cases: [...newCases, ...s.cases] }), {
       label:
         newCases.length === 1
-          ? 'Fall importiert'
-          : `Import von ${newCases.length} Fällen`,
+          ? t('app.undoImportOne')
+          : t('app.undoImportOther', { count: newCases.length }),
     })
   }
 
@@ -391,7 +443,7 @@ export function AppShell() {
   const handleCardTagDrop = (id: string, tag: TagDragData) => {
     const ids = selectedIds.has(id) && selectedIds.size > 1 ? Array.from(selectedIds) : [id]
     applyMutation((s) => assignValueToCases(s, ids, tag.groupId, tag.value), {
-      label: ids.length === 1 ? 'Tag hinzugefügt' : `Tag hinzugefügt zu ${ids.length} Fällen`,
+      label: ids.length === 1 ? t('app.undoTagOne') : t('app.undoTagOther', { count: ids.length }),
     })
   }
 
@@ -402,7 +454,7 @@ export function AppShell() {
   // Platzhalter für noch nicht gebaute Werkzeuge (Diashow, Stichwort-Galerie).
   // Sobald die Funktionen existieren, ersetzen ihre Öffnen-Handler diese Toasts.
   const notifyComingSoon = (name: string) =>
-    setToast({ text: `${name} ist noch nicht gebaut.`, id: Date.now() })
+    setToast({ text: t('app.comingSoon', { name }), id: Date.now() })
 
   // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
   // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
@@ -416,8 +468,8 @@ export function AppShell() {
     if (withImage.length === 0) {
       setToast({
         text: fromSelection
-          ? 'Keine Bilder in der Auswahl für die Diashow.'
-          : 'Keine Bilder im aktuellen Set für die Diashow.',
+          ? t('app.slideshowNoImagesSelection')
+          : t('app.slideshowNoImagesView'),
         id: Date.now(),
       })
       return
@@ -491,13 +543,21 @@ export function AppShell() {
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
             }
-            onAddCase={() => setAddOpen(true)}
-            onOpenImport={() => setImportOpen(true)}
+            onAddCase={() => {
+              setAddDrop(null)
+              setAddOpen(true)
+            }}
+            onOpenImport={() => {
+              setImportFiles([])
+              setImportOpen(true)
+            }}
+            inboxCount={inbox.active ? inbox.count : null}
+            onOpenInbox={inbox.open}
             onInstallPackage={() => setPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
             practiceCounts={practiceCounts}
-            onOpenGallery={() => notifyComingSoon('Stichwort-Galerie')}
+            onOpenGallery={() => notifyComingSoon(t('app.gallery'))}
             onFindDuplicates={() => setDuplicatesOpen(true)}
             onCreatePackage={() => setPackageCreateOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -541,12 +601,16 @@ export function AppShell() {
 
       {addOpen && (
         <CaseFormModal
-          mode="case"
+          mode={addDrop?.register ?? 'case'}
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          initialFile={addDrop?.file}
           onSubmit={handleCreate}
-          onClose={() => setAddOpen(false)}
+          onClose={() => {
+            setAddOpen(false)
+            setAddDrop(null)
+          }}
         />
       )}
 
@@ -720,8 +784,12 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           settings={snapshot.settings}
           updateSettings={updateSettings}
+          initialFiles={importFiles}
           onImport={handleBatchImport}
-          onClose={() => setImportOpen(false)}
+          onClose={() => {
+            setImportOpen(false)
+            setImportFiles([])
+          }}
         />
       )}
 
@@ -752,6 +820,33 @@ export function AppShell() {
           onClose={() => setSlideshowCases(null)}
         />
       )}
+
+      {/* Eingang des Sync-Ordners: dieselben Dialoge wie beim Ablegen im Fenster. */}
+      {inbox.job?.kind === 'form' && (
+        <CaseFormModal
+          key={inbox.job.id}
+          mode={inbox.job.register}
+          tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
+          settings={snapshot.settings}
+          initialFile={inbox.job.entry.file}
+          onSubmit={(data) => inbox.submit([data])}
+          onClose={inbox.close}
+        />
+      )}
+      {inbox.job?.kind === 'import' && (
+        <BatchImportModal
+          key={inbox.job.id}
+          tagGroups={snapshot.tagGroups}
+          settings={snapshot.settings}
+          updateSettings={updateSettings}
+          initialFiles={inbox.job.entries.map((e) => e.file)}
+          onImport={inbox.submit}
+          onClose={inbox.close}
+        />
+      )}
+
+      <WindowFileDrop isBlocked={isMainBlocked} onDropFiles={handleWindowFiles} />
 
       {toast && (
         <div

@@ -13,6 +13,7 @@ import { buildItem, primaryItem } from '@/lib/caseMedia'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { useT } from '@/i18n/useT'
+import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { MediaDropZone } from './MediaDropZone'
 
@@ -145,10 +146,11 @@ const ZONE_KIND: Record<DropZoneId, 'image' | 'video'> = {
   thumbnail: 'image',
 }
 
-const REGISTER_TABS: { key: FormRegister; label: string }[] = [
-  { key: 'case', label: '🩻 Bild' },
-  { key: 'video', label: '🎬 Video' },
-]
+const REGISTER_TABS = [
+  { key: 'case', labelKey: 'caseForm.registerImage' },
+  { key: 'video', labelKey: 'caseForm.registerVideo' },
+  { key: 'text', labelKey: 'caseForm.registerText' },
+] as const satisfies readonly { key: FormRegister; labelKey: string }[]
 
 /** Video-Untermodus: eingebettet (abspielbar) oder per Pfad referenziert. */
 type VideoMode = 'embed' | 'reference'
@@ -178,6 +180,7 @@ export function CaseFormModal({
   initial,
   packageName,
   personalNote = '',
+  initialFile,
   onSubmit,
   onClose,
 }: {
@@ -194,6 +197,12 @@ export function CaseFormModal({
   packageName?: string
   /** Eigene Notiz zum Paket-Fall (eigene Ebene neben dem Fall). */
   personalNote?: string
+  /**
+   * Neuanlegen mit bereits gewählter Datei (aus dem Fenster abgelegt): wird beim
+   * Öffnen wie eine in die Ablagefläche gezogene Datei übernommen (Bild →
+   * Bild-Register, Video → Video-Register „einbetten").
+   */
+  initialFile?: File
   onSubmit: (data: NewCaseInput, personalNote?: string) => void
   onClose: () => void
 }) {
@@ -318,7 +327,7 @@ export function CaseFormModal({
 
   // Videodatei EINBETTEN: ganze Datei im Bild-Speicher ablegen (videoData)
   // + Standbild als Vorschau extrahieren. Vor dem Einbetten großer Dateien
-  // deutlich warnen (Datendatei/Export). Der Nutzer kann trotzdem fortfahren.
+  // deutlich warnen (Browser, Sync-Ordner, Sicherung). Der Nutzer kann trotzdem fortfahren.
   async function handleEmbedVideoFile(file: File | undefined | null) {
     if (!file || !file.type.startsWith('video/')) return
     if (file.size > EMBED_WARN_BYTES) {
@@ -343,9 +352,7 @@ export function CaseFormModal({
         const thumb = await store(await extractVideoThumbnail(file))
         if (gen === thumbGen.current) setImage(thumb)
       } catch {
-        setExtractError(
-          'Video eingebettet, aber automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild unten manuell wählen.',
-        )
+        setExtractError(t('caseForm.embedThumbnailFailed'))
       }
     } finally {
       setExtracting(false)
@@ -370,13 +377,23 @@ export function CaseFormModal({
       const thumb = await store(await extractVideoThumbnail(file))
       if (gen === thumbGen.current) setImage(thumb)
     } catch {
-      setExtractError(
-        'Automatische Vorschau nicht möglich (Format/Codec?). Bitte Vorschaubild manuell wählen.',
-      )
+      setExtractError(t('caseForm.thumbnailFailed'))
     } finally {
       setExtracting(false)
     }
   }
+
+  // Vorab übergebene Datei genau einmal übernehmen (StrictMode ruft Effekte
+  // in der Entwicklung doppelt auf — der Ref verhindert doppeltes Ablegen).
+  const initialFileTaken = useRef(false)
+  useEffect(() => {
+    if (!initialFile || initialFileTaken.current) return
+    initialFileTaken.current = true
+    if (initialFile.type.startsWith('video/')) void handleEmbedVideoFile(initialFile)
+    else void handleFile(initialFile)
+    // Nur beim Öffnen; die Handler lesen ausschließlich Einstellungen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Strg+V: landet IMMER in der ausgewählten Ablagefläche; ist keine
   // ausgewählt, in der Standardfläche des Modus (Bild-Register → Bild; Video-
@@ -415,6 +432,9 @@ export function CaseFormModal({
   // (aktueller Modus + Auswahl), statt bei jeder Änderung neu registriert zu werden.
   const routeRef = useRef(routePastedFile)
   routeRef.current = routePastedFile
+  // Dateiname für eingefügte Bilder ohne Namen (wird als Titel vorbelegt).
+  const pastedNameRef = useRef('')
+  pastedNameRef.current = t('caseForm.pastedFileName')
 
   useEffect(() => {
     if (isNote) return
@@ -429,7 +449,7 @@ export function CaseFormModal({
         if (!blob) continue
         e.preventDefault()
         routeRef.current(
-          blob.name ? blob : new File([blob], 'Screenshot', { type: blob.type }),
+          blob.name ? blob : new File([blob], pastedNameRef.current, { type: blob.type }),
         )
         return
       }
@@ -487,17 +507,17 @@ export function CaseFormModal({
   // Feld): füllt der Nutzer ein Feld, fällt der Eintrag beim nächsten Render weg.
   function collectErrors(): Record<string, string> {
     const e: Record<string, string> = {}
-    if (!title.trim()) e.title = 'Titel erforderlich'
+    if (!title.trim()) e.title = t('caseForm.titleRequired')
     if (isVideo && videoMode === 'embed' && !videoData) {
-      e.videoData = 'Videodatei zum Einbetten erforderlich'
+      e.videoData = t('caseForm.videoDataRequired')
     }
     if (isVideo && videoMode === 'reference' && !normalizeVideoPath(videoPath)) {
-      e.videoPath = 'Pfad erforderlich'
+      e.videoPath = t('caseForm.videoPathRequired')
     }
     // Als Pflicht markierte Tag-Gruppen (Stern im Label) brauchen ≥ 1 Wert.
     for (const group of tagGroups) {
       if (group.required && (groupValues[group.id]?.length ?? 0) === 0) {
-        e[`group:${group.id}`] = `${group.name} erforderlich`
+        e[`group:${group.id}`] = t('caseForm.groupRequired', { name: group.name })
       }
     }
     return e
@@ -589,20 +609,20 @@ export function CaseFormModal({
           ? t('caseForm.titlePackageCase')
           : isEditing
           ? isVideo
-            ? 'Video-Fall bearbeiten'
+            ? t('caseForm.titleEditVideo')
             : isNote
               ? t('caseForm.titleEditText')
-              : 'Fall bearbeiten'
+              : t('caseForm.titleEdit')
           : isVideo
-            ? 'Neuer Video-Fall'
+            ? t('caseForm.titleNewVideo')
             : isNote
               ? t('caseForm.titleNewText')
-              : 'Neuer Fall'
+              : t('caseForm.titleNew')
       }
       onClose={onClose}
       footer={
         <>
-          <ModalButton onClick={onClose}>Abbrechen</ModalButton>
+          <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
           <ModalButton variant="primary" onClick={submit} disabled={storing > 0}>
             {storing > 0 ? t('caseForm.storingFile') : t('common.save')}
           </ModalButton>
@@ -620,7 +640,7 @@ export function CaseFormModal({
         {/* Register-Umschalter — Wechsel ist verlustfrei (siehe submit). */}
         {!locked && (
         <div className="bg-bg border-border flex gap-1 rounded-[var(--radius-card)] border p-1">
-          {[...REGISTER_TABS, { key: 'text' as const, label: t('caseForm.registerText') }].map(({ key, label }) => (
+          {REGISTER_TABS.map(({ key, labelKey }) => (
             <button
               key={key}
               type="button"
@@ -633,7 +653,7 @@ export function CaseFormModal({
                   : 'text-text-muted hover:text-text',
               ].join(' ')}
             >
-              {label}
+              {t(labelKey)}
             </button>
           ))}
         </div>
@@ -641,7 +661,7 @@ export function CaseFormModal({
 
         {!locked && register === 'case' && (
           <div>
-            <span className={labelClass}>Bild</span>
+            <span className={labelClass}>{t('caseForm.imageLabel')}</span>
             <MediaDropZone
               accept="image/*"
               onFile={(f) => void handleFile(f)}
@@ -662,7 +682,7 @@ export function CaseFormModal({
                   />
                   {filename && (
                     <div className="text-accent mt-1.5 text-[11px]">
-                      Dateiname: „{filename}"
+                      {t('caseForm.filename', { name: filename })}
                     </div>
                   )}
                 </>
@@ -677,10 +697,10 @@ export function CaseFormModal({
             <div className="bg-bg border-border flex gap-1 rounded-[var(--radius-card)] border p-1">
               {(
                 [
-                  { key: 'embed', label: '⬇ Video einbetten' },
-                  { key: 'reference', label: '🔗 Per Pfad referenzieren' },
-                ] as { key: VideoMode; label: string }[]
-              ).map(({ key, label }) => (
+                  { key: 'embed', labelKey: 'caseForm.videoModeEmbed' },
+                  { key: 'reference', labelKey: 'caseForm.videoModeReference' },
+                ] as const satisfies readonly { key: VideoMode; labelKey: string }[]
+              ).map(({ key, labelKey }) => (
                 <button
                   key={key}
                   type="button"
@@ -693,7 +713,7 @@ export function CaseFormModal({
                       : 'text-text-muted hover:text-text',
                   ].join(' ')}
                 >
-                  {label}
+                  {t(labelKey)}
                 </button>
               ))}
             </div>
@@ -701,7 +721,7 @@ export function CaseFormModal({
             {videoMode === 'embed' ? (
               /* Einbetten: Videodatei wird in PAKS gespeichert + abspielbar. */
               <div>
-                <span className={labelClass}>Videodatei einbetten</span>
+                <span className={labelClass}>{t('caseForm.embedLabel')}</span>
                 <MediaDropZone
                   zoneRef={embedDropRef}
                   accept="video/*"
@@ -730,12 +750,11 @@ export function CaseFormModal({
                       <div className="mb-1 text-2xl">🎬</div>
                       <div className="text-text-muted text-[13px]">
                         {extracting
-                          ? 'Video wird eingebettet …'
+                          ? t('caseForm.embedding')
                           : t('caseForm.embedZoneHint')}
                       </div>
                       <div className="text-text-muted mt-1 text-[11px]">
-                        Bleibt lokal. Große Videos (&gt; 50 MB) vergrößern die
-                        Datendatei spürbar — dann lieber „Per Pfad referenzieren".
+                        {t('caseForm.embedZoneNote')}
                       </div>
                     </>
                   )}
@@ -746,7 +765,7 @@ export function CaseFormModal({
               <>
                 {/* Referenzieren: nur Standbild lokal erzeugen, Video bleibt extern. */}
                 <div>
-                  <span className={labelClass}>Videodatei → Vorschaubild</span>
+                  <span className={labelClass}>{t('caseForm.referenceLabel')}</span>
                   <MediaDropZone
                     accept="video/*"
                     onFile={(f) => void handleVideoFile(f)}
@@ -758,8 +777,7 @@ export function CaseFormModal({
                       {t('caseForm.referenceZoneHint')}
                     </div>
                     <div className="text-text-muted mt-1 text-[11px]">
-                      Das Video wird <strong>nicht gespeichert</strong>, nur das
-                      Vorschaubild. Den Pfad bitte unten eintragen.
+                      {rich(t('caseForm.referenceNote'))}
                     </div>
                   </MediaDropZone>
                 </div>
@@ -767,7 +785,7 @@ export function CaseFormModal({
                 {/* Pfad — manuell (Browser kann ihn nicht aus der Auswahl lesen). */}
                 <div>
                   <label className={labelClass} htmlFor="cf-videopath">
-                    Pfad zur Videodatei
+                    {t('caseForm.videoPathLabel')}
                   </label>
                   <input
                     id="cf-videopath"
@@ -776,14 +794,12 @@ export function CaseFormModal({
                     value={videoPath}
                     onChange={(e) => setVideoPath(e.target.value)}
                     onBlur={() => setVideoPath((p) => normalizeVideoPath(p))}
-                    placeholder={'z. B. C:\\Users\\…\\Vorlesung.mp4'}
+                    placeholder={t('caseForm.videoPathPlaceholder')}
                     spellCheck={false}
                   />
                   <FieldHint message={errors.videoPath} />
                   <p className="text-text-muted mt-1 text-[11px] leading-relaxed opacity-70">
-                    Absoluter Pfad (in Windows per Rechtsklick → „Als Pfad
-                    kopieren"). Bricht, wenn die Datei verschoben/umbenannt wird
-                    oder auf einem anderen Rechner liegt.
+                    {t('caseForm.videoPathHint')}
                   </p>
                 </div>
               </>
@@ -791,7 +807,7 @@ export function CaseFormModal({
 
             {/* Vorschaubild: automatisch (oben) oder manuell überschreiben. */}
             <div>
-              <span className={labelClass}>Vorschaubild</span>
+              <span className={labelClass}>{t('caseForm.thumbnailLabel')}</span>
               <MediaDropZone
                 accept="image/*"
                 onFile={(f) => void setThumbnailFromImage(f)}
@@ -807,8 +823,8 @@ export function CaseFormModal({
                 ) : (
                   <div className="text-text-muted text-[13px]">
                     {extracting
-                      ? 'Vorschaubild wird erzeugt …'
-                      : 'Noch kein Vorschaubild'}
+                      ? t('caseForm.thumbnailExtracting')
+                      : t('caseForm.thumbnailNone')}
                   </div>
                 )}
                 <div className="text-text-muted mt-2 text-[11px]">
@@ -826,7 +842,7 @@ export function CaseFormModal({
 
         <div>
           <label className={labelClass} htmlFor="cf-title">
-            Titel / Diagnose
+            {t('caseForm.titleLabel')}
           </label>
           <input
             id="cf-title"
@@ -835,7 +851,7 @@ export function CaseFormModal({
             value={title}
             readOnly={locked}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="z. B. Lobäre Hirnblutung, MRT T2"
+            placeholder={t('caseForm.titlePlaceholder')}
           />
           <FieldHint message={errors.title} />
         </div>
@@ -859,7 +875,7 @@ export function CaseFormModal({
                 value=""
                 onChange={(e) => addGroupValue(group.id, e.target.value)}
               >
-                <option value="">– hinzufügen –</option>
+                <option value="">{t('caseForm.groupAdd')}</option>
                 {available.map((v) => (
                   <option key={v} value={v}>
                     {v}
@@ -922,7 +938,7 @@ export function CaseFormModal({
 
         <div>
           <label className={labelClass} htmlFor="cf-tag">
-            Eigene Stichworte
+            {t('caseForm.freeTagsLabel')}
           </label>
           <div className="flex gap-2">
             <input
@@ -936,20 +952,20 @@ export function CaseFormModal({
                   addTag()
                 }
               }}
-              placeholder="Stichwort eingeben + Enter"
+              placeholder={t('caseForm.freeTagsPlaceholder')}
             />
             <ModalButton onClick={addTag}>+</ModalButton>
           </div>
           {freeTags.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {freeTags.map((t) => (
+              {freeTags.map((tag) => (
                 <button
-                  key={t}
+                  key={tag}
                   type="button"
-                  onClick={() => setFreeTags((prev) => prev.filter((x) => x !== t))}
+                  onClick={() => setFreeTags((prev) => prev.filter((x) => x !== tag))}
                   className="bg-tag-bg border-border text-text hover:border-danger hover:text-danger rounded-[3px] border px-2 py-0.5 text-[11px]"
                 >
-                  {t} ×
+                  {tag} ×
                 </button>
               ))}
             </div>

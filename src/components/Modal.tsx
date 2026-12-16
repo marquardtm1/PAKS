@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-
-/** Offene Modals in Öffnungsreihenfolge — Esc gilt nur dem obersten. */
-const openModals: object[] = []
+import { useT } from '@/i18n/useT'
+import { openModals } from './modalStack'
 
 /**
  * Generischer Modal-Rahmen: abgedunkeltes Overlay, Panel mit Kopfzeile +
@@ -29,6 +28,7 @@ export function Modal({
    */
   dismissable?: boolean
 }) {
+  const t = useT()
   const token = useRef({}).current
   useEffect(() => {
     openModals.push(token)
@@ -64,7 +64,7 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Schließen"
+              aria-label={t('common.close')}
               className="text-text-muted hover:text-text px-1.5 text-xl leading-none"
             >
               ×

@@ -26,7 +26,7 @@ import type {
   Settings,
   TagGroup,
 } from '@/lib/types'
-import { DEFAULT_LOCALE } from '@/i18n/translate'
+import { DEFAULT_LOCALE, translate, type Locale } from '@/i18n/translate'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 
 /**
@@ -85,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceNewPerDay: 10,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
+  inboxEnabled: true,
 }
 
 /** Herkunft „eigener Fall" — Default für alles, was der Nutzer selbst anlegt. */
@@ -107,21 +108,44 @@ export function createEmptySnapshot(): Snapshot {
   }
 }
 
-/** Fehler beim Lesen/Parsen einer Datendatei — von der UI abfangbar. */
+/** Fehler beim Lesen/Parsen eines Stands (paks.json) — von der UI abfangbar. */
+export type SnapshotFormatErrorCode = 'invalid-json' | 'not-paks' | 'newer' | 'older'
+
 export class SnapshotFormatError extends Error {
-  constructor(message: string) {
+  constructor(
+    readonly code: SnapshotFormatErrorCode,
+    message: string,
+    /** Formatversion der Datei (bei 'newer'/'older'). */
+    readonly version?: number,
+  ) {
     super(message)
     this.name = 'SnapshotFormatError'
   }
 }
 
-/** Snapshot → JSON-String (für Datei/Cache). Frischer savedAt-Zeitstempel. */
-export function serialize(snapshot: Snapshot): string {
+/** Fehlertext für die Oberfläche (die Message oben ist intern). */
+export function snapshotFormatErrorText(locale: Locale, error: SnapshotFormatError): string {
+  const key = (
+    {
+      'invalid-json': 'format.error.invalidJson',
+      'not-paks': 'format.error.notPaks',
+      newer: 'format.error.newer',
+      older: 'format.error.older',
+    } as const
+  )[error.code]
+  return translate(locale, key, { version: error.version ?? '?' })
+}
+
+/**
+ * Snapshot → JSON-String (für Datei/Cache). Frischer savedAt-Zeitstempel, außer
+ * der Aufrufer gibt ihn vor (der Sync-Ordner merkt sich, welchen Stand er schrieb).
+ */
+export function serialize(snapshot: Snapshot, savedAt = new Date().toISOString()): string {
   const out: Snapshot = {
     ...snapshot,
     magic: SNAPSHOT_MAGIC,
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    savedAt: new Date().toISOString(),
+    savedAt,
   }
   return JSON.stringify(out)
 }
@@ -135,7 +159,7 @@ export function deserialize(raw: string): Snapshot {
   try {
     parsed = JSON.parse(raw)
   } catch {
-    throw new SnapshotFormatError('Datei ist kein gültiges JSON.')
+    throw new SnapshotFormatError('invalid-json', 'Datei ist kein gültiges JSON.')
   }
   return fromParsed(parsed)
 }
@@ -143,18 +167,22 @@ export function deserialize(raw: string): Snapshot {
 /** Wie deserialize(), aber für bereits geparste Objekte (z. B. aus IndexedDB). */
 export function fromParsed(parsed: unknown): Snapshot {
   if (!isRecord(parsed) || parsed.magic !== SNAPSHOT_MAGIC) {
-    throw new SnapshotFormatError('Keine PAKS-Datendatei (Erkennungsmarke fehlt).')
+    throw new SnapshotFormatError('not-paks', 'Keine PAKS-Datei (Erkennungsmarke fehlt).')
   }
   const version =
     typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 0
   if (version > CURRENT_SCHEMA_VERSION) {
     throw new SnapshotFormatError(
+      'newer',
       `Datei stammt aus einer neueren PAKS-Version (Format ${version}). Bitte App aktualisieren.`,
+      version,
     )
   }
   if (version < CURRENT_SCHEMA_VERSION) {
     throw new SnapshotFormatError(
+      'older',
       `Datei stammt aus einer älteren PAKS-Version (Format ${version}) und kann nicht mehr geladen werden.`,
+      version,
     )
   }
   return normalize(parsed)

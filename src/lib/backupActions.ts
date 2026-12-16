@@ -11,7 +11,11 @@ import {
   readBackup,
   type ReadBackup,
 } from '@/lib/persistence/backup'
-import type { Snapshot } from '@/lib/persistence/format'
+import {
+  SnapshotFormatError,
+  snapshotFormatErrorText,
+  type Snapshot,
+} from '@/lib/persistence/format'
 import { mediaService } from '@/lib/persistence/mediaService'
 
 function errorText(locale: Locale, error: unknown): string {
@@ -24,6 +28,7 @@ function errorText(locale: Locale, error: unknown): string {
           : 'backup.error.noSnapshot'
     return translate(locale, key)
   }
+  if (error instanceof SnapshotFormatError) return snapshotFormatErrorText(locale, error)
   return error instanceof Error ? error.message : String(error)
 }
 

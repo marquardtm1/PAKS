@@ -51,6 +51,7 @@ Seit dem v2-Umbau (Branch `v2-datenmodell`, Dezember 2026). **Keine Migration vo
 - **Zentrale Schutzregeln** (`integrity.ts`, in `applyMutation` für JEDEN Änderungsweg): Paket-Fälle sind **inhaltlich schreibgeschützt** (Titel, Felder, Bilder samt Markierungen, Herkunft) — **Tags bleiben änderbar** (Kategorie-Operationen wirken auf alle Fälle), Löschen erlaubt. Ganze Stände (`MutationOptions.replaceAll`: Sicherung laden, Ordner-Stand übernehmen, Paket installieren/aktualisieren/deinstallieren) umgehen den Schutz. Ebenfalls in `applyMutation`: `trackDeletedPackageCases` merkt gelöschte Paket-Fälle im Paket (`excludedSourceIds`), `pruneOrphans` entfernt Lernstand und eigene Notizen ohne Fall.
 - **Weitergabe:** `stripForSharing()` (`sharing.ts`) ist der EINZIGE Weg nach außen (Pakete, Bild-Export): entfernt private Felder samt Werten und verwaiste Feldwerte, lässt Paket-Fälle anderer Autoren und Video-Pfadverweise zurück, neutralisiert die Herkunft, entfernt `fileModified`, gibt nur die gewählten Kategorien (und optional freie Stichwörter) mit. Lernstand und eigene Notizen sind nie Teil der Weitergabe. Markierungen gehen vollständig mit (inkl. `solution`). **Ausgeblendet ≠ privat.** Sicherung und Sync-Ordner enthalten dagegen bewusst alles (eigene Daten).
 - **Sync-Ordner (Weg B, `persistence/folder.ts`):** ein Knopf „Ordner wählen …". `inspectFolder` prüft vor dem ersten Schreiben: ein entpacktes Paket (`paket.json`) wird abgelehnt (Hinweis auf „Paket installieren"), in einen belegten Ordner ohne `paks.json` wird nur nach Rückfrage geschrieben (Systemdateien wie `Thumbs.db` zählen nicht). Leerer Ordner → Stand + Bilder werden hineingeschrieben; Ordner mit `paks.json` → Abgleich, bei Abweichung Konflikt-Dialog (Ordner- oder Browser-Stand). Schreibreihenfolge: **erst Bilder, dann `paks.json`** (Stand verweist nie auf fehlende Datei). Bilder nur im Ordner werden im Hintergrund in den Browser geholt. Schreibfehler (Stick weg) → Status „Schreibfehler", Daten bleiben im Browser, fehlende Bilder werden beim nächsten erfolgreichen Schreiben nachkopiert. Nach Neustart muss das Schreibrecht per Klick neu erteilt werden (Reconnect-Band).
+- **Eingang (`Eingang/`) und Änderungen von außen:** siehe #40 und #39.
 - **Aufräumen nicht verwendeter Bilder** (Browser + Ordner) nur **ohne Rückgängig-Verlauf** — praktisch beim Start bzw. beim Verbinden direkt danach; in der laufenden Sitzung abgelegte Dateien bleiben immer stehen (Formular-Entwürfe).
 - **ZIP-Sicherung (Weg A, `persistence/backup.ts`):** `paks-sicherung-<Datum>.zip` = `paks.json` + `media/`; Bilder ungepackt (level 0). Beim Laden wird jede Datei gegen ihren SHA-256 geprüft; fehlende/beschädigte Bilder werden gemeldet. Laden legt erst die Bilder ab, dann den Stand (`replaceAll`, rückgängig machbar).
 - **Undo:** `UNDO_LIMIT = 50` (Fälle tragen keine Bild-Bytes mehr, daher günstig).
@@ -109,7 +110,7 @@ Nutzer definiert selbst Tag-Gruppen:
 ### 2. Import des eigenen Bestands (hohe Priorität — erster echter Nutzen) — ✅ WEITGEHEND ERLEDIGT
 Ordner mit bereits benannten, getaggten Screenshots auf einmal einlesen. Dateiname → Titel. Das aktiviert brachliegende Sammlungen (der akute Schmerzpunkt) und liefert sofort Wert beim ersten Start.
 
-> **Stand:** Mehrfach-Upload / Drag&Drop erledigt; Dateiname→Titel inkl. konfigurierbarem Aufteilen (Titel + Notizen, Trennzeichen wählbar, Settings). Datei-Datum (`fileModified`) wird beim Import mitgespeichert. **Offen:** echtes *Ordner*-Einlesen (Verzeichnis-Picker) — aktuell nur Mehrfach-Dateiauswahl.
+> **Stand:** Mehrfach-Upload / Drag&Drop erledigt; **Dateien aus dem Explorer direkt ins Fenster ziehen** (`WindowFileDrop` + `lib/fileDrop.ts`): Fläche „Dateien hier ablegen", eine Bild-/Videodatei → Fall-Formular (Video: Register Video, einbetten), mehrere Bilder → Import-Dialog (Videos daneben bleiben liegen, mehrere Videos allein → Hinweis „einzeln ablegen"), andere Dateitypen → Hinweis; interne Drags (eigene MIME-Typen) unberührt; bei offenem Dialog/Großansicht/Diashow/Übung greift nur dessen Ablagefläche, sonst wird das Ablegen gesperrt (Browser öffnet die Datei nie anstelle der App); Dateiname→Titel inkl. konfigurierbarem Aufteilen (Titel + Notizen, Trennzeichen wählbar, Settings). Datei-Datum (`fileModified`) wird beim Import mitgespeichert. **Offen:** echtes *Ordner*-Einlesen (Verzeichnis-Picker) — aktuell nur Mehrfach-Dateiauswahl.
 
 ### 3. Datendatei & Geräte-Übertragung (Weg B + Fallback) — ✅ ERLEDIGT (v2: Ordner statt Datei)
 
@@ -364,7 +365,9 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - **Optionaler Timer:** zeigt an, **wie viel Zeit bis zum nächsten Bild** bleibt (z. B. als Restzeit/Fortschrittsanzeige); ein-/ausschaltbar.
 - Zusammenhang: gehört zur Lern-Engine (#5 Shuffle, #6 SM-2, #11 Quiz) — bei der Überarbeitung mitdenken.
 
-### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ❌ OFFEN
+### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ✅ ERLEDIGT (Branch `i18n`, 2026-12-16, nicht gemergt)
+> **Stand:** umgesetzt in `ConflictDialog` + `lib/snapshotDiff.ts` (`onlyOnSide`, getestet). `FileConflict` trägt jetzt beide Stände (`folder`, `browser`) statt Fallzahlen. Je Karte: zuletzt geändert, Fälle insgesamt, „Nur hier vorhanden:" = eigene Fälle, die drüben fehlen · eigene Fälle, die hier später bearbeitet wurden · Pakete nur hier oder in anderer Version (mit Fallzahl) · Übungsergebnisse nur hier (Abgleich über den Zeitstempel der Antwort). Ist eine Karte gewählt, steht bei der anderen rot „Geht beim Übernehmen verloren:". „Abbrechen" nur beim Verbinden (`reason: 'connect'`); bei Änderungen von außen (#39) gibt es keins. Die Planung unten ist historisch.
+
 `ConflictDialog` (Ordner-Stand ↔ Browser-Stand) auf eine eindeutige Auswahl umbauen:
 - **Ordner-Stand und Browser-Stand als zwei anklickbare Karten** (mit Fallzahl + Speicherzeit, „neuer"-Hinweis wie bisher).
 - Darunter nur **„Abbrechen"** und **„Übernehmen"**; „Übernehmen" ist **gesperrt, bis eine Karte gewählt** ist.
@@ -378,12 +381,35 @@ Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Ve
 - Zusammenhang: Paket-Funktion (Branch `pakete`). Lizenz-Vorschläge im Export bewusst nur „Eigenes Material, alle Rechte vorbehalten" + freie Eingabe — **nicht-kommerzielle Inhalte (z. B. CC BY-NC-SA) dürfen nicht in Pakete, die verkauft werden.**
 - Offen: wie sich die Prüfung mit dem Lokal-only-/kontofrei-Prinzip verträgt (z. B. einmalige Prüfung beim Installieren, danach offline).
 
-### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — ❌ OFFEN
+### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — 🟡 TEILWEISE
 Der Nutzer legt den Sync-Ordner (Weg B) in einen Cloud-Ordner; der Dienst gleicht zwischen seinen Geräten ab — **auf seine Verantwortung**. PAKS selbst spricht weiterhin mit keinem Server (kein eigener Cloud-Sync, siehe Datenschutz). Funktioniert grundsätzlich schon mit v2; damit es robust wird:
-- **Änderungen von außen erkennen:** beim Zurückkehren ins Fenster (Fokus/`visibilitychange`) prüfen, ob `paks.json` sich geändert hat, und den neuen Stand **anbieten statt ihn zu überschreiben**.
+- ✅ **Änderungen von außen erkennen** (Branch `i18n`, 2026-12-16): beim Zurückkehren ins Fenster (Fokus/`visibilitychange`, entprellt) prüft `checkExternalChanges` (Store) über `FolderAdapter.readIfChangedExternally`, ob `paks.json` seit dem letzten eigenen Lesen/Schreiben geändert wurde (erst Änderungszeit/Größe, dann `savedAt`; gleicher Stand neu abgelegt zählt nicht, eigenes laufendes Schreiben auch nicht). Dann Konflikt-Dialog (#37) im Modus `reason: 'external'` (ohne Abbrechen); bis zur Wahl schreibt PAKS nicht in den Ordner. Wahl des Ordner-Stands liest `media/` neu ein (`FolderMediaMirror.rescan`), **leert den Rückgängig-Verlauf** (sonst überschriebe Strg+Z den fremden Stand) und schreibt sofort; Wahl des Browser-Stands überschreibt den Ordner sofort. Läuft immer **vor** der Eingangsprüfung (#40).
 - **Konfliktkopien erkennen:** liegen im Ordner Dateien wie „paks (Konflikt).json" oder „paks (conflicted copy).json", **deutlich warnen** und zeigen, wie man sie zusammenführt.
 - **Hinweis „in Benutzung":** kleine Markierungsdatei mit Gerätename und Zeitpunkt; ein zweites Gerät warnt, solange sie frisch ist.
 - **Hilfe-Text:** Ordner auf „immer auf diesem Gerät behalten" stellen; nur **ein Gerät gleichzeitig**; **private Felder liegen unverschlüsselt beim Cloud-Anbieter**; auf verwalteten Klinik-PCs nicht verfügbar.
+
+### 40. Eingangsordner im Sync-Ordner — ✅ ERLEDIGT (Branch `i18n`, 2026-12-16, nicht gemergt)
+Unterordner **`Eingang`** im Sync-Ordner (fester Name, Teil der Daten, sprachunabhängig; beim Verbinden angelegt). Code: `lib/persistence/inbox.ts` (rein, getestet), `hooks/useInbox.ts` (Ablauf), Anzeige in `AppShell`/`Sidebar`.
+- **Prüfzeitpunkte:** sobald der Ordner verbunden ist (Start, Verbinden, Wieder-Verbinden nach Schreibfehler, Einschalten der Einstellung) und bei jeder Rückkehr ins Fenster — dort **nach** der Prüfung auf Änderungen von außen (#39). Nicht verbunden / „Nicht synchronisiert" / Schreibfehler / Firefox+Safari → kein Eingang, kein Zähler (Ersatz: Dateien ins Fenster ziehen).
+- **Erkennung:** nur Bild-/Videodateien direkt im Eingang (keine Unterordner); System-, versteckte, Temp- und Teildateien sowie leere Dateien zählen nicht. **Stabilitätsprüfung:** zweimal einlesen (1,5 s Abstand), nur unveränderte Dateien; wachsende → nach 3 s erneut. Nicht lesbare (nur online in der Cloud) → Hinweis. **Bereits im Bestand** (SHA-256, bis 100 MB) → nicht im Dialog, Hinweis; Klick auf „Eingang" fragt, ob sie entfernt werden.
+- **Dialoge** wie beim Ablegen im Fenster: Bilder zuerst (eins → Formular, mehrere → Import), dann **je Video ein Formular nacheinander**. Automatisch nur, wenn nichts anderes offen ist und keine frische fremde Markierung `Eingang/.paks-in-arbeit.json` (Gerät + Zeit, 10 Min.) besteht; sonst nur Zähler.
+- **Nach dem Anlegen:** Stand sofort schreiben (`flushToFolder`), erst dann löschen — nur Dateien, die unverändert sind und deren SHA-256 zu einem neuen Fall gehört **und** in `media/` liegt (im Formular ersetzte Bilder, Pfad-Videos, im Import entfernte Dateien bleiben). Schreiben fehlgeschlagen → Dateien bleiben, Hinweis.
+- **Abbrechen:** Dateien bleiben und gelten für die Sitzung als zurückgestellt (öffnen sich erst mit einer neuen Datei wieder; über die Seitenleiste jederzeit).
+- **Rückgängig** eines Eingangs-Imports legt die gelöschten Dateien aus dem Bild-Speicher in den Eingang zurück (gleicher Name, sonst „name (2).ext"; identische nicht doppelt), **Wiederherstellen** entfernt sie wieder (nur unverändert). Umgesetzt als `MutationOptions.undoEffect`.
+- **Seitenleiste:** „Eingang (N)" unter „Hinzufügen", nur bei aktivem Eingang und N > 0. **Einstellung** „Eingangsordner prüfen" (`settings.inboxEnabled`, Standard an) unter „Mit Ordner synchronisieren".
+
+### 41. Stapel: Bildfolgen durchblättern wie am PACS — ❌ OFFEN (nur Backlog)
+Ein Fall als **Stapel aus Einzelbildern** (Schichten), durchblätterbar wie am PACS. **Abgrenzung:** keine DICOM-Stacks (siehe „Was dieses Projekt NICHT ist") — Quelle sind gewöhnliche Bild-/Videodateien (z. B. PNG-Einzelbildexport aus dem PACS, anonymisiert), keine DICOM-Header. Passt zum Datenmodell: `Case.items` ist bereits eine Bildfolge.
+- **Import:**
+  - **Einzelbilder als Stapel** (Mehrfach-Import → ein Fall), **Sortierung nach Dateiname**, **gemeinsamer Zuschnitt** auf dem ersten Bild für alle Schichten.
+  - **Videos optional „In Stapel umwandeln"** beim Import: **bildgenau in Einzelbilder zerlegen (WebCodecs)**, danach ein normaler Stapel.
+  - **Hinweis in der Oberfläche:** Einzelbild-Export aus dem PACS ist für feine Anatomie besser als verlustbehafteter Video-Export.
+- **Bedienung wie am PACS** — in **Großansicht, Übung und Diashow**:
+  - **Mausrad** blättert bei Stapel-Fällen durch die Schichten; **Fallwechsel über die Pfeiltasten**; **Strg+Rad zoomt** weiterhin.
+  - Zwei Werkzeuge fürs Ziehen: **„Blättern"** (Standard bei Stapeln) und **„Verschieben"** (bei Zoom).
+  - **Schichtanzeige „12 / 48"** und **Schieberegler**.
+- **Eingebettet in scrollende Bereiche** (z. B. Vorschau im Formular): Blättern erst **nach Klick in den Stapel** aktivieren (wie bei Radiopaedia), damit das Mausrad sonst die Seite scrollt.
+- **Annotationen pro Schicht** (hängen ohnehin am `MediaItem`).
 
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
@@ -400,7 +426,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 ### Nächste Schritte (Stand 2026-12-15)
 - v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
 - **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
-- **Übersetzung:** verbliebene fest kodierte deutsche Texte vor dem Beta-Start in `de.ts`/`en.ts` umziehen, englische Texte ergänzen.
+- **Übersetzung:** Umzug der fest kodierten Texte erledigt (Branch `i18n`, 2026-12-15, noch nicht gemergt). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
@@ -429,12 +455,12 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
   | `fileStatus 'connected'` / `'needs-reconnect'` | Synchronisiert / Nicht synchronisiert | – |
   | Weg A: ZIP-Sicherung (`saveBackup`, inkl. `QuickBackupButton`) | **Sicherung speichern** (Datei `paks-sicherung-<Datum>.zip`) | Download-Pfeil |
   | Weg A: Sicherung laden (`loadBackup`) | **Sicherung laden** | Upload-Pfeil |
-  | Ordner-Stand übernehmen (Konflikt) | Ordner-Stand übernehmen / Browser-Stand behalten | – |
+  | Konflikt-Dialog (`ConflictDialog`) | Karten **Ordner-Stand** / **Browser-Stand** · Knopf **Übernehmen** | – |
   | IndexedDB-Spiegel | „im Browser" | – |
   | `createPackage` / `planInstall`+`applyInstall` / `PackageManager` | **Paket erstellen** · **Paket installieren** · Einstellungen → **Pakete** | – |
 
   Icons zentral in `src/components/StorageIcons.tsx`.
-- **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. Bestehende fest kodierte Texte werden in einem eigenen Schritt vor dem Beta-Start umgezogen.
+- **Übersetzbarkeit (ab v2-Umbau):** ALLE neuen Oberflächentexte nur über die Sprachdateien `src/i18n/de.ts` (Quelle) und `src/i18n/en.ts` (vom Typ erzwungen vollständig; `null` = Platzhalter → Deutsch als Fallback). In Komponenten `const t = useT()`, außerhalb von React `translate(locale, key, params)`; Platzhalter `{name}`. Sprache in `settings.locale`. Im Code **fachneutrale Begriffe** (Fall, Bild, Kategorie, Feld) — radiologische Begriffe stehen nur in den Sprachdateien/Seeds. In lib-Code die Sprache als Parameter durchreichen (in Komponenten `useLocale()`). Hervorhebungen im Satz als `<b>…</b>` im Text statt Satzteilen (Beispiel: `rich()` in StartupStorageDialog). Mehrzahl über getrennte Schlüssel `…One`/`…Other`.
 - **Code-Sprache: Englisch** (Variablen, Funktionen, Kommentare)
 - **Hell- UND Dunkelmodus** – umschaltbar (`settings.theme: 'light' | 'dark'`). **Default für neue Nutzer: Hell (Tagmodus).** Bestehende Nutzer behalten ihre gespeicherte Wahl. Dunkel-Farbschema: `#0d1117` Hintergrund, `#2a7db8` Akzent. (Früher „dark mode only" — der Light-Modus ist inzwischen vollwertig und der neue Standard.)
 - Notizen visuell von Beschreibung abgesetzt (goldgelb: `#d4c97a`)
