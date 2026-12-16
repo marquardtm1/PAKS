@@ -365,7 +365,7 @@ Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - **Optionaler Timer:** zeigt an, **wie viel Zeit bis zum nächsten Bild** bleibt (z. B. als Restzeit/Fortschrittsanzeige); ein-/ausschaltbar.
 - Zusammenhang: gehört zur Lern-Engine (#5 Shuffle, #6 SM-2, #11 Quiz) — bei der Überarbeitung mitdenken.
 
-### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ✅ ERLEDIGT (Branch `i18n`, 2026-12-16, nicht gemergt)
+### 37. Konflikt-Dialog beim Synchronisieren vereinfachen — ✅ ERLEDIGT (seit 2026-12-16 auf master)
 > **Stand:** umgesetzt in `ConflictDialog` + `lib/snapshotDiff.ts` (`onlyOnSide`, getestet). `FileConflict` trägt jetzt beide Stände (`folder`, `browser`) statt Fallzahlen. Je Karte: zuletzt geändert, Fälle insgesamt, „Nur hier vorhanden:" = eigene Fälle, die drüben fehlen · eigene Fälle, die hier später bearbeitet wurden · Pakete nur hier oder in anderer Version (mit Fallzahl) · Übungsergebnisse nur hier (Abgleich über den Zeitstempel der Antwort). Ist eine Karte gewählt, steht bei der anderen rot „Geht beim Übernehmen verloren:". „Abbrechen" nur beim Verbinden (`reason: 'connect'`); bei Änderungen von außen (#39) gibt es keins. Die Planung unten ist historisch.
 
 `ConflictDialog` (Ordner-Stand ↔ Browser-Stand) auf eine eindeutige Auswahl umbauen:
@@ -383,12 +383,12 @@ Verkaufte Pakete sind ZIP-Dateien und lassen sich frei weitergeben. **Vor dem Ve
 
 ### 39. Sync-Ordner in einem Cloud-Ordner robust machen (Dropbox, OneDrive, Google Drive) — 🟡 TEILWEISE
 Der Nutzer legt den Sync-Ordner (Weg B) in einen Cloud-Ordner; der Dienst gleicht zwischen seinen Geräten ab — **auf seine Verantwortung**. PAKS selbst spricht weiterhin mit keinem Server (kein eigener Cloud-Sync, siehe Datenschutz). Funktioniert grundsätzlich schon mit v2; damit es robust wird:
-- ✅ **Änderungen von außen erkennen** (Branch `i18n`, 2026-12-16): beim Zurückkehren ins Fenster (Fokus/`visibilitychange`, entprellt) prüft `checkExternalChanges` (Store) über `FolderAdapter.readIfChangedExternally`, ob `paks.json` seit dem letzten eigenen Lesen/Schreiben geändert wurde (erst Änderungszeit/Größe, dann `savedAt`; gleicher Stand neu abgelegt zählt nicht, eigenes laufendes Schreiben auch nicht). Dann Konflikt-Dialog (#37) im Modus `reason: 'external'` (ohne Abbrechen); bis zur Wahl schreibt PAKS nicht in den Ordner. Wahl des Ordner-Stands liest `media/` neu ein (`FolderMediaMirror.rescan`), **leert den Rückgängig-Verlauf** (sonst überschriebe Strg+Z den fremden Stand) und schreibt sofort; Wahl des Browser-Stands überschreibt den Ordner sofort. Läuft immer **vor** der Eingangsprüfung (#40).
+- ✅ **Änderungen von außen erkennen** (seit 2026-12-16 auf master): beim Zurückkehren ins Fenster (Fokus/`visibilitychange`, entprellt) prüft `checkExternalChanges` (Store) über `FolderAdapter.readIfChangedExternally`, ob `paks.json` seit dem letzten eigenen Lesen/Schreiben geändert wurde (erst Änderungszeit/Größe, dann `savedAt`; gleicher Stand neu abgelegt zählt nicht, eigenes laufendes Schreiben auch nicht). Dann Konflikt-Dialog (#37) im Modus `reason: 'external'` (ohne Abbrechen); bis zur Wahl schreibt PAKS nicht in den Ordner. Wahl des Ordner-Stands liest `media/` neu ein (`FolderMediaMirror.rescan`), **leert den Rückgängig-Verlauf** (sonst überschriebe Strg+Z den fremden Stand) und schreibt sofort; Wahl des Browser-Stands überschreibt den Ordner sofort. Läuft immer **vor** der Eingangsprüfung (#40).
 - **Konfliktkopien erkennen:** liegen im Ordner Dateien wie „paks (Konflikt).json" oder „paks (conflicted copy).json", **deutlich warnen** und zeigen, wie man sie zusammenführt.
 - **Hinweis „in Benutzung":** kleine Markierungsdatei mit Gerätename und Zeitpunkt; ein zweites Gerät warnt, solange sie frisch ist.
 - **Hilfe-Text:** Ordner auf „immer auf diesem Gerät behalten" stellen; nur **ein Gerät gleichzeitig**; **private Felder liegen unverschlüsselt beim Cloud-Anbieter**; auf verwalteten Klinik-PCs nicht verfügbar.
 
-### 40. Eingangsordner im Sync-Ordner — ✅ ERLEDIGT (Branch `i18n`, 2026-12-16, nicht gemergt)
+### 40. Eingangsordner im Sync-Ordner — ✅ ERLEDIGT (seit 2026-12-16 auf master)
 Unterordner **`Eingang`** im Sync-Ordner (fester Name, Teil der Daten, sprachunabhängig; beim Verbinden angelegt). Code: `lib/persistence/inbox.ts` (rein, getestet), `hooks/useInbox.ts` (Ablauf), Anzeige in `AppShell`/`Sidebar`.
 - **Prüfzeitpunkte:** sobald der Ordner verbunden ist (Start, Verbinden, Wieder-Verbinden nach Schreibfehler, Einschalten der Einstellung) und bei jeder Rückkehr ins Fenster — dort **nach** der Prüfung auf Änderungen von außen (#39). Nicht verbunden / „Nicht synchronisiert" / Schreibfehler / Firefox+Safari → kein Eingang, kein Zähler (Ersatz: Dateien ins Fenster ziehen).
 - **Erkennung:** nur Bild-/Videodateien direkt im Eingang (keine Unterordner); System-, versteckte, Temp- und Teildateien sowie leere Dateien zählen nicht. **Stabilitätsprüfung:** zweimal einlesen (1,5 s Abstand), nur unveränderte Dateien; wachsende → nach 3 s erneut. Nicht lesbare (nur online in der Cloud) → Hinweis. **Bereits im Bestand** (SHA-256, bis 100 MB) → nicht im Dialog, Hinweis; Klick auf „Eingang" fragt, ob sie entfernt werden.
@@ -426,7 +426,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 ### Nächste Schritte (Stand 2026-12-15)
 - v2 und Übungsmodus sind seit 2026-12-14 auf master (live).
 - **Pakete nach master mergen** — nach bestandenem Nutzertest; Checkliste unten.
-- **Übersetzung:** Umzug der fest kodierten Texte erledigt (Branch `i18n`, 2026-12-15, noch nicht gemergt). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
+- **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask`: Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
 
