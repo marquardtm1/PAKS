@@ -12,9 +12,12 @@ import { ModalButton } from './Modal'
 // =============================================================================
 // Einstellungen → Konto: Anmeldestand, Tarif, Fall-Grenze, Prüfung
 // =============================================================================
-// Das Konto ist freiwillig (Gratis ohne Anmeldung). Angezeigt wird nur, was die
-// Tarif-Abfrage beim Hub liefert (lib/plan); Anmelden und Abmelden sind
-// Seitenwechsel zum Hub mit Rücksprung hierher.
+// Ohne Konto ist PAKS nur eine Ansicht; eigene Fälle ab Gratis (kostenloses
+// Konto). Einmal angemeldet, bleibt Gratis auf diesem Gerät, auch wenn die
+// Sitzung abläuft — zurück auf „ohne Konto“ nur über „Abmelden“ hier.
+// Angezeigt wird nur, was die Tarif-Abfrage beim Hub liefert (lib/plan);
+// Anmelden, Konto erstellen und Abmelden sind Seitenwechsel zum Hub mit
+// Rücksprung hierher.
 
 const sectionHeadingClass = 'text-text text-xs font-semibold uppercase tracking-[0.08em]'
 
@@ -41,6 +44,7 @@ export function AccountSettings() {
     lastCheckFailed,
     refresh,
     login,
+    register,
     logout,
     purchaseUrl,
     accountUrl,
@@ -81,7 +85,9 @@ export function AccountSettings() {
         <p className="text-text text-[13px] leading-relaxed">
           {plan.loggedIn && plan.email
             ? rich(t('account.loggedInAs', { email: plan.email }))
-            : t('account.loggedOut')}
+            : plan.hasAccount
+              ? t('account.sessionExpired', { free })
+              : t('account.guest')}
         </p>
       )}
 
@@ -93,7 +99,9 @@ export function AccountSettings() {
         <Row label={t('account.ownCases')}>
           {limit === null
             ? t('account.ownCasesUnlimited', { own })
-            : t('account.ownCasesLimited', { own, limit })}
+            : !plan.hasAccount
+              ? t('account.ownCasesGuest', { own })
+              : t('account.ownCasesLimited', { own, limit })}
           <span className="text-text-muted block text-xs leading-relaxed">{t('account.ownCasesHint')}</span>
         </Row>
         {hubConfigured && (
@@ -112,19 +120,22 @@ export function AccountSettings() {
 
       {hubConfigured && (
         <div className="flex flex-wrap gap-2">
-          {plan.loggedIn ? (
-            <>
-              {accountUrl && (
-                <ModalButton onClick={() => window.open(accountUrl, '_blank', 'noopener,noreferrer')}>
-                  {t('account.manage')} ↗
-                </ModalButton>
-              )}
-              <ModalButton onClick={() => void leave(logout)}>{t('account.logout')}</ModalButton>
-            </>
-          ) : (
+          {!plan.loggedIn && (
             <ModalButton variant="primary" onClick={() => void leave(login)}>
               {t('account.login')}
             </ModalButton>
+          )}
+          {!plan.hasAccount && (
+            <ModalButton onClick={() => void leave(register)}>{t('account.register')}</ModalButton>
+          )}
+          {plan.loggedIn && accountUrl && (
+            <ModalButton onClick={() => window.open(accountUrl, '_blank', 'noopener,noreferrer')}>
+              {t('account.manage')} ↗
+            </ModalButton>
+          )}
+          {/* Auch bei abgelaufener Sitzung: der einzige Weg zurück auf „ohne Konto“. */}
+          {plan.hasAccount && (
+            <ModalButton onClick={() => void leave(logout)}>{t('account.logout')}</ModalButton>
           )}
           <ModalButton onClick={() => void refresh()} disabled={checking}>
             {t('account.recheck')}
@@ -143,10 +154,14 @@ export function AccountSettings() {
         </p>
       )}
 
-      {hubConfigured && !plan.loggedIn && freeLimit !== null && (
+      {hubConfigured && !plan.hasAccount && freeLimit !== null && (
         <p className="text-text-muted text-xs leading-relaxed">
           {t('account.intro', { free, limit: freeLimit })}
         </p>
+      )}
+
+      {hubConfigured && plan.hasAccount && (
+        <p className="text-text-muted text-xs leading-relaxed">{t('account.logoutHint')}</p>
       )}
 
       <p className="text-text-muted text-xs leading-relaxed">{t('account.privacy')}</p>
