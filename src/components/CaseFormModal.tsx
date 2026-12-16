@@ -179,6 +179,7 @@ export function CaseFormModal({
   settings,
   initial,
   packageName,
+  limitLocked = false,
   personalNote = '',
   initialFile,
   onSubmit,
@@ -195,6 +196,11 @@ export function CaseFormModal({
    * Anzeige), änderbar sind Tags und die eigene Notiz.
    */
   packageName?: string
+  /**
+   * Eigener Fall über der Fall-Grenze des Tarifs: wie ein Paket-Fall nur Tags
+   * und eigene Notiz änderbar (lib/plan/caseLimit.ts).
+   */
+  limitLocked?: boolean
   /** Eigene Notiz zum Paket-Fall (eigene Ebene neben dem Fall). */
   personalNote?: string
   /**
@@ -211,7 +217,7 @@ export function CaseFormModal({
   const isNote = register === 'text'
   const isVideo = register === 'video'
   const isEditing = initial != null
-  const locked = initial != null && packageName != null
+  const locked = initial != null && (packageName != null || limitLocked)
   const [note, setNote] = useState(personalNote)
   const t = useT()
   // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
@@ -633,7 +639,11 @@ export function CaseFormModal({
         {locked && (
           <div className="border-border bg-surface-2 text-text flex gap-2 rounded-[var(--radius-card)] border p-3 text-xs leading-relaxed">
             <span aria-hidden="true">🔒</span>
-            <span>{t('caseForm.packageLocked', { name: packageName ?? '' })}</span>
+            <span>
+              {packageName != null
+                ? t('caseForm.packageLocked', { name: packageName })
+                : t('caseForm.limitLocked', { free: t('plan.tier.free') })}
+            </span>
           </div>
         )}
 

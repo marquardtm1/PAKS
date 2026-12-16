@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { Case, FieldDef, LearningState, Settings, TaskKind } from '@/lib/types'
 import { useT } from '@/i18n/useT'
+import { useCan, useFeatureGate } from '@/store/planContext'
+import { LockBadge } from './PlanLock'
 import { dueCounts, type PracticeMode } from '@/lib/practice/queue'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
 import { Modal, ModalButton } from './Modal'
@@ -43,7 +45,10 @@ export function PracticeStartDialog({
   const t = useT()
   const hasSelection = selectionCases.length > 0
   const [source, setSource] = useState<'selection' | 'view'>(hasSelection ? 'selection' : 'view')
-  const [mode, setMode] = useState<PracticeMode>('due')
+  // Üben mit Planung gibt es ab Plus; Gratis übt frei (protokolliert nur).
+  const canSchedule = useCan('scheduledPractice')
+  const gate = useFeatureGate()
+  const [mode, setMode] = useState<PracticeMode>(canSchedule ? 'due' : 'all')
   const [shuffle, setShuffle] = useState(true)
   const [taskKind, setTaskKind] = useState<TaskKind>('selfRating')
   const task = PRACTICE_TASKS[taskKind]!
@@ -100,7 +105,9 @@ export function PracticeStartDialog({
         <Group label={t('practice.start.mode')}>
           <Radio
             checked={mode === 'due'}
-            onChange={() => setMode('due')}
+            onChange={() => {
+              if (gate('scheduledPractice')) setMode('due')
+            }}
             hint={t('practice.start.modeDueHint', {
               due: counts.due,
               fresh: counts.newToday,
@@ -109,6 +116,7 @@ export function PracticeStartDialog({
             })}
           >
             {t('practice.start.modeDue')}
+            {!canSchedule && <LockBadge feature="scheduledPractice" />}
           </Radio>
           <Radio
             checked={mode === 'all'}

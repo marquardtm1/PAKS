@@ -46,6 +46,7 @@ export function BatchImportModal({
   settings,
   updateSettings,
   initialFiles,
+  remaining = null,
   onImport,
   onClose,
 }: {
@@ -55,6 +56,8 @@ export function BatchImportModal({
   updateSettings: (patch: Partial<Settings>) => void
   /** Bereits gewählte Dateien (aus dem Fenster abgelegt), beim Öffnen übernommen. */
   initialFiles?: readonly File[]
+  /** Noch freie eigene Fälle im Tarif; null = unbegrenzt. */
+  remaining?: number | null
   onImport: (cases: NewCaseInput[]) => void
   onClose: () => void
 }) {
@@ -134,8 +137,10 @@ export function BatchImportModal({
     }))
   }
 
+  const tooMany = remaining !== null && items.length > remaining
+
   function doImport() {
-    if (!items.length) return
+    if (!items.length || tooMany) return
     const cleanedGroups: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(groupValues)) {
       if (v.length) cleanedGroups[k] = v
@@ -163,7 +168,7 @@ export function BatchImportModal({
       footer={
         <>
           <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
-          <ModalButton variant="primary" onClick={doImport}>
+          <ModalButton variant="primary" onClick={doImport} disabled={tooMany}>
             {items.length > 0
               ? t(items.length === 1 ? 'import.submitOne' : 'import.submitOther', {
                   count: items.length,
@@ -174,6 +179,22 @@ export function BatchImportModal({
       }
     >
       <div className="flex flex-col gap-4 p-5">
+        {remaining !== null && (
+          <p
+            className={[
+              'text-[12px] leading-relaxed',
+              tooMany ? 'text-danger font-semibold' : 'text-text-muted',
+            ].join(' ')}
+          >
+            {tooMany
+              ? t('plan.importTooMany', {
+                  selected: items.length,
+                  n: remaining,
+                  over: items.length - remaining,
+                })
+              : t('plan.importRemaining', { n: remaining, free: t('plan.tier.free') })}
+          </p>
+        )}
         <label
           onDragOver={(e) => {
             e.preventDefault()

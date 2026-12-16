@@ -37,6 +37,10 @@ import { WindowFileDrop } from './WindowFileDrop'
 import { isAnyModalOpen } from './modalStack'
 import { planFileDrop } from '@/lib/fileDrop'
 import { useInbox } from '@/hooks/useInbox'
+import { useCaseLimit } from '@/hooks/useCaseLimit'
+import { isCountedCase } from '@/lib/plan/features'
+import { useCan, useFeatureGate, usePlan } from '@/store/planContext'
+import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
@@ -45,6 +49,12 @@ import { useInbox } from '@/hooks/useInbox'
  */
 export function AppShell() {
   const t = useT()
+  // Tarif: Funktionen ab Plus und Fall-Grenze. Durchgesetzt wird die Grenze im
+  // Store; hier öffnen sich Dialoge für neue Fälle gar nicht erst.
+  const { requestLock } = usePlan()
+  const gate = useFeatureGate()
+  const canSchedule = useCan('scheduledPractice')
+  const caseLimit = useCaseLimit()
   const {
     status,
     error,
@@ -319,6 +329,16 @@ export function AppShell() {
     updateSettings({ sidebarWidth: width })
   }
 
+  const overLimit = caseLimit.state === 'over'
+  /** Darf ein neuer eigener Fall angelegt werden? Sonst Hinweis. */
+  const canAddCase = () => {
+    if (caseLimit.remaining === null || caseLimit.remaining > 0) return true
+    requestLock({ kind: 'limitAdd' })
+    return false
+  }
+  /** Eigener Fall über der Grenze: nur Tags und eigene Notiz änderbar. */
+  const limitLocked = (c: Case) => overLimit && isCountedCase(c)
+
   const handleCreate = (data: NewCaseInput) => {
     addCase(createCase(data))
   }
@@ -334,6 +354,7 @@ export function AppShell() {
       })
       return
     }
+    if (!canAddCase()) return
     if (plan.kind === 'form') {
       setAddDrop({ file: plan.file, register: plan.register })
       setAddOpen(true)
@@ -479,6 +500,7 @@ export function AppShell() {
 
   // Übungsmodus — Zähler „fällig · neu" für das aktive Set (Auswahl bzw. Ansicht).
   const practiceCounts = (() => {
+    if (!canSchedule) return null
     const set = activeSet(visibleCases, selectedIds).filter((c) =>
       selfRatingTask.eligible(c, { fieldDefs: snapshot.fieldDefs, settings: snapshot.settings }),
     )
@@ -518,6 +540,7 @@ export function AppShell() {
   return (
     <div className="flex h-full flex-col">
       <Header />
+      <PlanLimitBanner />
       <FileReconnectBanner
         status={fileStatus}
         fileName={fileName}
@@ -544,10 +567,12 @@ export function AppShell() {
               })
             }
             onAddCase={() => {
+              if (!canAddCase()) return
               setAddDrop(null)
               setAddOpen(true)
             }}
             onOpenImport={() => {
+              if (!canAddCase()) return
               setImportFiles([])
               setImportOpen(true)
             }}
@@ -559,7 +584,9 @@ export function AppShell() {
             practiceCounts={practiceCounts}
             onOpenGallery={() => notifyComingSoon(t('app.gallery'))}
             onFindDuplicates={() => setDuplicatesOpen(true)}
-            onCreatePackage={() => setPackageCreateOpen(true)}
+            onCreatePackage={() => {
+              if (gate('packageCreate')) setPackageCreateOpen(true)
+            }}
             onOpenSettings={() => setSettingsOpen(true)}
             theme={snapshot.settings.theme}
             onToggleTheme={toggleTheme}
@@ -621,6 +648,7 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           packageNames={packageNames}
+          isLimitLocked={limitLocked}
           personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={setViewerIndex}
@@ -697,6 +725,7 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           packageNames={packageNames}
+          isLimitLocked={limitLocked}
           personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
@@ -725,9 +754,10 @@ export function AppShell() {
           packageName={
             editCase.origin.kind === 'package' ? (packageNames.get(editCase.origin.packageId) ?? '') : undefined
           }
+          limitLocked={limitLocked(editCase)}
           personalNote={snapshot.personalNotes[editCase.id]?.text}
           onSubmit={(data, note) => {
-            if (editCase.origin.kind !== 'package') {
+            if (editCase.origin.kind !== 'package' && !limitLocked(editCase)) {
               updateCase(editCase.id, data)
               return
             }
@@ -785,6 +815,7 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           initialFiles={importFiles}
+          remaining={caseLimit.remaining}
           onImport={handleBatchImport}
           onClose={() => {
             setImportOpen(false)
@@ -801,6 +832,8 @@ export function AppShell() {
           onClose={() => setDuplicatesOpen(false)}
         />
       )}
+
+      <PlanLockDialog />
 
       {conflict && (
         <ConflictDialog conflict={conflict} onResolve={resolveConflict} />

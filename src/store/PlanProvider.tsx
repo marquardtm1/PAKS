@@ -16,7 +16,7 @@ import {
   purchaseUrl,
   submitLogout,
 } from '@/lib/plan/hubClient'
-import { PlanContext, type PlanContextValue } from './planContext'
+import { PlanContext, type LockReason, type PlanContextValue } from './planContext'
 
 // =============================================================================
 // Tarif der App: fragt den Hub, merkt sich das Ergebnis, wertet die Karenz aus
@@ -53,6 +53,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<StoredEntitlement | null>(readStored)
   const [checking, setChecking] = useState(false)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
+  // Tarif bekannt: ohne Hub sofort, mit gespeichertem Stand sofort, sonst nach
+  // der ersten Abfrage (auch wenn sie scheitert).
+  const [firstCheckDone, setFirstCheckDone] = useState(false)
+  const [lock, setLock] = useState<LockReason | null>(null)
   // Uhr für die Auswertung der Karenz; ein Zeitgeber stößt sie beim Ablauf an.
   const [now, setNow] = useState(() => Date.now())
   const lastAttempt = useRef(0)
@@ -76,6 +80,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       }
       setNow(t)
       setChecking(false)
+      setFirstCheckDone(true)
       inFlight.current = null
     })()
     inFlight.current = run
@@ -126,6 +131,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     () => ({
       plan,
       hubConfigured: base !== null,
+      settled: base === null || stored !== null || firstCheckDone,
       checking,
       lastCheckFailed,
       refresh,
@@ -137,8 +143,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       },
       purchaseUrl: base ? purchaseUrl(base) : null,
       accountUrl: base ? accountUrl(base) : null,
+      lock,
+      requestLock: setLock,
+      closeLock: () => setLock(null),
     }),
-    [plan, base, checking, lastCheckFailed, refresh],
+    [plan, base, stored, firstCheckDone, checking, lastCheckFailed, refresh, lock],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { useCan, useFeatureGate } from '@/store/planContext'
+import { LockBadge } from './PlanLock'
 import type { FieldDef, PracticeRole, Settings, TagGroup } from '@/lib/types'
 import {
   FIELD_ROWS_DEFAULT,
@@ -162,6 +164,8 @@ function LiveFileSettings() {
     updateSettings,
   } = useStore()
   const t = useT()
+  const inboxAllowed = useCan('inbox')
+  const gate = useFeatureGate()
   const endSync = () => confirmEndSync(disconnectFile, t('sync.endConfirm'))
 
   return (
@@ -220,10 +224,13 @@ function LiveFileSettings() {
           <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
             <input
               type="checkbox"
-              checked={snapshot?.settings.inboxEnabled ?? true}
-              onChange={(e) => updateSettings({ inboxEnabled: e.target.checked })}
+              checked={inboxAllowed && (snapshot?.settings.inboxEnabled ?? true)}
+              onChange={(e) => {
+                if (gate('inbox')) updateSettings({ inboxEnabled: e.target.checked })
+              }}
             />
             {t('inbox.settings.label')}
+            {!inboxAllowed && <LockBadge feature="inbox" />}
           </label>
           <p className="text-text-muted -mt-1 text-[11px] leading-relaxed opacity-80">
             {t('inbox.settings.hint')}

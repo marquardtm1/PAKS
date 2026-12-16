@@ -35,6 +35,9 @@ import {
   trackDeletedPackageCases,
 } from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
+import { enforceCaseLimit } from '@/lib/plan/caseLimit'
+import { canUse, ownCaseLimit } from '@/lib/plan/features'
+import { usePlan } from './planContext'
 
 /**
  * Status der lebenden Datei (Weg B):
@@ -297,6 +300,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pending = useRef<Snapshot | null>(null)
 
+  // Fall-Grenze des Tarifs (lib/plan). Als Ref, damit applyMutation stabil
+  // bleibt; vor der ersten Tarif-Abfrage (settled = false) keine Grenze.
+  const { plan, settled, requestLock } = usePlan()
+  const caseLimitRef = useRef<number | null>(null)
+  const inboxAllowedRef = useRef(false)
+  const requestLockRef = useRef(requestLock)
+  useEffect(() => {
+    caseLimitRef.current = settled ? ownCaseLimit(plan.rank) : null
+    inboxAllowedRef.current = canUse(plan.rank, 'inbox')
+    requestLockRef.current = requestLock
+  }, [plan.rank, settled, requestLock])
+
   // Synchroner Spiegel des aktuellen Snapshots: erlaubt applyMutation, den
   // „current"-Zustand zu lesen, ohne einen Seiteneffekt im setState-Updater zu
   // brauchen (der unter StrictMode doppelt liefe und den Undo-Stack verdoppelte).
@@ -401,7 +416,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (blocked > 0) {
           console.warn(`[PAKS] Schreibschutz: Änderung an ${blocked} Paket-Fall/Fällen verworfen.`)
         }
-        guarded = trackDeletedPackageCases(current, protectedSnap)
+        // Fall-Grenze des Tarifs: Neues über der Grenze wird ganz verworfen,
+        // über der Grenze bleibt der Inhalt eigener Fälle wie er ist.
+        const limited = enforceCaseLimit(current, protectedSnap, caseLimitRef.current)
+        if (limited.blocked) {
+          requestLockRef.current({ kind: limited.blocked === 'add' ? 'limitAdd' : 'limitEdit' })
+        }
+        guarded = trackDeletedPackageCases(current, limited.snapshot)
       }
       const next = pruneOrphans(guarded)
       if (next === current) return
@@ -642,7 +663,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       folderAdapterRef.current = adapter
       folderMirrorRef.current = mirror
       // Eingang anlegen, damit er im Ordner sichtbar ist (nur wenn eingeschaltet).
-      if (snapshotRef.current?.settings.inboxEnabled) {
+      if (snapshotRef.current?.settings.inboxEnabled && inboxAllowedRef.current) {
         await openInbox(dir, true).catch((e) =>
           console.warn('[PAKS] Eingang konnte nicht angelegt werden:', e),
         )

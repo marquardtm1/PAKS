@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore, type UndoEffect } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
+import { useCan } from '@/store/planContext'
 import { createCase } from '@/lib/case'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { uid } from '@/lib/id'
@@ -92,7 +93,9 @@ export function useInbox({
   const { snapshot, syncDir, fileStatus, checkExternalChanges, flushToFolder, applyMutation } =
     useStore()
   const t = useT()
-  const enabled = snapshot?.settings.inboxEnabled ?? false
+  // Eingang ab Plus (lib/plan); ohne Berechtigung wie ausgeschaltet.
+  const allowed = useCan('inbox')
+  const enabled = (snapshot?.settings.inboxEnabled ?? false) && allowed
   const dir = fileStatus === 'connected' && enabled ? syncDir : null
 
   const [waiting, setWaiting] = useState<InboxEntry[]>([])

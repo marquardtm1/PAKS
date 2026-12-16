@@ -91,7 +91,8 @@ export function Sidebar({
   onOpenSlideshow: () => void
   onOpenPractice: () => void
   /** Heute fällig / neu im aktuellen Set (Zähler hinter „Üben"). */
-  practiceCounts: { due: number; fresh: number }
+  /** null = Üben ohne Planung (Tarif): kein Zähler „fällig · neu“. */
+  practiceCounts: { due: number; fresh: number } | null
   onOpenGallery: () => void
   onFindDuplicates: () => void
   onCreatePackage: () => void
@@ -399,8 +400,16 @@ export function Sidebar({
           <SidebarActionRow
             icon={<PracticeIcon />}
             label={t('practice.sidebar')}
-            title={t('practice.sidebarTitle', { due: practiceCounts.due, fresh: practiceCounts.fresh })}
-            badge={t('practice.sidebarCount', { due: practiceCounts.due, fresh: practiceCounts.fresh })}
+            title={
+              practiceCounts
+                ? t('practice.sidebarTitle', { due: practiceCounts.due, fresh: practiceCounts.fresh })
+                : undefined
+            }
+            badge={
+              practiceCounts
+                ? t('practice.sidebarCount', { due: practiceCounts.due, fresh: practiceCounts.fresh })
+                : undefined
+            }
             onClick={onOpenPractice}
           />
           <SidebarActionRow icon={<PlayIcon />} label={t('sidebar.slideshow')} onClick={onOpenSlideshow} />

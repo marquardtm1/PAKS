@@ -56,6 +56,7 @@ export function Lightbox({
   canRedo,
   onClose,
   packageNames,
+  isLimitLocked,
   personalNotes,
 }: {
   cases: Case[]
@@ -79,13 +80,17 @@ export function Lightbox({
   onClose: () => void
   /** Paket-ID → Name (für den Hinweis bei schreibgeschützten Paket-Fällen). */
   packageNames: Map<string, string>
+  /** Eigener Fall über der Fall-Grenze des Tarifs: Markierungen nur lesbar. */
+  isLimitLocked?: (c: Case) => boolean
   /** Eigene Notizen (caseId → Notiz). */
   personalNotes: PersonalNotes
 }) {
   const t = useT()
   const c = cases[index]
   // Paket-Fall: Markierungen sind Inhalt → nicht zeichnen, kein „Lösung"-Schalter.
-  const locked = c?.origin.kind === 'package'
+  const packageLocked = c?.origin.kind === 'package'
+  const limitLocked = c != null && !packageLocked && (isLimitLocked?.(c) ?? false)
+  const locked = packageLocked || limitLocked
   // Bild-/Video-URLs aus dem Bild-Speicher (Hooks vor jedem frühen return).
   const coverUrl = useMediaUrl(c ? coverHash(c) : undefined)
   const videoUrl = useMediaUrl(c && isEmbeddedVideo(c) ? primaryItem(c)?.media : undefined)
@@ -438,9 +443,16 @@ export function Lightbox({
           {locked && (
             <span
               className="text-text-muted inline-flex items-center gap-1.5 text-xs"
-              title={t('viewer.packageLocked')}
+              title={
+                packageLocked ? t('viewer.packageLocked') : t('viewer.limitLocked', { free: t('plan.tier.free') })
+              }
             >
-              🔒 <span className="hidden sm:inline">{packageNames.get(c.origin.kind === 'package' ? c.origin.packageId : '') ?? ''}</span>
+              🔒{' '}
+              <span className="hidden sm:inline">
+                {packageLocked
+                  ? (packageNames.get(c.origin.kind === 'package' ? c.origin.packageId : '') ?? '')
+                  : t('plan.lock.limitEditTitle')}
+              </span>
             </span>
           )}
           {isImageCase && !locked && (

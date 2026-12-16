@@ -5,11 +5,26 @@ import { canUse, type Feature } from '@/lib/plan/features'
 // Kontext des Tarifs (PlanProvider). Eigene Datei, damit PlanProvider.tsx nur
 // eine Komponente exportiert (react-refresh).
 
+/** Warum der Hinweis „Verfügbar mit …“ erscheint. */
+export type LockReason =
+  | { kind: 'feature'; feature: Feature }
+  /** Neuer eigener Fall über der Grenze. */
+  | { kind: 'limitAdd' }
+  /** Inhalt eines eigenen Falls über der Grenze geändert. */
+  | { kind: 'limitEdit' }
+
 export interface PlanContextValue {
   /** Geltender Tarif (inkl. Karenzfrist). */
   plan: EffectivePlan
   /** Ist ein Hub konfiguriert (VITE_HUB_URL)? Ohne Hub kein Konto, nur Gratis. */
   hubConfigured: boolean
+  /**
+   * Ist der Tarif bekannt (erste Abfrage beendet, gespeicherter Stand
+   * vorhanden oder kein Hub)? Vorher setzt der Store die Fall-Grenze nicht
+   * durch, damit zahlende Nutzer beim allerersten Start nicht kurz gebremst
+   * werden.
+   */
+  settled: boolean
   /** Läuft gerade eine Abfrage? */
   checking: boolean
   /** Ist die letzte Abfrage gescheitert (Stand ggf. aus dem Speicher)? */
@@ -24,6 +39,10 @@ export interface PlanContextValue {
   purchaseUrl: string | null
   /** Kontoseite im Hub, oder null ohne Hub. */
   accountUrl: string | null
+  /** Offener Hinweis auf eine Sperre (Dialog in AppShell), oder null. */
+  lock: LockReason | null
+  requestLock: (reason: LockReason) => void
+  closeLock: () => void
 }
 
 export const PlanContext = createContext<PlanContextValue | null>(null)
@@ -32,6 +51,19 @@ export function usePlan(): PlanContextValue {
   const ctx = useContext(PlanContext)
   if (!ctx) throw new Error('usePlan außerhalb von PlanProvider')
   return ctx
+}
+
+/**
+ * Funktion nutzen oder Sperr-Hinweis zeigen: liefert true, wenn erlaubt; sonst
+ * öffnet sie den Hinweis und liefert false. Für Klick-Handler.
+ */
+export function useFeatureGate(): (feature: Feature) => boolean {
+  const { plan, requestLock } = usePlan()
+  return (feature) => {
+    if (canUse(plan.rank, feature)) return true
+    requestLock({ kind: 'feature', feature })
+    return false
+  }
 }
 
 /** Darf der aktuelle Tarif diese Funktion nutzen? */
