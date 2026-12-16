@@ -41,12 +41,17 @@ import { useCaseLimit } from '@/hooks/useCaseLimit'
 import { isCountedCase } from '@/lib/plan/features'
 import { useCan, useFeatureGate, usePlan } from '@/store/planContext'
 import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
+import { ToastStack } from './ToastStack'
+import { pushToast, removeToast, type Toast, type ToastAction, type ToastKind } from '@/lib/toasts'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
  * Ansicht) und ordnet Header / Sidebar / Hauptfeld an. Read-only — Add/Edit,
  * Detail-Ansicht, Diashow und Galerie folgen in späteren Schritten.
  */
+/** Fortlaufende Meldungs-ID (Date.now() kann sich in einem Takt wiederholen). */
+let toastSeq = 0
+
 export function AppShell() {
   const t = useT()
   // Tarif: Funktionen ab Plus und Fall-Grenze. Durchgesetzt wird die Grenze im
@@ -118,7 +123,12 @@ export function AppShell() {
   const [anchorId, setAnchorId] = useState<string | null>(null)
   // Kurzer Hinweis (Toast), z. B. nach einem Undo. id erzwingt Neustart des
   // Auto-Ausblendens auch bei identischem Text.
-  const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
+  // Eingeblendete Meldungen (gestapelt; Regeln in lib/toasts.ts).
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const notify = useCallback((text: string, kind: ToastKind = 'info', action?: ToastAction) => {
+    setToasts((list) => pushToast(list, { id: ++toastSeq, kind, text, action }))
+  }, [])
+  const dismissToast = useCallback((id: number) => setToasts((list) => removeToast(list, id)), [])
 
   // Sidebar-Breite: lokal für flüssiges Drag, initial aus den Settings,
   // beim Loslassen zurück in die Settings persistiert.
@@ -181,21 +191,14 @@ export function AppShell() {
     setAnchorId(null)
   }, [filter, query])
 
-  // Auto-Ausblenden des Toasts.
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(timer)
-  }, [toast])
-
   // Rückgängigmachen samt Rückmeldung. Ein Pfad für Strg+Z und Button: undo()
   // liefert das Label der zurückgenommenen Aktion, das als Toast erscheint.
   const runUndo = useCallback(() => {
     const label = undo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: t('app.undoToast', { label }), id: Date.now() })
-  }, [undo, t])
+    if (label) notify(t('app.undoToast', { label }))
+  }, [undo, t, notify])
 
   // Wiederherstellen (Gegenstück zu runUndo): selber Pfad für Strg+Y /
   // Strg+Shift+Z und die Buttons; redo() liefert das Label für den Toast.
@@ -203,8 +206,8 @@ export function AppShell() {
     const label = redo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: t('app.redoToast', { label }), id: Date.now() })
-  }, [redo, t])
+    if (label) notify(t('app.redoToast', { label }))
+  }, [redo, t, notify])
 
   // Tastatur im Grid-Kontext: Entf löscht die Auswahl, Strg/Cmd+Z macht die
   // letzte Datenänderung rückgängig. Gemeinsame Guards: nicht bei offenem
@@ -220,7 +223,7 @@ export function AppShell() {
     practiceViewer !== null
   const inbox = useInbox({
     isBlocked: isMainBlocked,
-    notify: (text) => setToast({ text, id: Date.now() }),
+    notify,
   })
 
   const overlayOpen =
@@ -348,10 +351,7 @@ export function AppShell() {
   const handleWindowFiles = (files: File[]) => {
     const plan = planFileDrop(files)
     if (plan.kind === 'reject') {
-      setToast({
-        text: t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'),
-        id: Date.now(),
-      })
+      notify(t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'), 'warning')
       return
     }
     if (!canAddCase()) return
@@ -364,11 +364,10 @@ export function AppShell() {
     }
     const skipped = plan.rejected + (plan.kind === 'import' ? plan.skippedVideos : 0)
     if (skipped > 0) {
-      setToast({
-        text:
-          skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
-        id: Date.now(),
-      })
+      notify(
+        skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
+        'warning',
+      )
     }
   }
 
@@ -475,7 +474,7 @@ export function AppShell() {
   // Platzhalter für noch nicht gebaute Werkzeuge (Diashow, Stichwort-Galerie).
   // Sobald die Funktionen existieren, ersetzen ihre Öffnen-Handler diese Toasts.
   const notifyComingSoon = (name: string) =>
-    setToast({ text: t('app.comingSoon', { name }), id: Date.now() })
+    notify(t('app.comingSoon', { name }))
 
   // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
   // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
@@ -487,12 +486,7 @@ export function AppShell() {
       (c) => coverHash(c) !== undefined,
     )
     if (withImage.length === 0) {
-      setToast({
-        text: fromSelection
-          ? t('app.slideshowNoImagesSelection')
-          : t('app.slideshowNoImagesView'),
-        id: Date.now(),
-      })
+      notify(fromSelection ? t('app.slideshowNoImagesSelection') : t('app.slideshowNoImagesView'))
       return
     }
     setSlideshowCases(withImage)
@@ -673,7 +667,7 @@ export function AppShell() {
           applyMutation={applyMutation}
           onDone={(text) => {
             setPackageCreateOpen(false)
-            setToast({ text, id: Date.now() })
+            notify(text, 'success')
           }}
           onClose={() => setPackageCreateOpen(false)}
         />
@@ -791,7 +785,7 @@ export function AppShell() {
           updateSettings={updateSettings}
           applyMutation={applyMutation}
           onInstallPackage={setPackageInstall}
-          onNotify={(text) => setToast({ text, id: Date.now() })}
+          onNotify={(text) => notify(text, 'success')}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -803,7 +797,7 @@ export function AppShell() {
           applyMutation={applyMutation}
           onDone={(text) => {
             setPackageInstall(null)
-            setToast({ text, id: Date.now() })
+            notify(text, 'success')
           }}
           onClose={() => setPackageInstall(null)}
         />
@@ -881,17 +875,7 @@ export function AppShell() {
 
       <WindowFileDrop isBlocked={isMainBlocked} onDropFiles={handleWindowFiles} />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2"
-        >
-          <div className="bg-surface-2 border-accent text-text rounded-[var(--radius-card)] border px-4 py-2 text-[13px] shadow-lg">
-            {toast.text}
-          </div>
-        </div>
-      )}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }

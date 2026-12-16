@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore, type UndoEffect } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
 import { useCan } from '@/store/planContext'
+import type { ToastKind } from '@/lib/toasts'
 import { createCase } from '@/lib/case'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { uid } from '@/lib/id'
@@ -88,7 +89,7 @@ export function useInbox({
   notify,
 }: {
   isBlocked: () => boolean
-  notify: (text: string) => void
+  notify: (text: string, kind?: ToastKind) => void
 }) {
   const { snapshot, syncDir, fileStatus, checkExternalChanges, flushToFolder, applyMutation } =
     useStore()
@@ -191,7 +192,7 @@ export function useInbox({
       const unreadable = result.unavailable.filter((n) => !notifiedUnavailable.current.has(n))
       if (open !== 'none' && unreadable.length > 0) {
         unreadable.forEach((n) => notifiedUnavailable.current.add(n))
-        notify(t('inbox.unavailable', { names: unreadable.join(', ') }))
+        notify(t('inbox.unavailable', { names: unreadable.join(', ') }), 'warning')
       }
 
       if (open === 'manual') {
@@ -313,7 +314,7 @@ export function useInbox({
       try {
         // Erst wenn paks.json im Ordner auf die Kopien in media/ verweist.
         if (!(await flushToFolder())) {
-          latest.current.notify(latest.current.t('inbox.keptNotSaved'))
+          latest.current.notify(latest.current.t('inbox.keptNotSaved'), 'warning')
           return
         }
         const inbox = await openInbox(current, false)
@@ -350,11 +351,11 @@ export function useInbox({
       record.restored = await restoreToInbox(inbox, files)
       record.restored.forEach((e) => postponed.current.add(inboxKey(e)))
       if (files.length < record.removed.length) {
-        latest.current.notify(latest.current.t('inbox.restoreIncomplete'))
+        latest.current.notify(latest.current.t('inbox.restoreIncomplete'), 'warning')
       }
     } catch (e) {
       console.warn('[PAKS] Eingang: Dateien nicht zurückgelegt:', e)
-      latest.current.notify(latest.current.t('inbox.restoreIncomplete'))
+      latest.current.notify(latest.current.t('inbox.restoreIncomplete'), 'warning')
     } finally {
       void scan('none')
     }
