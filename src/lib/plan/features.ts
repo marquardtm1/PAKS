@@ -13,7 +13,8 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 // Rang 1 ist frei für einen späteren kleineren Tarif.
 //
 // Bewusst NIE gesperrt (Datensicherheit): Sicherung speichern/laden,
-// Sync-Ordner, Löschen, Rückgängig.
+// Sync-Ordner, Löschen, Rückgängig. Frei für alle (Entscheidung 2026-12-16):
+// eigene Felder, freies Üben, Pakete installieren, Diashow, Markierungen.
 
 /** Bekannte Tarife, aufsteigend. Anzeigename über i18n `plan.tier.<key>`. */
 export const PLAN_TIERS = [
@@ -25,8 +26,6 @@ export type PlanTierKey = (typeof PLAN_TIERS)[number]['key']
 
 /** Sperrbare Funktionen. */
 export type Feature =
-  /** Eigene Felder anlegen (Standardfelder bleiben für alle bearbeitbar). */
-  | 'customFields'
   /** Eingangsordner im Sync-Ordner. */
   | 'inbox'
   /** Üben mit Planung (SM-2, „Fällige Fälle“); freies Üben ist frei. */
@@ -35,7 +34,6 @@ export type Feature =
   | 'packageCreate'
 
 export const FEATURE_MIN_RANK: Record<Feature, number> = {
-  customFields: 2,
   inbox: 2,
   scheduledPractice: 2,
   packageCreate: 2,
