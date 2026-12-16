@@ -4,6 +4,7 @@ import {
   currentReturnUrl,
   ENTITLEMENT_PATH,
   loginUrl,
+  registerUrl,
   normalizeHubUrl,
 } from './hubClient'
 
@@ -74,6 +75,9 @@ describe('Adressen', () => {
     expect(ret).toBe('https://paks.example.com/?heute=2027-01-01')
     expect(loginUrl(BASE, ret)).toBe(
       `${BASE}/login?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
+    )
+    expect(registerUrl(BASE, ret)).toBe(
+      `${BASE}/registrierung?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
     )
   })
 })

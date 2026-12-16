@@ -79,6 +79,11 @@ export function loginUrl(base: string, returnTo: string): string {
   return `${base}/login?redirect=${encodeURIComponent(returnTo)}`
 }
 
+/** Registrierung im Hub mit Rücksprung nach PAKS (auch über den Bestätigungslink der E-Mail). */
+export function registerUrl(base: string, returnTo: string): string {
+  return `${base}/registrierung?redirect=${encodeURIComponent(returnTo)}`
+}
+
 /** Konto-Übersicht im Hub. */
 export function accountUrl(base: string): string {
   return `${base}/`

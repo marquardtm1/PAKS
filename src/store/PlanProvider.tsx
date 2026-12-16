@@ -14,6 +14,7 @@ import {
   currentReturnUrl,
   hubBaseUrl,
   loginUrl,
+  registerUrl,
   purchaseUrl,
   submitLogout,
 } from '@/lib/plan/hubClient'
@@ -24,7 +25,8 @@ import { PlanContext, type LockReason, type PlanContextValue } from './planConte
 // =============================================================================
 // Abfragen: beim Start und bei der Rückkehr ins Fenster (höchstens alle
 // 15 Minuten), sonst über refresh(). Anmelden/Abmelden sind Seitenwechsel zum
-// Hub mit Rücksprung; danach startet PAKS neu und fragt erneut.
+// Hub mit Rücksprung; danach startet PAKS neu und fragt erneut. Abmelden
+// löscht vorher den gespeicherten Stand (zurück auf „ohne Konto“).
 //
 // Der Stand liegt in localStorage, NICHT im PAKS-Stand: er gehört zu diesem
 // Browser und geht weder mit einer Sicherung noch mit dem Sync-Ordner mit.
@@ -49,6 +51,18 @@ function writeStored(stored: StoredEntitlement): void {
   }
 }
 
+/**
+ * Abmelden in PAKS: gespeicherten Stand löschen — damit fällt das Merkmal
+ * „hat ein Konto“ weg, und PAKS ist wieder „ohne Konto“ (nur ansehen).
+ */
+function clearStored(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Privater Modus o. Ä.: es gibt dann ohnehin nur den Stand dieser Sitzung.
+  }
+}
+
 /** Frist vor der ersten Hub-Antwort ist entfallen: ihren Zeitstempel wegräumen. */
 function removeLegacyKeys(): void {
   try {
@@ -68,6 +82,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(() => Date.now())
   const lastAttempt = useRef(0)
   const inFlight = useRef<Promise<void> | null>(null)
+  // Nach dem Abmelden keine Antwort mehr übernehmen (sonst setzte eine noch
+  // laufende Abfrage „hat ein Konto“ wieder).
+  const leaving = useRef(false)
   // Letzter Stand, auch wenn localStorage nicht schreibbar ist (privater Modus).
   const storedRef = useRef(stored)
   useEffect(() => {
@@ -82,7 +99,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     const run = (async () => {
       const result = await checkEntitlement(base)
       const t = Date.now()
-      if (result.kind === 'ok') {
+      if (leaving.current) {
+        // Seitenwechsel zum Abmelden läuft: Antwort verwerfen.
+      } else if (result.kind === 'ok') {
         // Bisheriger Stand: „hat ein Konto“ bleibt stehen (auch aus anderem Tab).
         const next = toStored(result.hub, t, readStored() ?? storedRef.current)
         writeStored(next)
@@ -151,7 +170,14 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         if (base) window.location.assign(loginUrl(base, currentReturnUrl(window.location)))
       },
       logout: () => {
-        if (base) submitLogout(base, currentReturnUrl(window.location))
+        if (!base) return
+        leaving.current = true
+        clearStored()
+        setStored(null)
+        submitLogout(base, currentReturnUrl(window.location))
+      },
+      register: () => {
+        if (base) window.location.assign(registerUrl(base, currentReturnUrl(window.location)))
       },
       purchaseUrl: base ? purchaseUrl(base) : null,
       accountUrl: base ? accountUrl(base) : null,
