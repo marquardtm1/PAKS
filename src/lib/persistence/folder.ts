@@ -102,24 +102,77 @@ export class FolderAdapter implements PersistenceAdapter {
   readonly name = 'folder'
   readonly capabilities: PersistenceCapabilities = { livePersist: true, pickFile: true }
 
+  /**
+   * Der Stand, den PAKS zuletzt aus paks.json gelesen oder hineingeschrieben hat
+   * (savedAt + Dateimerkmale). Grundlage, um Änderungen von außen zu erkennen
+   * (anderes Gerät über einen Cloud-Ordner, Kopie vom Stick).
+   */
+  private known: { savedAt: string; lastModified: number; size: number } | null = null
+  /** Laufende Schreibvorgänge + Zähler aller Schreibvorgänge (gegen Fehlalarme). */
+  private writing = 0
+  private generation = 0
+
   constructor(readonly dir: FileSystemDirectoryHandle) {}
 
-  /** Liegt bereits ein Stand im Ordner? null = noch keiner (neuer/leerer Ordner). */
-  async load(): Promise<Snapshot | null> {
-    let handle: FileSystemFileHandle
+  private async readSnapshotFile(): Promise<File | null> {
     try {
-      handle = await this.dir.getFileHandle(SNAPSHOT_FILE)
+      return await (await this.dir.getFileHandle(SNAPSHOT_FILE)).getFile()
     } catch (error) {
       if (isNotFoundError(error)) return null
       throw error
     }
-    const text = await (await handle.getFile()).text()
-    if (text.trim() === '') return null
-    return deserialize(text)
   }
 
-  save(snapshot: Snapshot): Promise<void> {
-    return writeFile(this.dir, SNAPSHOT_FILE, serialize(snapshot))
+  /** Liegt bereits ein Stand im Ordner? null = noch keiner (neuer/leerer Ordner). */
+  async load(): Promise<Snapshot | null> {
+    const file = await this.readSnapshotFile()
+    if (!file) return null
+    const text = await file.text()
+    if (text.trim() === '') return null
+    const snapshot = deserialize(text)
+    this.known = { savedAt: snapshot.savedAt, lastModified: file.lastModified, size: file.size }
+    return snapshot
+  }
+
+  async save(snapshot: Snapshot): Promise<void> {
+    const savedAt = new Date().toISOString()
+    this.writing++
+    this.generation++
+    try {
+      await writeFile(this.dir, SNAPSHOT_FILE, serialize(snapshot, savedAt))
+      const file = await this.readSnapshotFile()
+      this.known = file
+        ? { savedAt, lastModified: file.lastModified, size: file.size }
+        : { savedAt, lastModified: 0, size: 0 }
+    } finally {
+      this.writing--
+    }
+  }
+
+  /**
+   * Wurde paks.json seit dem letzten Lesen/Schreiben durch PAKS von außen
+   * geändert? Liefert dann den fremden Stand, sonst null. Günstig: gelesen wird
+   * nur, wenn sich Änderungszeit oder Größe der Datei geändert haben; ein Stand
+   * mit demselben savedAt (z. B. vom Cloud-Dienst neu abgelegt) zählt nicht.
+   * Läuft gerade ein eigenes Schreiben, wird nicht geprüft (kein Fehlalarm).
+   */
+  async readIfChangedExternally(): Promise<Snapshot | null> {
+    if (this.writing > 0 || !this.known) return null
+    const generation = this.generation
+    const file = await this.readSnapshotFile()
+    if (!file) return null
+    const known = this.known
+    if (file.lastModified === known.lastModified && file.size === known.size) return null
+    const text = await file.text()
+    if (text.trim() === '') return null
+    const snapshot = deserialize(text)
+    // Inzwischen selbst geschrieben → das Ergebnis ist nicht mehr aussagekräftig.
+    if (this.writing > 0 || generation !== this.generation) return null
+    if (snapshot.savedAt === known.savedAt) {
+      this.known = { ...known, lastModified: file.lastModified, size: file.size }
+      return null
+    }
+    return snapshot
   }
 }
 
@@ -135,12 +188,20 @@ export class FolderMediaMirror implements MediaMirror {
   static async open(dir: FileSystemDirectoryHandle): Promise<FolderMediaMirror> {
     const media = await dir.getDirectoryHandle(MEDIA_DIR, { create: true })
     const mirror = new FolderMediaMirror(media)
-    for await (const [name, handle] of media.entries()) {
+    await mirror.rescan()
+    return mirror
+  }
+
+  /**
+   * Inhalt von media/ neu einlesen — nötig, wenn ein anderes Gerät (Cloud-Ordner)
+   * Dateien hinzugefügt hat, auf die ein übernommener Stand verweist.
+   */
+  async rescan(): Promise<void> {
+    for await (const [name, handle] of this.media.entries()) {
       if (handle.kind !== 'file') continue
       const hash = name.split('.')[0]
-      if (isMediaHash(hash)) mirror.names.set(hash, name)
+      if (isMediaHash(hash)) this.names.set(hash, name)
     }
-    return mirror
   }
 
   has(hash: string): boolean {

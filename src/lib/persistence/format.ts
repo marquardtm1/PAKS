@@ -85,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceNewPerDay: 10,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
+  inboxEnabled: true,
 }
 
 /** Herkunft „eigener Fall" — Default für alles, was der Nutzer selbst anlegt. */
@@ -135,13 +136,16 @@ export function snapshotFormatErrorText(locale: Locale, error: SnapshotFormatErr
   return translate(locale, key, { version: error.version ?? '?' })
 }
 
-/** Snapshot → JSON-String (für Datei/Cache). Frischer savedAt-Zeitstempel. */
-export function serialize(snapshot: Snapshot): string {
+/**
+ * Snapshot → JSON-String (für Datei/Cache). Frischer savedAt-Zeitstempel, außer
+ * der Aufrufer gibt ihn vor (der Sync-Ordner merkt sich, welchen Stand er schrieb).
+ */
+export function serialize(snapshot: Snapshot, savedAt = new Date().toISOString()): string {
   const out: Snapshot = {
     ...snapshot,
     magic: SNAPSHOT_MAGIC,
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    savedAt: new Date().toISOString(),
+    savedAt,
   }
   return JSON.stringify(out)
 }

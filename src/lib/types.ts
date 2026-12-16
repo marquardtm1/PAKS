@@ -380,4 +380,11 @@ export interface Settings {
   practiceTitleRoleMedia: PracticeRole
   /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */
   practiceTitleRoleText: PracticeRole
+
+  // ── Sync-Ordner ────────────────────────────────────────────────────────────
+  /**
+   * Unterordner „Eingang" im Sync-Ordner auf neue Bild-/Videodateien prüfen
+   * (beim Start, Verbinden und Zurückkehren ins Fenster). Standard an.
+   */
+  inboxEnabled: boolean
 }

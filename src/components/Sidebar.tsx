@@ -54,6 +54,8 @@ export function Sidebar({
   onToggleCaseSensitive,
   onAddCase,
   onOpenImport,
+  inboxCount,
+  onOpenInbox,
   onInstallPackage,
   onOpenSlideshow,
   onOpenPractice,
@@ -82,6 +84,9 @@ export function Sidebar({
   onToggleCaseSensitive: () => void
   onAddCase: () => void
   onOpenImport: () => void
+  /** Eingang des Sync-Ordners: Anzahl wartender Dateien (null = Eingang nicht aktiv). */
+  inboxCount: number | null
+  onOpenInbox: () => void
   onInstallPackage: () => void
   onOpenSlideshow: () => void
   onOpenPractice: () => void
@@ -377,6 +382,15 @@ export function Sidebar({
           <ZoneLabel>{t('sidebar.zoneAdd')}</ZoneLabel>
           <SidebarActionRow icon={<PlusIcon />} label={t('sidebar.addCase')} primary onClick={onAddCase} />
           <SidebarActionRow icon={<ImportIcon />} label={t('sidebar.import')} onClick={onOpenImport} />
+          {inboxCount !== null && inboxCount > 0 && (
+            <SidebarActionRow
+              icon={<InboxIcon />}
+              label={t('inbox.sidebar')}
+              title={t('inbox.sidebarTitle')}
+              badge={String(inboxCount)}
+              onClick={onOpenInbox}
+            />
+          )}
           <SidebarActionRow icon={<PackageIcon />} label={t('package.sidebarInstall')} onClick={onInstallPackage} />
         </div>
 
@@ -472,6 +486,16 @@ function ZoneLabel({ children }: { children: React.ReactNode }) {
  * „Hinzufügen" und „Werkzeuge". Genau eine Zeile darf `primary` sein (Akzent) —
  * „Fall hinzufügen". onClick wird erst in Schritt 3 verdrahtet.
  */
+/** Ablagefach (Eingang des Sync-Ordners). */
+function InboxIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </svg>
+  )
+}
+
 function SidebarActionRow({
   icon,
   label,

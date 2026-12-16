@@ -158,6 +158,8 @@ function LiveFileSettings() {
     connectFolder,
     reconnectFile,
     disconnectFile,
+    snapshot,
+    updateSettings,
   } = useStore()
   const t = useT()
   const endSync = () => confirmEndSync(disconnectFile, t('sync.endConfirm'))
@@ -214,6 +216,18 @@ function LiveFileSettings() {
               </ModalButton>
             )}
           </div>
+
+          <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={snapshot?.settings.inboxEnabled ?? true}
+              onChange={(e) => updateSettings({ inboxEnabled: e.target.checked })}
+            />
+            {t('inbox.settings.label')}
+          </label>
+          <p className="text-text-muted -mt-1 text-[11px] leading-relaxed opacity-80">
+            {t('inbox.settings.hint')}
+          </p>
 
           <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
             {t('sync.settings.footnote')}

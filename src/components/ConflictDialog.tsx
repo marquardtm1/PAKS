@@ -10,6 +10,10 @@ import { intlLocale } from '@/lib/dates'
  * neuere hervor, damit der Nutzer informiert entscheidet. Bewusst KEIN
  * automatisches Mergen — eine Seite gewinnt; die andere geht verloren, daher der
  * ausdrückliche Backup-Hinweis.
+ *
+ * Zweiter Anlass (`reason: 'external'`): paks.json wurde von außen geändert,
+ * z. B. von einem anderen Gerät über einen Cloud-Ordner. Dann gibt es kein
+ * Abbrechen — bis zur Entscheidung schreibt PAKS nicht in den Ordner.
  */
 export function ConflictDialog({
   conflict,
@@ -21,15 +25,19 @@ export function ConflictDialog({
   const t = useT()
   const fileNewer = isNewer(conflict.fileSavedAt, conflict.localSavedAt)
   const localNewer = isNewer(conflict.localSavedAt, conflict.fileSavedAt)
+  const external = conflict.reason === 'external'
 
   return (
     <Modal
-      title={t('sync.conflict.title')}
+      title={t(external ? 'sync.external.title' : 'sync.conflict.title')}
       onClose={() => onResolve('cancel')}
+      dismissable={!external}
       maxWidth={560}
       footer={
         <>
-          <ModalButton onClick={() => onResolve('cancel')}>{t('common.cancel')}</ModalButton>
+          {!external && (
+            <ModalButton onClick={() => onResolve('cancel')}>{t('common.cancel')}</ModalButton>
+          )}
           <ModalButton onClick={() => onResolve('local')}>
             {t('sync.conflict.keepBrowser')}
           </ModalButton>
@@ -41,7 +49,7 @@ export function ConflictDialog({
     >
       <div className="flex flex-col gap-4 p-5">
         <p className="text-text-muted text-[13px] leading-relaxed">
-          {t('sync.conflict.body', { name: conflict.fileName })}
+          {t(external ? 'sync.external.body' : 'sync.conflict.body', { name: conflict.fileName })}
         </p>
 
         <div className="grid grid-cols-2 gap-3">

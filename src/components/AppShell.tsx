@@ -36,6 +36,7 @@ import { DuplicatesModal } from './DuplicatesModal'
 import { WindowFileDrop } from './WindowFileDrop'
 import { isAnyModalOpen } from './modalStack'
 import { planFileDrop } from '@/lib/fileDrop'
+import { useInbox } from '@/hooks/useInbox'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
@@ -198,7 +199,22 @@ export function AppShell() {
   // Tastatur im Grid-Kontext: Entf löscht die Auswahl, Strg/Cmd+Z macht die
   // letzte Datenänderung rückgängig. Gemeinsame Guards: nicht bei offenem
   // Overlay und nicht während Texteingaben (Input/Textarea/contenteditable).
+  // Irgendetwas liegt über der Hauptansicht (Dialog, Großansicht, Diashow,
+  // Übung) → Fenster-Ablage und automatisches Öffnen des Eingangs warten.
+  // Wird erst beim Ereignis aufgerufen, liest also den Stand dieses Renders.
+  const isMainBlocked = () =>
+    isAnyModalOpen() ||
+    viewerIndex !== null ||
+    slideshowCases !== null ||
+    practiceRun !== null ||
+    practiceViewer !== null
+  const inbox = useInbox({
+    isBlocked: isMainBlocked,
+    notify: (text) => setToast({ text, id: Date.now() }),
+  })
+
   const overlayOpen =
+    inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
@@ -535,6 +551,8 @@ export function AppShell() {
               setImportFiles([])
               setImportOpen(true)
             }}
+            inboxCount={inbox.active ? inbox.count : null}
+            onOpenInbox={inbox.open}
             onInstallPackage={() => setPackageInstall({})}
             onOpenSlideshow={openSlideshow}
             onOpenPractice={() => setPracticeSetupOpen(true)}
@@ -803,16 +821,32 @@ export function AppShell() {
         />
       )}
 
-      <WindowFileDrop
-        isBlocked={() =>
-          isAnyModalOpen() ||
-          viewerIndex !== null ||
-          slideshowCases !== null ||
-          practiceRun !== null ||
-          practiceViewer !== null
-        }
-        onDropFiles={handleWindowFiles}
-      />
+      {/* Eingang des Sync-Ordners: dieselben Dialoge wie beim Ablegen im Fenster. */}
+      {inbox.job?.kind === 'form' && (
+        <CaseFormModal
+          key={inbox.job.id}
+          mode={inbox.job.register}
+          tagGroups={snapshot.tagGroups}
+          fieldDefs={snapshot.fieldDefs}
+          settings={snapshot.settings}
+          initialFile={inbox.job.entry.file}
+          onSubmit={(data) => inbox.submit([data])}
+          onClose={inbox.close}
+        />
+      )}
+      {inbox.job?.kind === 'import' && (
+        <BatchImportModal
+          key={inbox.job.id}
+          tagGroups={snapshot.tagGroups}
+          settings={snapshot.settings}
+          updateSettings={updateSettings}
+          initialFiles={inbox.job.entries.map((e) => e.file)}
+          onImport={inbox.submit}
+          onClose={inbox.close}
+        />
+      )}
+
+      <WindowFileDrop isBlocked={isMainBlocked} onDropFiles={handleWindowFiles} />
 
       {toast && (
         <div

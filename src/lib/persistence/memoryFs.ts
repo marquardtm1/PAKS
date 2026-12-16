@@ -9,17 +9,38 @@ function notFound(): DOMException {
   return new DOMException('not found', 'NotFoundError')
 }
 
-const MIME_BY_EXT: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', mp4: 'video/mp4' }
+const MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  mp4: 'video/mp4',
+  json: 'application/json',
+  pdf: 'application/pdf',
+}
+
+/** Streng steigende Änderungszeiten (Date.now() kann sich in Tests wiederholen). */
+let modifiedClock = 1_700_000_000_000
+function nextModified(): number {
+  modifiedClock += 1000
+  return modifiedClock
+}
 
 export class MemoryFileHandle {
   readonly kind = 'file'
   data: Blob = new Blob([])
+  /** Änderungszeit wie im Dateisystem: steigt bei jedem abgeschlossenen Schreiben. */
+  lastModified = nextModified()
+  /** Lesefehler nachbilden (z. B. Cloud-Datei nur online verfügbar). */
+  failRead = false
 
   constructor(readonly name: string) {}
 
   async getFile(): Promise<File> {
+    if (this.failRead) throw new DOMException('not readable', 'NotReadableError')
     const ext = this.name.split('.').pop() ?? ''
-    return new File([this.data], this.name, { type: MIME_BY_EXT[ext] ?? '' })
+    return new File([this.data], this.name, {
+      type: MIME_BY_EXT[ext] ?? '',
+      lastModified: this.lastModified,
+    })
   }
 
   async createWritable() {
@@ -29,7 +50,10 @@ export class MemoryFileHandle {
         pending = new Blob([chunk])
       },
       close: async () => {
-        if (pending) this.data = pending
+        if (pending) {
+          this.data = pending
+          this.lastModified = nextModified()
+        }
       },
       abort: async () => {
         pending = null
