@@ -61,8 +61,8 @@ export function PracticeStartDialog({
   )
   const excluded = sourceCases.length - eligible.length
   const counts = useMemo(
-    () => dueCounts(eligible, learning, now, settings.practiceNewPerDay),
-    [eligible, learning, now, settings.practiceNewPerDay],
+    () => dueCounts(eligible, learning, now, settings.practiceNewPerSession),
+    [eligible, learning, now, settings.practiceNewPerSession],
   )
   const total = mode === 'due' ? counts.due + counts.newToday : eligible.length
 
@@ -112,7 +112,7 @@ export function PracticeStartDialog({
               due: counts.due,
               fresh: counts.newToday,
               freshTotal: counts.newTotal,
-              perDay: settings.practiceNewPerDay,
+              perDay: settings.practiceNewPerSession,
             })}
           >
             {t('practice.start.modeDue')}

@@ -520,7 +520,7 @@ export function AppShell() {
     const set = activeSet(visibleCases, selectedIds).filter((c) =>
       selfRatingTask.eligible(c, { fieldDefs: snapshot.fieldDefs, settings: snapshot.settings }),
     )
-    const n = dueCounts(set, snapshot.learning, practiceNow(), snapshot.settings.practiceNewPerDay)
+    const n = dueCounts(set, snapshot.learning, practiceNow(), snapshot.settings.practiceNewPerSession)
     return { due: n.due, fresh: n.newToday }
   })()
 
@@ -528,7 +528,7 @@ export function AppShell() {
     const queue = buildQueue(start.cases, snapshot.learning, {
       mode: start.mode,
       now: practiceNow(),
-      newPerDay: snapshot.settings.practiceNewPerDay,
+      newPerDay: snapshot.settings.practiceNewPerSession,
       shuffle: start.shuffle,
     })
     setPracticeSetupOpen(false)

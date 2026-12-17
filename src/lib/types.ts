@@ -393,8 +393,6 @@ export interface Settings {
   slideshowAutoDrill: boolean
 
   // ── Übungsmodus (Karteikasten) ─────────────────────────────────────────────
-  /** Höchstzahl neuer Fälle pro Tag (geplantes Üben). */
-  practiceNewPerDay: number
   /**
    * Abstand je Fach in Tagen (3–10 Fächer, streng aufsteigend); die Länge ist
    * die Zahl der Fächer. Vorgabe 1, 2, 4, 8, 16.

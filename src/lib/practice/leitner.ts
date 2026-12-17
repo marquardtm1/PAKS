@@ -147,3 +147,30 @@ export function migrateLearning(
   }
   return changed ? out : learning
 }
+
+/**
+ * Zahl der Fächer ändern: weniger → hintere Fächer fallen weg; mehr → jedes neue
+ * Fach bekommt den doppelten Abstand des vorigen (immer mindestens einen Tag
+ * mehr, höchstens 3650 Tage — ist das erreicht, kommt kein Fach mehr dazu).
+ */
+export function resizeBoxDays(days: readonly number[], count: number): number[] {
+  const n = Math.min(MAX_BOXES, Math.max(MIN_BOXES, Math.round(count)))
+  const out = days.slice(0, n)
+  while (out.length < n) {
+    const prev = out[out.length - 1] ?? 0
+    if (prev >= MAX_BOX_DAYS) break
+    out.push(Math.min(MAX_BOX_DAYS, Math.max(prev + 1, prev * 2)))
+  }
+  return out
+}
+
+/**
+ * Darf der Abstand von Fach `index` (0-basiert) auf `value` gesetzt werden?
+ * Ganze Tage 1–3650, größer als das vorige und kleiner als das nächste Fach.
+ */
+export function canSetBoxDays(days: readonly number[], index: number, value: number): boolean {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_BOX_DAYS) return false
+  if (index > 0 && value <= days[index - 1]) return false
+  if (index < days.length - 1 && value >= days[index + 1]) return false
+  return true
+}

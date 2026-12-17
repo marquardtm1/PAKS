@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { useCan, useFeatureGate } from '@/store/planContext'
 import { LockBadge } from './PlanLock'
-import type { FieldDef, PracticeRole, Settings, TagGroup } from '@/lib/types'
+import type { FieldDef, PracticeOrder, PracticeRole, Settings, TagGroup } from '@/lib/types'
+import { MAX_BOXES, MIN_BOXES, canSetBoxDays, resizeBoxDays } from '@/lib/practice/leitner'
 import {
   FIELD_ROWS_DEFAULT,
   FIELD_ROWS_MAX,
@@ -953,7 +954,7 @@ function PracticeRoleSelect({
   )
 }
 
-/** Einstellungen zum Übungsmodus (Wiederholung mit Selbstbewertung). */
+/** Einstellungen zum Übungsmodus (Karteikasten mit Selbstbewertung). */
 function PracticeSettings({
   settings,
   updateSettings,
@@ -962,24 +963,116 @@ function PracticeSettings({
   updateSettings: (patch: Partial<Settings>) => void
 }) {
   const t = useT()
+  const days = settings.practiceBoxDays
+  const numberClass =
+    'bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none'
+  const selectClass =
+    'bg-bg border-border text-text focus:border-accent rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none'
+  const countOptions = Array.from({ length: MAX_BOXES - MIN_BOXES + 1 }, (_, i) => MIN_BOXES + i)
   return (
     <div className="flex flex-col gap-3">
       <h3 className={sectionHeadingClass}>{t('settings.practice.heading')}</h3>
       <p className="text-text-muted text-xs leading-relaxed">{t('settings.practice.intro')}</p>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.boxHeading')}</h4>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+        {t('settings.practice.boxIntro')}
+      </p>
       <label className="text-text flex items-center gap-2 text-[13px]">
-        {t('settings.practice.newPerDay')}
-        {/* Übernahme beim Verlassen bzw. Enter. */}
+        {t('settings.practice.boxCount')}
+        <select
+          value={days.length}
+          onChange={(e) => updateSettings({ practiceBoxDays: resizeBoxDays(days, Number(e.target.value)) })}
+          className={selectClass}
+        >
+          {countOptions.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="text-text flex flex-col gap-1.5 text-[13px]">
+        <span>{t('settings.practice.boxDays')}</span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+          {days.map((d, i) => (
+            <label key={i} className="flex items-center gap-1.5">
+              <span className="text-text-muted text-xs">{t('practice.box', { n: i + 1 })}</span>
+              {/* Übernahme beim Verlassen bzw. Enter; nur Werte zwischen den Nachbarfächern. */}
+              <EditableText
+                value={String(d)}
+                inputMode="numeric"
+                accept={(v) => /^\d+$/.test(v) && canSetBoxDays(days, i, Number(v))}
+                onCommit={(v) =>
+                  updateSettings({ practiceBoxDays: days.map((x, j) => (j === i ? Number(v) : x)) })
+                }
+                className={numberClass}
+              />
+            </label>
+          ))}
+        </div>
+        <span className="text-text-muted text-[11px] leading-relaxed opacity-80">
+          {t('settings.practice.boxDaysHint')}
+        </span>
+      </div>
+      <fieldset className="text-text flex flex-col gap-1 text-[13px]">
+        <legend className="mb-1">{t('settings.practice.onFail')}</legend>
+        <label className="flex items-center gap-2">
+          <input
+            type="radio"
+            checked={settings.practiceOnFail === 'first'}
+            onChange={() => updateSettings({ practiceOnFail: 'first' })}
+          />
+          {t('settings.practice.onFailFirst')}
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="radio"
+            checked={settings.practiceOnFail === 'back'}
+            onChange={() => updateSettings({ practiceOnFail: 'back' })}
+          />
+          {t('settings.practice.onFailBack')}
+        </label>
+      </fieldset>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.sessionHeading')}</h4>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.order')}
+        <select
+          value={settings.practiceOrder}
+          onChange={(e) => updateSettings({ practiceOrder: e.target.value as PracticeOrder })}
+          className={selectClass}
+        >
+          <option value="mixed">{t('practice.order.mixed')}</option>
+          <option value="sorted">{t('practice.order.sorted')}</option>
+          <option value="box">{t('practice.order.box')}</option>
+        </select>
+      </label>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.sessionSize')}
         <EditableText
-          value={String(settings.practiceNewPerDay)}
+          value={String(settings.practiceSessionSize)}
+          inputMode="numeric"
+          accept={(v) => /^\d+$/.test(v) && +v >= 1 && +v <= 999}
+          onCommit={(v) => updateSettings({ practiceSessionSize: Number(v) })}
+          className={numberClass}
+        />
+      </label>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.newPerSession')}
+        <EditableText
+          value={String(settings.practiceNewPerSession)}
           inputMode="numeric"
           accept={(v) => /^\d+$/.test(v) && +v <= 999}
-          onCommit={(v) => updateSettings({ practiceNewPerDay: Number(v) })}
-          className="bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none"
+          onCommit={(v) => updateSettings({ practiceNewPerSession: Number(v) })}
+          className={numberClass}
         />
       </label>
       <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
-        {t('settings.practice.newPerDayHint')}
+        {t('settings.practice.newPerSessionHint')}
       </p>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.rolesHeading')}</h4>
       <label className="text-text flex items-center gap-2 text-[13px]">
         {t('settings.practice.titleMedia')}
         <PracticeRoleSelect

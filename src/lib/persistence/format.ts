@@ -28,6 +28,7 @@ import type {
 } from '@/lib/types'
 import { DEFAULT_LOCALE, translate, type Locale } from '@/i18n/translate'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
+import { boxConfigOf, migrateLearning, validBoxDays } from '@/lib/practice/leitner'
 
 /**
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
@@ -79,7 +80,6 @@ export const DEFAULT_SETTINGS: Settings = {
   slideshowMetaHidden: false,
   slideshowAuto: false,
   slideshowAutoDrill: true,
-  practiceNewPerDay: 10,
   practiceBoxDays: [1, 2, 4, 8, 16],
   practiceOnFail: 'first',
   practiceOrder: 'mixed',
@@ -196,6 +196,7 @@ export function fromParsed(parsed: unknown): Snapshot {
  */
 function normalize(data: Record<string, unknown>): Snapshot {
   const base = createEmptySnapshot()
+  const settings = normalizeSettings(data.settings)
   return {
     ...base,
     cases: Array.isArray(data.cases)
@@ -207,8 +208,9 @@ function normalize(data: Record<string, unknown>): Snapshot {
     fieldDefs: Array.isArray(data.fieldDefs)
       ? (data.fieldDefs as FieldDef[])
       : [],
+    // Früherer SM-2-Stand → Fächer des Karteikastens (einmalig, leitner.ts).
     learning: isRecord(data.learning)
-      ? (data.learning as Record<string, LearningState>)
+      ? migrateLearning(data.learning as Record<string, LearningState>, boxConfigOf(settings))
       : {},
     packages: Array.isArray(data.packages)
       ? (data.packages as unknown[]).filter(isRecord).map(normalizePackage)
@@ -219,11 +221,34 @@ function normalize(data: Record<string, unknown>): Snapshot {
     personalNotes: isRecord(data.personalNotes)
       ? (data.personalNotes as Record<string, PersonalNote>)
       : {},
-    settings: isRecord(data.settings)
-      ? { ...DEFAULT_SETTINGS, ...(data.settings as Partial<Settings>) }
-      : { ...DEFAULT_SETTINGS },
+    settings,
     savedAt:
       typeof data.savedAt === 'string' ? data.savedAt : base.savedAt,
+  }
+}
+
+/** Zahl im Bereich, sonst die Vorgabe. */
+function intIn(raw: unknown, min: number, max: number, fallback: number): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max ? raw : fallback
+}
+
+/**
+ * Einstellungen mit Vorgaben ergänzen; die Werte des Karteikastens werden
+ * geprüft (ungültig → Vorgabe), da sie die Planung bestimmen.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  if (!isRecord(raw)) return { ...DEFAULT_SETTINGS }
+  const s = { ...DEFAULT_SETTINGS, ...(raw as Partial<Settings>) }
+  // Früher „neue Fälle pro Tag“: als Vorgabe für „neue Karten pro Sitzung“ übernehmen.
+  const newPerSession = raw.practiceNewPerSession ?? raw.practiceNewPerDay
+  return {
+    ...s,
+    practiceBoxDays: validBoxDays(raw.practiceBoxDays) ?? [...DEFAULT_SETTINGS.practiceBoxDays],
+    practiceOnFail: raw.practiceOnFail === 'back' ? 'back' : 'first',
+    practiceOrder:
+      raw.practiceOrder === 'sorted' || raw.practiceOrder === 'box' ? raw.practiceOrder : 'mixed',
+    practiceSessionSize: intIn(raw.practiceSessionSize, 1, 999, DEFAULT_SETTINGS.practiceSessionSize),
+    practiceNewPerSession: intIn(newPerSession, 0, 999, DEFAULT_SETTINGS.practiceNewPerSession),
   }
 }
 

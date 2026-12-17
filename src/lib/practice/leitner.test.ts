@@ -4,6 +4,7 @@ import { addDays, dayStart } from './clock'
 import {
   applyAnswer,
   boxOf,
+  canSetBoxDays,
   dueAt,
   isDue,
   isNew,
@@ -11,6 +12,7 @@ import {
   migrateState,
   nextBox,
   recordFree,
+  resizeBoxDays,
   validBoxDays,
   type BoxConfig,
 } from './leitner'
@@ -160,5 +162,21 @@ describe('Fächer-Abstände prüfen', () => {
     expect(validBoxDays([0, 2, 4])).toBeNull()
     expect(validBoxDays('1,2,4')).toBeNull()
     expect(validBoxDays(Array.from({ length: 11 }, (_, i) => i + 1))).toBeNull()
+  })
+})
+
+describe('Fächerzahl ändern', () => {
+  it('weniger Fächer schneidet ab, mehr verdoppelt', () => {
+    expect(resizeBoxDays([1, 2, 4, 8, 16], 3)).toEqual([1, 2, 4])
+    expect(resizeBoxDays([1, 2, 4, 8, 16], 7)).toEqual([1, 2, 4, 8, 16, 32, 64])
+    expect(resizeBoxDays([1, 2, 4], 2)).toEqual([1, 2, 4])
+    expect(resizeBoxDays([1, 2, 3000], 5)).toEqual([1, 2, 3000, 3650])
+  })
+  it('einzelner Abstand nur zwischen den Nachbarn', () => {
+    expect(canSetBoxDays([1, 2, 4, 8], 2, 3)).toBe(true)
+    expect(canSetBoxDays([1, 2, 4, 8], 2, 2)).toBe(false)
+    expect(canSetBoxDays([1, 2, 4, 8], 2, 8)).toBe(false)
+    expect(canSetBoxDays([1, 2, 4, 8], 3, 400)).toBe(true)
+    expect(canSetBoxDays([1, 2, 4, 8], 0, 0)).toBe(false)
   })
 })
