@@ -173,7 +173,17 @@ export type PracticeRole = 'question' | 'answer' | 'none'
  */
 export type TaskKind = 'selfRating' | 'detection'
 
-/** Selbstbewertung einer Antwort: 1 Wieder · 2 Schwer · 3 Gut · 4 Leicht. */
+/** Karteikasten: was bei „Nicht gewusst“ mit dem Fach geschieht. */
+export type PracticeFailRule = 'first' | 'back'
+
+/** Reihenfolge der Karten in einer Sitzung. */
+export type PracticeOrder = 'mixed' | 'sorted' | 'box'
+
+/**
+ * Ergebnis einer Antwort im Verlauf. Seit dem Karteikasten (Leitner) nur noch
+ * 1 = nicht gewusst und 3 = gewusst; 2 und 4 stammen aus der früheren
+ * SM-2-Selbstbewertung (Wieder · Schwer · Gut · Leicht) und bleiben lesbar.
+ */
 export type ReviewResult = 1 | 2 | 3 | 4
 
 /** Eine protokollierte Antwort im Übungsmodus. */
@@ -196,6 +206,8 @@ export interface ReviewEntry {
    * Wiederholungsplan blieb unverändert. Fehlt = hat den Plan bestimmt.
    */
   scheduled?: boolean
+  /** Fach nach dieser Antwort (Karteikasten). Fehlt bei freiem Üben und altem Verlauf. */
+  box?: number
 }
 
 /**
@@ -206,15 +218,29 @@ export interface ReviewEntry {
 export interface LearningState {
   /** Alle Antworten, chronologisch. */
   reviews: ReviewEntry[]
-  /** Nächster Wiederholungstermin (Epoch-ms). Fehlt = noch nie geübt. */
+  /**
+   * Fach im Karteikasten (1 … Anzahl Fächer). Fehlt = neue Karte (noch nie
+   * geplant geübt). Liegt die Zahl über der eingestellten Fächerzahl, zählt
+   * die Karte als im letzten Fach (die Zahl bleibt gespeichert).
+   */
+  box?: number
+  /**
+   * Zeitpunkt der letzten geplanten Wiederholung (Epoch-ms). Fällig ist die
+   * Karte ab Tagesbeginn(lastAt) + Abstand ihres Fachs — berechnet, nicht
+   * gespeichert, damit geänderte Abstände sofort wirken.
+   */
+  lastAt?: number
+  // ── Frühere SM-2-Planung: nur noch gelesen (Übertragung in Fächer beim Laden,
+  // leitner.ts), nie mehr geschrieben. ──────────────────────────────────────
+  /** @deprecated SM-2: nächster Termin (Epoch-ms). */
   due?: number
-  /** Aktueller Abstand in Tagen. */
+  /** @deprecated SM-2: Abstand in Tagen. */
   intervalDays?: number
-  /** Leichtigkeitsfaktor (SM-2). */
+  /** @deprecated SM-2: Leichtigkeitsfaktor. */
   ease?: number
-  /** Anzahl geplanter Antworten mit mindestens „Schwer". */
+  /** @deprecated SM-2: Anzahl geplanter Antworten. */
   reps?: number
-  /** Wie oft ein bereits gelernter Fall vergessen wurde („Wieder"). */
+  /** @deprecated SM-2: Anzahl vergessener Wiederholungen. */
   lapses?: number
 }
 
@@ -366,9 +392,22 @@ export interface Settings {
    */
   slideshowAutoDrill: boolean
 
-  // ── Übungsmodus ────────────────────────────────────────────────────────────
+  // ── Übungsmodus (Karteikasten) ─────────────────────────────────────────────
   /** Höchstzahl neuer Fälle pro Tag (geplantes Üben). */
   practiceNewPerDay: number
+  /**
+   * Abstand je Fach in Tagen (3–10 Fächer, streng aufsteigend); die Länge ist
+   * die Zahl der Fächer. Vorgabe 1, 2, 4, 8, 16.
+   */
+  practiceBoxDays: number[]
+  /** „Nicht gewusst“: zurück in Fach 1 ('first', klassisch) oder ein Fach zurück ('back'). */
+  practiceOnFail: PracticeFailRule
+  /** Reihenfolge in der Sitzung: gemischt · wie die Sammlung sortiert ist · nach Fach. */
+  practiceOrder: PracticeOrder
+  /** Karten pro Sitzung (Vorgabe im Start-Dialog). */
+  practiceSessionSize: number
+  /** Höchstens so viele neue Karten pro Sitzung (nur auf freie Plätze). */
+  practiceNewPerSession: number
   /** Rolle des Titels bei Bild-/Videofällen (meist die Diagnose → Auflösung). */
   practiceTitleRoleMedia: PracticeRole
   /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */
