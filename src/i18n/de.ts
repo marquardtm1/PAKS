@@ -68,7 +68,7 @@ export const de = {
   'settings.fields.private': 'Privat',
   'settings.fields.privateHint':
     'Private Felder bleiben in Ihren eigenen Daten und Sicherungen, werden aber nie an andere weitergegeben (z. B. in Fallpaketen). Privat heißt nicht verschlüsselt.',
-  'settings.viewer.fieldsExpanded': 'Textfelder unter dem Bild standardmäßig aufgeklappt',
+  'settings.viewer.fieldsExpanded': 'Fall-Infos (Kategorien, Textfelder, Markierungen) neben dem Bild standardmäßig einblenden',
 
   // ── Duplikate
   'duplicates.mergeAll': 'Tags & Texte übernehmen — Standard für alle Gruppen',
@@ -441,7 +441,7 @@ export const de = {
   'settings.appearance.light': 'Hell',
   'settings.viewer.heading': 'Vollbild-Ansicht',
   'settings.viewer.intro':
-    'Bestimmt, ob die Textfelder unter dem Bild beim Öffnen eines Falls standardmäßig auf- oder zugeklappt sind. In der Ansicht selbst lässt sich das jederzeit per Klick auf die Kopfzeile umschalten.',
+    'Bestimmt, ob in der Großansicht und beim Üben die Fall-Infos rechts neben dem Bild eingeblendet sind (in der Diashow: die Textfelder unter dem Bild). In der Ansicht selbst lässt sich das jederzeit über den Knopf „Infos“ umschalten.',
   'settings.filename.heading': 'Dateiname-Import',
   'settings.filename.intro':
     'Lange Dateinamen beim Import in Titel + Notizen aufteilen, statt den ganzen Namen als Titel zu übernehmen. Gilt für Batch-Import und einzelnes Hinzufügen (Upload und Strg+V).',
@@ -677,6 +677,18 @@ export const de = {
   'viewer.edit': 'Bearbeiten',
   'viewer.deleteConfirm': 'Fall wirklich löschen?',
   'viewer.markingsHeading': '✏️ Markierungen',
+  'viewer.panel': 'Infos',
+  'viewer.panelShow': 'Fall-Infos einblenden (Kategorien, Textfelder, Markierungen)',
+  'viewer.panelHide': 'Fall-Infos ausblenden – mehr Platz für das Bild',
+  'viewer.panelLabel': 'Fall-Infos',
+  'viewer.panelCategories': 'Kategorien',
+  'viewer.panelNoCategories': 'Keine Kategorien',
+  'viewer.panelFields': 'Textfelder',
+  'viewer.panelNoMarkings': 'Keine beschrifteten Markierungen. Mit „Zeichnen“ eine Form setzen und hier beschriften.',
+  'viewer.panelNoMarkingsLocked': 'Keine beschrifteten Markierungen.',
+  'practice.session.panelAnswerHidden': 'Die Lösung erscheint nach dem Aufdecken.',
+  'practice.session.question': 'Frage',
+  'practice.session.answer': 'Lösung',
   'viewer.prevCase': 'Vorheriger Fall',
   'viewer.nextCase': 'Nächster Fall',
 

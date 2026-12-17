@@ -3,7 +3,8 @@ import type { Annotation, AnnotationColor, Case, FieldDef, TagGroup } from '@/li
 import { filledVisibleFields, withPersonalNote } from '@/lib/fields'
 import type { PersonalNotes } from '@/lib/filter'
 import { useT } from '@/i18n/useT'
-import { FieldTextList, FieldsPanel } from './FieldTexts'
+import { FieldTextList } from './FieldTexts'
+import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { caseChips } from '@/lib/tags'
 import { normalizeVideoPath, toFileUrl } from '@/lib/video'
 import {
@@ -34,11 +35,12 @@ import { TagChip } from './TagChip'
  * Klick-Pfeile am Rand) blättern zum vorherigen/nächsten Fall, Esc schließt
  * zurück zur Übersicht.
  *
- * Aufbau von oben nach unten: Titel (Kopfzeile mit Aktionen) · großes Bild ·
- * Kategorie-Chips · aufklappbares Notizfeld ganz unten. Das Notizfeld klappt
- * per Klick auf die Kopfzeile auf/zu (bewusst kein Hover — das flackerte beim
- * Größenwechsel). Der Anfangszustand kommt aus den Einstellungen
- * (notesExpandedByDefault) und ist danach pro Ansicht frei umschaltbar.
+ * Aufbau: oben Titel (Kopfzeile mit Aktionen), darunter links das große Bild,
+ * rechts das Seitenpanel „Fall-Infos“ (Kategorien, Textfelder, Markierungen;
+ * CaseSidePanel). Das Panel hat eine feste Breite, damit Änderungen an der
+ * Markierungsliste das Bild nicht mehr verkleinern (#34). Ein-/ausblenden per
+ * Knopf in der Kopfzeile; der Anfangszustand kommt aus den Einstellungen
+ * (notesExpandedByDefault). Textfälle zeigen Kategorien und Felder in der Mitte.
  */
 export function Lightbox({
   cases,
@@ -282,6 +284,8 @@ export function Lightbox({
   const listAnnotations = annotations.filter(
     (a) => hasLabel(a) || a.id === editingAnnId || a.id === singleSelectedId,
   )
+  // Bild-/Video-Fälle haben das Seitenpanel; Textfälle zeigen alles in der Mitte.
+  const panelCase = hasCover || isEmbeddedVideo(c)
 
   // Inline-Bearbeitung in der Liste starten (Text-Klick / Neuzeichnen). autoFocus
   // am Input erledigt das Fokussieren.
@@ -477,6 +481,16 @@ export function Lightbox({
           {c.title || t('viewer.untitled')}
         </h2>
         <div className="absolute top-3.5 right-5 flex items-center gap-3">
+          {panelCase && (
+            <HeaderToggle
+              active={notesOpen}
+              onClick={() => setNotesOpen((v) => !v)}
+              title={notesOpen ? t('viewer.panelHide') : t('viewer.panelShow')}
+            >
+              <PanelIcon />
+              <span className="hidden sm:inline">{t('viewer.panel')}</span>
+            </HeaderToggle>
+          )}
           <span className="text-text-muted shrink-0 text-xs tabular-nums">
             {index + 1} / {cases.length}
           </span>
@@ -507,6 +521,9 @@ export function Lightbox({
         </div>
       </div>
 
+      {/* Hauptzeile: links Bild (+ Video-Zugang), rechts das Seitenpanel. */}
+      <div className="relative flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
       {/* Bildbereich mit seitlichen Navigationspfeilen */}
       <div
         data-lb-backdrop
@@ -558,6 +575,13 @@ export function Lightbox({
             data-scrollable
             className="max-h-full max-w-[640px] overflow-y-auto px-2"
           >
+            {chips.length > 0 && (
+              <div className="mb-4 flex flex-wrap gap-1.5">
+                {chips.map((chip, i) => (
+                  <TagChip key={i} chip={chip} />
+                ))}
+              </div>
+            )}
             {hasNotes ? (
               <FieldTextList
                 entries={fieldEntries}
@@ -613,40 +637,41 @@ export function Lightbox({
         </div>
       )}
 
-      {/* Fußbereich: Kategorie-Chips, Notizfeld, darunter die „Markierungen"-Liste */}
-      {(chips.length > 0 ||
-        ((hasCover || isEmbeddedVideo(c)) && hasNotes) ||
-        (isImageCase && listAnnotations.length > 0)) && (
-        <div className="mx-auto w-full max-w-[1000px] shrink-0 px-5 pb-4">
-          {chips.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 py-3">
-              {chips.map((chip, i) => (
-                <TagChip key={i} chip={chip} />
-              ))}
-            </div>
-          )}
+      </div>
 
-          {/* Textfelder bei Bild- und Video-Fällen — bei Textfällen sind die
-              Felder bereits der zentrale Inhalt oben. */}
-          {(hasCover || isEmbeddedVideo(c)) && (
-            <FieldsPanel
-              entries={fieldEntries}
-              open={notesOpen}
-              onToggle={() => setNotesOpen((v) => !v)}
-              maxHeightClass="max-h-[30vh]"
-            />
+      {/* Seitenpanel „Fall-Infos“: feste Breite, scrollt intern (#34). */}
+      {panelCase && notesOpen && (
+        <CaseSidePanel label={t('viewer.panelLabel')}>
+          <PanelSection heading={t('viewer.panelCategories')}>
+            {chips.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {chips.map((chip, i) => (
+                  <TagChip key={i} chip={chip} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-text-muted text-[13px]">{t('viewer.panelNoCategories')}</p>
+            )}
+          </PanelSection>
+
+          {hasNotes && (
+            <PanelSection heading={t('viewer.panelFields')}>
+              <FieldTextList
+                entries={fieldEntries}
+                alwaysShowNames
+                textClassName="text-[14px] leading-relaxed text-white"
+              />
+            </PanelSection>
           )}
 
           {/* „Markierungen": eine Zeile je beschrifteter (+ gerade editierter/
               ausgewählter) Annotation. Zwei Klick-Ziele: Form-Symbol → im Bild
               hervorheben (kein Eingabefeld); Text → inline in der Liste editieren.
               Index nur, wenn indiziert (≥ 2 gleiche Form+Farbe), wie das Bild-Badge. */}
-          {isImageCase && listAnnotations.length > 0 && (
-            <div className="border-border/50 border-t">
-              <div className="text-text-muted flex items-center gap-2 py-2.5 text-[13px] font-semibold tracking-[0.04em] uppercase">
-                {t('viewer.markingsHeading')}
-              </div>
-              <ul className="max-h-[24vh] space-y-1 overflow-y-auto pb-3" data-scrollable>
+          {isImageCase && (
+            <PanelSection heading={t('viewer.markingsHeading')}>
+              {listAnnotations.length > 0 ? (
+              <ul className="space-y-1">
                 {listAnnotations.map((a) => {
                   const n = annIndices.get(a.id)
                   const isSelected = selectedAnnIds.includes(a.id)
@@ -729,10 +754,16 @@ export function Lightbox({
                   )
                 })}
               </ul>
-            </div>
+              ) : (
+                <p className="text-text-muted text-[13px] leading-relaxed">
+                  {locked ? t('viewer.panelNoMarkingsLocked') : t('viewer.panelNoMarkings')}
+                </p>
+              )}
+            </PanelSection>
           )}
-        </div>
+        </CaseSidePanel>
       )}
+      </div>
     </div>
   )
 }

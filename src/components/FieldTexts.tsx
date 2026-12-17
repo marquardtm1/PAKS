@@ -8,12 +8,16 @@ import { NOTES_FIELD_ID, PERSONAL_NOTE_ID, type FieldEntry } from '@/lib/fields'
 export function FieldTextList({
   entries,
   textClassName,
+  alwaysShowNames = false,
 }: {
   entries: FieldEntry[]
   textClassName: string
+  /** Feldnamen auch bei nur einem Feld zeigen (Seitenpanel). */
+  alwaysShowNames?: boolean
 }) {
   // Die eigene Notiz trägt immer ihren Namen (sonst nicht vom Paket-Text unterscheidbar).
-  const showNames = entries.length > 1 || entries.some((e) => e.def.id === PERSONAL_NOTE_ID)
+  const showNames =
+    alwaysShowNames || entries.length > 1 || entries.some((e) => e.def.id === PERSONAL_NOTE_ID)
   return (
     <div className="flex flex-col gap-3">
       {entries.map(({ def, text }) => (

@@ -23,6 +23,7 @@ import {
 } from '@/lib/practice/session'
 import { PRACTICE_TASKS, type SelfRatingAnswer } from '@/lib/practice/tasks'
 import { FieldTextList } from './FieldTexts'
+import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { PracticeSummary } from './PracticeSummary'
 import { OUTCOME_COLORS } from '@/lib/practice/outcomeColors'
@@ -67,6 +68,8 @@ export function PracticeSession({
 }) {
   const t = useT()
   const task = PRACTICE_TASKS[config.task]!
+  // Seitenpanel (Frage/Lösung): Anfangszustand aus den Einstellungen, gilt für die ganze Sitzung.
+  const [panelOpen, setPanelOpen] = useState(settings.notesExpandedByDefault)
   const [session, setSession] = useState<SessionState>(() =>
     startSession(queue, config, task, practiceNow()),
   )
@@ -162,6 +165,7 @@ export function PracticeSession({
   }
 
   const revealed = session.phase === 'answer'
+  const hasPanel = !!c && caseKind(c) !== 'text'
   const repeat = !!caseId && session.answers.some((a) => a.caseId === caseId)
   const total = session.queue.length
 
@@ -181,6 +185,18 @@ export function PracticeSession({
           <span className="text-text-muted hidden text-[11px] italic md:inline">{t('practice.session.free')}</span>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {hasPanel && (
+            <HeaderButton
+              onClick={() => setPanelOpen((v) => !v)}
+              title={panelOpen ? t('viewer.panelHide') : t('viewer.panelShow')}
+              pressed={panelOpen}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <PanelIcon />
+                {t('viewer.panel')}
+              </span>
+            </HeaderButton>
+          )}
           <HeaderButton
             onClick={doUndo}
             disabled={session.answers.length === 0}
@@ -208,18 +224,20 @@ export function PracticeSession({
           personalNote={personalNotes[c.id]?.text}
           stageRef={stageRef}
           stageKey={String(session.pos)}
+          panelOpen={panelOpen}
         />
       ) : (
         <div className="flex-1" />
       )}
 
-      {/* Fußleiste: aufdecken bzw. bewerten */}
-      <div className="flex shrink-0 justify-center gap-3 px-5 pt-2 pb-5">
+      {/* Fußleiste: aufdecken bzw. bewerten. Feste Höhe, damit das Bild beim
+          Aufdecken nicht springt (#34). */}
+      <div className="flex h-[88px] shrink-0 items-start justify-center gap-3 px-5 pt-2 pb-5">
         {!revealed && config.reveal === 'immediate' ? (
           <button
             type="button"
             onClick={doReveal}
-            className="bg-accent hover:brightness-110 flex min-w-[220px] flex-col items-center rounded-[var(--radius-card)] px-6 py-2.5 text-white transition"
+            className="bg-accent hover:brightness-110 flex h-[60px] min-w-[220px] flex-col items-center justify-center rounded-[var(--radius-card)] px-6 text-white transition"
           >
             <span className="text-[15px] font-medium">{t('practice.session.reveal')}</span>
             <span className="text-[11px] opacity-75">{t('practice.session.revealKey')}</span>
@@ -234,7 +252,7 @@ export function PracticeSession({
                 type="button"
                 onClick={() => doRate(grade)}
                 title={o.repeat ? t('practice.session.again') : undefined}
-                className="bg-surface-2 hover:bg-surface-2/70 flex min-w-[110px] flex-col items-center rounded-[var(--radius-card)] border-2 px-4 py-2 transition-colors"
+                className="bg-surface-2 hover:bg-surface-2/70 flex h-[60px] min-w-[110px] flex-col items-center justify-center rounded-[var(--radius-card)] border-2 px-4 transition-colors"
                 style={{ borderColor: OUTCOME_COLORS[o.key] }}
               >
                 <span className="text-[15px] font-medium" style={{ color: OUTCOME_COLORS[o.key] }}>
@@ -268,6 +286,7 @@ function CaseView({
   personalNote,
   stageRef,
   stageKey,
+  panelOpen,
 }: {
   c: Case
   revealed: boolean
@@ -276,6 +295,8 @@ function CaseView({
   personalNote?: string
   stageRef: React.RefObject<MediaStageHandle | null>
   stageKey: string
+  /** Seitenpanel (Frage/Lösung) eingeblendet? */
+  panelOpen: boolean
 }) {
   const t = useT()
   const kind = caseKind(c)
@@ -309,8 +330,11 @@ function CaseView({
   )
   const hasQuestionText = (titleRole === 'question' && !!title) || questionFields.length > 0
   const hasAnswerText = (titleRole === 'answer' && !!title) || answerFields.length > 0 || labeled.length > 0
-  const answerBlock = revealed && hasAnswerText && (
-    <div className={hasQuestionText ? 'border-border/50 mt-3 border-t pt-3' : ''}>
+  // Lösung: Titel (Rolle „Lösung“), Antwortfelder samt eigener Notiz und die
+  // beschrifteten Markierungen — alles erst nach dem Aufdecken (die
+  // Markierungen im Bild ebenso, annotationsVisible={revealed}).
+  const answerContent = (
+    <>
       {titleRole === 'answer' && title && (
         <h2 className={`mb-2 font-semibold text-white ${isText ? 'text-2xl' : 'text-lg'}`}>{title}</h2>
       )}
@@ -339,7 +363,10 @@ function CaseView({
           </ul>
         </div>
       )}
-    </div>
+    </>
+  )
+  const answerBlock = revealed && hasAnswerText && (
+    <div className={hasQuestionText ? 'border-border/50 mt-3 border-t pt-3' : ''}>{answerContent}</div>
   )
 
   if (isText) {
@@ -353,9 +380,13 @@ function CaseView({
     )
   }
 
+  // Bild-/Video-Fall: Frage und Lösung im Seitenpanel rechts (#34). Ob es das
+  // Panel gibt, hängt nur davon ab, ob der Fall überhaupt Frage- oder
+  // Lösungstext hat — nicht vom Aufdecken; so bleibt die Bildgröße stehen.
+  const hasPanelText = hasQuestionText || hasAnswerText
   return (
-    <>
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+    <div className="relative flex min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {kind === 'image' ? (
           <MediaStage
             ref={stageRef}
@@ -386,13 +417,25 @@ function CaseView({
           </div>
         )}
       </div>
-      {(hasQuestionText || answerBlock) && (
-        <div data-scrollable className="mx-auto max-h-[36vh] w-full max-w-[1000px] shrink-0 overflow-y-auto px-5 pt-3">
-          {question}
-          {answerBlock}
-        </div>
+      {hasPanelText && panelOpen && (
+        <CaseSidePanel label={t('viewer.panelLabel')}>
+          {hasQuestionText && (
+            <PanelSection heading={t('practice.session.question')}>
+              <div className="flex flex-col gap-2">{question}</div>
+            </PanelSection>
+          )}
+          {hasAnswerText && (
+            <PanelSection heading={t('practice.session.answer')}>
+              {revealed ? (
+                answerContent
+              ) : (
+                <p className="text-text-muted text-[13px] italic">{t('practice.session.panelAnswerHidden')}</p>
+              )}
+            </PanelSection>
+          )}
+        </CaseSidePanel>
       )}
-    </>
+    </div>
   )
 }
 
@@ -400,11 +443,14 @@ function HeaderButton({
   onClick,
   disabled = false,
   title,
+  pressed,
   children,
 }: {
   onClick: () => void
   disabled?: boolean
   title?: string
+  /** Umschalter: gedrückt? (undefined = gewöhnlicher Knopf) */
+  pressed?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -413,6 +459,7 @@ function HeaderButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
+      aria-pressed={pressed}
       className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors disabled:opacity-40 disabled:hover:border-border"
     >
       {children}
