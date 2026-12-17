@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Case, FieldDef, PackageInfo, TagGroup, Theme } from '@/lib/types'
+import type { Case, FieldDef, PackageInfo, TagGroup } from '@/lib/types'
 import { NOTES_FIELD_ID } from '@/lib/fields'
 import { useLocale, useT } from '@/i18n/useT'
 import type { Snapshot } from '@/lib/persistence/format'
@@ -20,7 +20,6 @@ import {
 import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
 import { getCaseDragIds, isCaseDrag, setTagDragData } from '@/lib/dnd'
 import { EditableText } from './EditableText'
-import { GearIcon, MoonIcon, SunIcon } from './toolbar/icons'
 
 type Mutate = (
   fn: (s: Snapshot) => Snapshot,
@@ -50,9 +49,6 @@ export function Sidebar({
   onQueryChange,
   caseSensitive,
   onToggleCaseSensitive,
-  onOpenSettings,
-  theme,
-  onToggleTheme,
 }: {
   cases: Case[]
   tagGroups: TagGroup[]
@@ -67,9 +63,6 @@ export function Sidebar({
   onQueryChange: (q: string) => void
   caseSensitive: boolean
   onToggleCaseSensitive: () => void
-  onOpenSettings: () => void
-  theme: Theme
-  onToggleTheme: () => void
 }) {
   const t = useT()
   const counts = viewCounts(cases, fieldDefs, personalNotes)
@@ -263,52 +256,7 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* ── Einstellungs-Mini-Leiste (immer ganz unten fix, von der Trennlinie
-          unberührt): Zahnrad + Tag/Nacht direkt nebeneinander. */}
-      <div className="border-border shrink-0 border-t px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <MiniBarButton
-            label={t('sidebar.settings')}
-            title={t('sidebar.settingsTitle')}
-            onClick={onOpenSettings}
-          >
-            <GearIcon />
-          </MiniBarButton>
-          <MiniBarButton
-            label={t('sidebar.toggleTheme')}
-            title={theme === 'dark' ? t('sidebar.toLight') : t('sidebar.toDark')}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-          </MiniBarButton>
-        </div>
-      </div>
     </aside>
-  )
-}
-
-/** Icon-Knopf der unteren Mini-Leiste (Einstellungen / Theme). */
-function MiniBarButton({
-  label,
-  title,
-  onClick,
-  children,
-}: {
-  label: string
-  title: string
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={title}
-      className="bg-surface-2 border-border text-text-muted hover:text-text hover:border-accent inline-flex h-[30px] w-[30px] items-center justify-center rounded-[var(--radius-card)] border transition-colors"
-    >
-      {children}
-    </button>
   )
 }
 

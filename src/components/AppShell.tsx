@@ -579,6 +579,9 @@ export function AppShell() {
         }}
         canCreatePackage={canCreatePackage}
         onManagePackages={() => openSettings('packages')}
+        onOpenSettings={openSettings}
+        theme={snapshot.settings.theme}
+        onToggleTheme={toggleTheme}
       />
       <PlanLimitBanner />
       <ConsentNoticeBanner />
@@ -608,9 +611,6 @@ export function AppShell() {
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
             }
-            onOpenSettings={() => openSettings()}
-            theme={snapshot.settings.theme}
-            onToggleTheme={toggleTheme}
           />
         </ResizableSidebar>
         <CaseGrid

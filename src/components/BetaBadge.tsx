@@ -45,7 +45,7 @@ export function BetaBadge() {
   )
 }
 
-/** Knopf „Feedback“ in der Kopfzeile (nur mit VITE_FEEDBACK_URL). */
+/** Knopf „Feedback“ in der Symbolleiste (nur mit VITE_FEEDBACK_URL). */
 export function FeedbackButton() {
   const t = useT()
   const feedback = feedbackUrl()
@@ -55,7 +55,7 @@ export function FeedbackButton() {
       type="button"
       onClick={() => openExternal(feedback)}
       title={t('beta.feedbackTitle')}
-      className="text-text-muted hover:text-text hover:border-accent border-border bg-surface-2 hidden h-[30px] shrink-0 items-center rounded-full border px-3 text-[12px] transition-colors sm:inline-flex"
+      className="text-text-muted hover:text-text hover:bg-surface-2 inline-flex h-[30px] shrink-0 items-center rounded-[var(--radius-card)] px-2 text-[13px] whitespace-nowrap transition-colors"
     >
       {t('beta.feedback')}
     </button>

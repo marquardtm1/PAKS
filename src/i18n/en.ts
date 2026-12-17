@@ -139,7 +139,6 @@ export const en: Record<MessageKey, string | null> = {
   'backup.saved': null,
   'backup.load': null,
   'backup.quickTitle': null,
-  'backup.quickTitleConnected': null,
   'backup.casesOne': null,
   'backup.casesOther': null,
   'backup.missingOnSave': null,
@@ -347,7 +346,6 @@ export const en: Record<MessageKey, string | null> = {
   'sidebar.duplicates': null,
   'sidebar.settings': null,
   'sidebar.settingsTitle': null,
-  'sidebar.toggleTheme': null,
   'sidebar.toLight': null,
   'sidebar.toDark': null,
   'sidebar.renameGroup': null,
@@ -367,6 +365,18 @@ export const en: Record<MessageKey, string | null> = {
   'toolbar.slideshow': null,
   'toolbar.packages': null,
   'toolbar.packagesManage': null,
+  'toolbar.storageMenu': null,
+  'toolbar.storageBrowserOnly': null,
+  'toolbar.storageBrowserOnlyTitle': null,
+  'toolbar.syncStart': null,
+  'toolbar.syncReconnect': null,
+  'toolbar.dataSettings': null,
+  'toolbar.accountMenu': null,
+  'toolbar.accountTab': null,
+  'toolbar.loginTitle': null,
+  'toolbar.accountTitle': null,
+  'toolbar.settings': null,
+  'toolbar.legal': null,
 
   // ── Einstellungen (Gruppe B)
   'settings.title': null,
@@ -445,7 +455,6 @@ export const en: Record<MessageKey, string | null> = {
 
   // ── Kopfzeile & „Über PAKS"
   'header.subtitle': null,
-  'header.infoLabel': null,
   'about.title': null,
   'about.name': null,
   'about.description': null,

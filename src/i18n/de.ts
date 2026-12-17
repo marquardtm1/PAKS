@@ -89,12 +89,12 @@ export const de = {
     'entwicklungsbedingt|exogen|neoplastisch|entzündlich|kardiovaskulär/hämatologisch|strukturell/funktionell',
   'seed.welcome.title': '👋 Willkommen bei PAKS — so funktioniert es',
   'seed.welcome.description':
-    'PAKS ist Ihr persönliches, lokales Bildarchiv & Lernsystem. Alle Daten bleiben auf Ihrem Gerät — kein Konto, keine Cloud. So legen Sie los:',
+    'PAKS ist Ihr persönliches, lokales Bildarchiv & Lernsystem. Ihre Fälle und Bilder bleiben auf Ihrem Gerät — keine Cloud. So legen Sie los:',
   'seed.welcome.notes':
-    '1) Bilder importieren – per Drag & Drop, Datei-Auswahl oder Strg+V (Screenshot direkt einfügen).\n' +
+    '1) Bilder importieren – über „Fall“ bzw. „Fälle ▸ Importieren …“ oben links, per Drag & Drop ins Fenster oder Strg+V (Screenshot direkt einfügen).\n' +
     '2) Taggen – Fälle den Kategorien links zuordnen (z. B. Region, Ätiologie). Kategorien sind in den Einstellungen frei erweiterbar.\n' +
     '3) Annotieren – in der Großansicht (Doppelklick) Pfeile, Kreise und Rechtecke einzeichnen, beschriften und ein-/ausblenden.\n' +
-    '4) Sichern – oben rechts mit einem Ordner synchronisieren (Sync-Pfeile, Chrome/Edge) oder per Download-Pfeil eine Sicherung speichern. Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen“ verloren.\n\n' +
+    '4) Sichern – oben rechts unter „Sicherung“ mit einem Ordner synchronisieren (Chrome/Edge) oder eine Sicherung speichern (Strg+S). Ohne Synchronisierung liegen die Daten nur im Browser und gehen bei „Browserdaten löschen“ verloren.\n\n' +
     'Diesen Textfall können Sie löschen, sobald Sie startklar sind (Mülleimer-Symbol auf der Kachel).',
   'sync.title': 'Mit Ordner synchronisieren',
   'sync.chooseFolder': 'Ordner wählen …',
@@ -171,7 +171,6 @@ export const de = {
   'backup.saved': 'Sicherung gespeichert ✓',
   'backup.load': 'Sicherung laden …',
   'backup.quickTitle': 'Sicherung speichern — alle Fälle inkl. Bilder als ZIP-Datei herunterladen',
-  'backup.quickTitleConnected': 'Sicherung nicht nötig — mit Ordner synchronisiert (jede Änderung wird laufend gespeichert)',
   'backup.casesOne': '{count} Fall',
   'backup.casesOther': '{count} Fälle',
   'backup.missingOnSave': '{count} Bild(er) wurden nicht gefunden und fehlen in der Sicherung. Trotzdem speichern?',
@@ -379,7 +378,6 @@ export const de = {
   'sidebar.duplicates': 'Duplikate finden',
   'sidebar.settings': 'Einstellungen',
   'sidebar.settingsTitle': 'Einstellungen (Darstellung, Kategorien, Felder, Üben, Daten & Sicherung, Pakete)',
-  'sidebar.toggleTheme': 'Farbschema umschalten',
   'sidebar.toLight': 'Zu hellem Modus wechseln',
   'sidebar.toDark': 'Zu dunklem Modus wechseln',
   'sidebar.renameGroup': 'Gruppe umbenennen',
@@ -399,6 +397,18 @@ export const de = {
   'toolbar.slideshow': 'Diashow',
   'toolbar.packages': 'Pakete',
   'toolbar.packagesManage': 'Pakete verwalten …',
+  'toolbar.storageMenu': 'Sicherung',
+  'toolbar.storageBrowserOnly': 'Nur im Browser',
+  'toolbar.storageBrowserOnlyTitle': 'Ihre Daten liegen nur im Browser. Speichern Sie eine Sicherung oder synchronisieren Sie mit einem Ordner.',
+  'toolbar.syncStart': 'Mit Ordner synchronisieren …',
+  'toolbar.syncReconnect': 'Erneut synchronisieren',
+  'toolbar.dataSettings': 'Einstellungen „Daten & Sicherung“ …',
+  'toolbar.accountMenu': 'Konto',
+  'toolbar.accountTab': 'Konto …',
+  'toolbar.loginTitle': 'Anmelden – eigene Fälle setzen ein Konto voraus (auch kostenlos)',
+  'toolbar.accountTitle': 'Angemeldet als {email} · {tier}',
+  'toolbar.settings': 'Einstellungen …',
+  'toolbar.legal': 'Rechtliches …',
 
   // ── Einstellungen (Gruppe B)
   'settings.title': 'Einstellungen',
@@ -483,9 +493,8 @@ export const de = {
   'app.dropSkippedOne': '1 Datei übergangen — abgelegt werden können Bilder und Videos, Videos nur einzeln.',
   'app.dropSkippedOther': '{count} Dateien übergangen — abgelegt werden können Bilder und Videos, Videos nur einzeln.',
 
-  // ── Kopfzeile & „Über PAKS"
+  // ── Symbolleiste & „Über PAKS"
   'header.subtitle': 'Personal Archive & Knowledge System',
-  'header.infoLabel': 'Informationen zur App',
   'about.title': 'Über PAKS',
   'about.name': 'PAKS – Personal Archive & Knowledge System',
   'about.description': 'Lokal-first Bild- und Wissensarchiv für eigene Fallbilder.',
@@ -526,7 +535,7 @@ export const de = {
   'card.hasAnnotations': 'Hat Markierungen',
   'card.hasNotes': 'Hat Notizen',
 
-  // ── Speicher (Kopfzeile, Band) & Konflikt-Dialog
+  // ── Speicher (Symbolleiste, Band) & Konflikt-Dialog
   'storage.quotedName': '„{name}“',
   'conflict.unknownDate': 'unbekannt',
 

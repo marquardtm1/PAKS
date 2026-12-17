@@ -1,21 +1,26 @@
 import { useState } from 'react'
 import { useT } from '@/i18n/useT'
 import { AboutDialog } from './AboutDialog'
-import { FileSaveIndicator } from './FileSaveIndicator'
-import { FileConnectButton } from './FileConnectButton'
-import { QuickBackupButton } from './QuickBackupButton'
+import type { Theme } from '@/lib/types'
+import type { SettingsTab } from './SettingsModal'
+import { StorageMenu } from './toolbar/StorageMenu'
+import { AccountMenu } from './toolbar/AccountMenu'
 import { BetaBadge, FeedbackButton } from './BetaBadge'
 import { LockBadge } from './PlanLock'
 import { MenuButton, SplitButton, type MenuEntry } from './toolbar/Menu'
 import {
   DuplicateIcon,
+  GearIcon,
   ImportIcon,
   InboxIcon,
   InfoIcon,
+  MoonIcon,
   PackageIcon,
   PlayIcon,
   PlusIcon,
   PracticeIcon,
+  ScaleIcon,
+  SunIcon,
 } from './toolbar/icons'
 
 // =============================================================================
@@ -23,7 +28,7 @@ import {
 // =============================================================================
 // Eine Zeile, wenig Höhe: links die Wortmarke mit Auflösung (Pflicht zur
 // Abgrenzung von gleichnamigen Apps) und Beta-Abzeichen, dann die Gruppen
-// Fälle · Lernen · Pakete, rechts Speicher und Info. Jede Gruppe ist ein
+// Fälle · Lernen · Pakete, rechts Sicherung, Feedback, Konto und ⚙. Jede Gruppe ist ein
 // geteilter Knopf (häufigster Befehl + ▾) oder ein Menüknopf. Gesperrte
 // Einträge bleiben sichtbar; der Klick öffnet den Sperr-Hinweis.
 
@@ -43,6 +48,10 @@ export interface AppToolbarProps {
   /** Darf der Tarif Pakete erstellen? (Sonst Schloss am Eintrag.) */
   canCreatePackage: boolean
   onManagePackages: () => void
+  /** Einstellungen öffnen, optional mit einem bestimmten Tab. */
+  onOpenSettings: (tab?: SettingsTab) => void
+  theme: Theme
+  onToggleTheme: () => void
 }
 
 export function AppToolbar(props: AppToolbarProps) {
@@ -112,6 +121,39 @@ export function AppToolbar(props: AppToolbarProps) {
     },
   ]
 
+  const settingsItems: MenuEntry[] = [
+    {
+      kind: 'item',
+      id: 'settings',
+      label: t('toolbar.settings'),
+      title: t('sidebar.settingsTitle'),
+      icon: <GearIcon size={15} />,
+      onSelect: () => props.onOpenSettings(),
+    },
+    {
+      kind: 'item',
+      id: 'theme',
+      label: props.theme === 'dark' ? t('sidebar.toLight') : t('sidebar.toDark'),
+      icon: props.theme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />,
+      onSelect: props.onToggleTheme,
+    },
+    { kind: 'separator', id: 'sep' },
+    {
+      kind: 'item',
+      id: 'legal',
+      label: t('toolbar.legal'),
+      icon: <ScaleIcon size={15} />,
+      onSelect: () => props.onOpenSettings('legal'),
+    },
+    {
+      kind: 'item',
+      id: 'about',
+      label: t('about.title'),
+      icon: <InfoIcon size={15} />,
+      onSelect: () => setAboutOpen(true),
+    },
+  ]
+
   return (
     <header
       aria-label={t('toolbar.label')}
@@ -159,20 +201,18 @@ export function AppToolbar(props: AppToolbarProps) {
 
       <div className="min-w-0 flex-1" />
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
+        <StorageMenu showLabel onOpenDataSettings={() => props.onOpenSettings('data')} />
         <FeedbackButton />
-        <FileSaveIndicator />
-        <FileConnectButton />
-        <QuickBackupButton />
-        <button
-          type="button"
-          onClick={() => setAboutOpen(true)}
-          aria-label={t('header.infoLabel')}
-          title={t('about.title')}
-          className="text-text-muted hover:text-text hover:border-accent border-border bg-surface-2 inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border transition-colors"
-        >
-          <InfoIcon />
-        </button>
+        <AccountMenu onOpenAccount={() => props.onOpenSettings('account')} />
+        <MenuButton
+          icon={<GearIcon />}
+          label={t('sidebar.settings')}
+          showLabel={false}
+          caret={false}
+          items={settingsItems}
+          align="right"
+        />
       </div>
 
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
