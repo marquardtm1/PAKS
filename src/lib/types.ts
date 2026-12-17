@@ -72,13 +72,26 @@ export interface FieldDef {
  *  - image:     Bild, Bytes im Bild-Speicher (`media`).
  *  - video:     eingebettetes Video, Bytes im Bild-Speicher (`media`).
  *  - video-ref: nur Verweis auf eine externe Videodatei (`path`), Bytes NICHT in PAKS.
+ *  - stack:     Stapel aus Schichten (`slices`), blätterbar wie am PACS (#41).
  */
-export type MediaKind = 'image' | 'video' | 'video-ref'
+export type MediaKind = 'image' | 'video' | 'video-ref' | 'stack'
 
 /**
- * Ein Element der geordneten Bildfolge eines Falls. Die Bytes liegen NICHT im
+ * Eine Schicht eines Stapels: eigene Bilddatei im Bild-Speicher (SHA-256),
+ * eigene Markierungen. Alle Schichten eines Stapels haben dieselbe Pixelgröße.
+ */
+export interface StackSlice {
+  id: string
+  media: string
+  mime: string
+  annotations?: Annotation[]
+}
+
+/**
+ * Ein Element der geordneten Bildfolge eines Falls = eine Serie: Einzelbild,
+ * Video, Pfad-Video oder Stapel, beliebig gemischt. Die Bytes liegen NICHT im
  * Fall, sondern inhaltsadressiert im Bild-Speicher: `media` ist der SHA-256 (Hex)
- * der Datei. Annotationen gehören zum einzelnen Bild, nicht zum Fall.
+ * der Datei. Annotationen gehören zum einzelnen Bild (bei Stapeln zur Schicht).
  */
 export interface MediaItem {
   /** Stabile ID innerhalb des Falls (für Reihenfolge/Auswahl). */
@@ -92,9 +105,16 @@ export interface MediaItem {
   poster?: string
   /** Externer Dateipfad (nur video-ref). */
   path?: string
+  /** Serienname, z. B. „T2 ax“ (optional, alle Arten). */
+  label?: string
+  /** Schichten (nur stack, mindestens eine). */
+  slices?: StackSlice[]
+  /** Index der Vorschau-Schicht (nur stack); fehlt = mittlere Schicht. */
+  cover?: number
   /**
    * Ein-/ausblendbare Markierungen über DIESEM Bild — Overlay-Vektordaten, nicht
-   * eingebrannt. Koordinaten 0..1 relativ zum Bild. Fehlt = keine.
+   * eingebrannt. Koordinaten 0..1 relativ zum Bild. Fehlt = keine. Bei Stapeln
+   * ungenutzt (Markierungen hängen an der Schicht).
    */
   annotations?: Annotation[]
 }
@@ -406,6 +426,13 @@ export interface Settings {
   practiceSessionSize: number
   /** Höchstens so viele neue Karten pro Sitzung (nur auf freie Plätze). */
   practiceNewPerSession: number
+  // ── Stapel (#41) ────────────────────────────────────────────────────────────
+  /**
+   * „Stapel durchblättern“ in Großansicht und Diashow: an = das Mausrad blättert
+   * bei Stapeln die Schichten (statt den Fall zu wechseln). Bleibt über Fälle
+   * und Sitzungen hinweg, bis man ihn ausschaltet.
+   */
+  stackWheel: boolean
   /** Rolle des Titels bei Bild-/Videofällen (meist die Diagnose → Auflösung). */
   practiceTitleRoleMedia: PracticeRole
   /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */

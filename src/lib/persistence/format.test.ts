@@ -37,6 +37,33 @@ describe('Snapshot-Format 2', () => {
     expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
   })
 
+  it('liest Format 2 (additiv) und hebt es auf Format 3', () => {
+    const v2 = JSON.parse(serialize(createEmptySnapshot()))
+    v2.schemaVersion = 2
+    expect(fromParsed(v2).schemaVersion).toBe(3)
+    expect(CURRENT_SCHEMA_VERSION).toBe(3)
+  })
+
+  it('verwirft Stapel ohne gültige Schichten, behält gültige', () => {
+    const raw = JSON.parse(serialize(createEmptySnapshot()))
+    const h = 'a'.repeat(64)
+    raw.cases = [
+      {
+        id: 'c',
+        title: 'S',
+        created: 1,
+        updated: 1,
+        items: [
+          { id: 'ok', kind: 'stack', slices: [{ id: 'x', media: h, mime: 'image/png' }] },
+          { id: 'leer', kind: 'stack', slices: [] },
+          { id: 'kaputt', kind: 'stack' },
+          { id: 'bild', kind: 'image', media: h, mime: 'image/png' },
+        ],
+      },
+    ]
+    expect(fromParsed(raw).cases[0].items.map((i) => i.id)).toEqual(['ok', 'bild'])
+  })
+
   it('weist Format 1 ab (keine Migration)', () => {
     const v1 = { magic: SNAPSHOT_MAGIC, schemaVersion: 1, cases: [], tagGroups: [] }
     expect(() => fromParsed(v1)).toThrow(SnapshotFormatError)

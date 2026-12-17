@@ -34,7 +34,14 @@ import { boxConfigOf, migrateLearning, validBoxDays } from '@/lib/practice/leitn
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
  * (optionale Felder) und brauchen KEINE neue Version.
  */
-export const CURRENT_SCHEMA_VERSION = 2
+/**
+ * Format 3 (#41): Stapel (`MediaItem.kind 'stack'` mit Schichten). Format 2
+ * wird unverändert gelesen (additiv). Ältere PAKS-Versionen weisen Format 3
+ * ab — sonst würden sie die Schicht-Dateien beim Aufräumen als unbenutzt löschen.
+ */
+export const CURRENT_SCHEMA_VERSION = 3
+/** Ältestes Format, das ohne Übertragung gelesen wird. */
+const MIN_READABLE_SCHEMA_VERSION = 2
 
 /** Erkennungsmarke in der Datei, um fremde JSONs früh abzuweisen. */
 export const SNAPSHOT_MAGIC = 'paks.snapshot'
@@ -85,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceOrder: 'mixed',
   practiceSessionSize: 20,
   practiceNewPerSession: 10,
+  stackWheel: false,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
   inboxEnabled: true,
@@ -180,14 +188,14 @@ export function fromParsed(parsed: unknown): Snapshot {
       version,
     )
   }
-  if (version < CURRENT_SCHEMA_VERSION) {
+  if (version < MIN_READABLE_SCHEMA_VERSION) {
     throw new SnapshotFormatError(
       'older',
       `Datei stammt aus einer älteren PAKS-Version (Format ${version}) und kann nicht mehr geladen werden.`,
       version,
     )
   }
-  return normalize(parsed)
+  return { ...normalize(parsed), schemaVersion: CURRENT_SCHEMA_VERSION }
 }
 
 /**
@@ -270,13 +278,25 @@ export function normalizeCase(raw: Record<string, unknown>): Case {
   return {
     ...c,
     fields,
-    items: Array.isArray(raw.items) ? (raw.items as Case['items']) : [],
+    items: Array.isArray(raw.items) ? normalizeItems(raw.items as Case['items']) : [],
     origin: isRecord(raw.origin) ? (raw.origin as CaseOrigin) : OWN_ORIGIN,
     groupValues: isRecord(raw.groupValues)
       ? (raw.groupValues as Record<string, string[]>)
       : {},
     freeTags: Array.isArray(raw.freeTags) ? (raw.freeTags as string[]) : [],
   }
+}
+
+/** Stapel ohne gültige Schichten fallen weg (sonst bricht die Anzeige). */
+function normalizeItems(items: Case['items']): Case['items'] {
+  return items.filter(
+    (it) =>
+      isRecord(it) &&
+      (it.kind !== 'stack' ||
+        (Array.isArray(it.slices) &&
+          it.slices.length > 0 &&
+          it.slices.every((sl) => isRecord(sl) && typeof sl.media === 'string'))),
+  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

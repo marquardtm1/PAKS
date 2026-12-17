@@ -66,10 +66,21 @@ describe('Paket erstellen', () => {
     const { cases } = await source()
     const { file } = createPackage(meta, { cases, fieldDefs: defs })
     expect(file.magic).toBe(PACKAGE_MAGIC)
-    expect(file.formatVersion).toBe(PACKAGE_FORMAT_VERSION)
+    // Ohne Stapel Format 1 (ältere PAKS-Versionen können es installieren).
+    expect(file.formatVersion).toBe(1)
     expect(file.fieldDefs.map((d) => d.id)).toEqual(['field-description'])
     expect(JSON.stringify(file)).not.toContain('Patientenbezug')
     expect(file.cases).toHaveLength(2)
+  })
+
+  it('mit Stapel Format 2', async () => {
+    const { cases, hash } = await source()
+    const withStack = [
+      { ...cases[0], items: [{ id: 's', kind: 'stack' as const, slices: [{ id: 'a', media: hash, mime: 'image/png' }] }] },
+    ]
+    const { file } = createPackage(meta, { cases: withStack, fieldDefs: defs })
+    expect(file.formatVersion).toBe(2)
+    expect(PACKAGE_FORMAT_VERSION).toBe(2)
   })
 
   it('Vorlage enthält keine Fälle', async () => {
@@ -146,7 +157,8 @@ describe('paket.json prüfen', () => {
   })
 
   it('neuere Formatversion wird abgewiesen', () => {
-    expect(() => parsePackage({ ...valid(), formatVersion: 2 })).toThrow(/neuer/)
+    expect(() => parsePackage({ ...valid(), formatVersion: 3 })).toThrow(/neuer/)
+    expect(() => parsePackage({ ...valid(), formatVersion: 2 })).not.toThrow()
   })
 
   it('ungültige Angaben und doppelte IDs werden abgewiesen', () => {

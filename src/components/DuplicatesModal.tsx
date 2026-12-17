@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Case, TagGroup } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import { caseChips } from '@/lib/tags'
-import { coverHash, primaryItem } from '@/lib/caseMedia'
+import { coverHash, duplicateKey } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   defaultKeepId,
@@ -196,7 +196,7 @@ export function DuplicatesModal({
         {status === 'scanning' && (
           <div className="text-text-muted py-10 text-center text-sm">
             {t('duplicates.scanning', {
-              count: cases.filter((c) => primaryItem(c)?.media).length,
+              count: cases.filter((c) => duplicateKey(c)).length,
             })}
           </div>
         )}
