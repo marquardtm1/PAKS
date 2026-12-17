@@ -61,6 +61,12 @@ export class VideoFrameSource {
     }
     const buffer = await file.arrayBuffer()
     const mp4 = createFile()
+    // Samples (mit Daten) einsammeln — die Extraktion muss schon in onReady
+    // eingerichtet sein, solange appendBuffer noch läuft.
+    const samples: Sample[] = []
+    mp4.onSamples = (_id, _user, list) => {
+      samples.push(...list)
+    }
     const ready = new Promise<{ trackId: number; timescale: number; nb: number; codec: string; w: number; h: number; duration: number }>(
       (resolve, reject) => {
         mp4.onError = () => reject(new VideoOpenFailure('container'))
@@ -70,6 +76,8 @@ export class VideoFrameSource {
             reject(new VideoOpenFailure('container'))
             return
           }
+          mp4.setExtractionOptions(track.id, null, { nbSamples: track.nb_samples })
+          mp4.start()
           resolve({
             trackId: track.id,
             timescale: track.timescale,
@@ -105,17 +113,7 @@ export class VideoFrameSource {
     const support = await VideoDecoder.isConfigSupported(config).catch(() => null)
     if (!support?.supported) throw new VideoOpenFailure('codec')
 
-    // Alle Samples (mit Daten) einsammeln.
-    const samples: Sample[] = []
-    const all = new Promise<void>((resolve) => {
-      mp4.onSamples = (_id, _user, list) => {
-        samples.push(...list)
-        if (samples.length >= meta.nb) resolve()
-      }
-    })
-    mp4.setExtractionOptions(meta.trackId, null, { nbSamples: meta.nb })
-    mp4.start()
-    await Promise.race([all, new Promise<void>((r) => setTimeout(r, 3000))])
+    if (samples.length < meta.nb) await new Promise((r) => setTimeout(r, 50))
     if (samples.length === 0) throw new VideoOpenFailure('container')
 
     const frames: Frame[] = samples
@@ -176,27 +174,22 @@ export class VideoFrameSource {
       },
     })
     decoder.configure(this.config)
-    // Anzeige-Reihenfolge: B-Bilder kommen evtl. später; sortiert abarbeiten.
+    // VideoDecoder liefert in Anzeige-Reihenfolge. Jedes Bild sofort verarbeiten
+    // und freigeben — der Decoder hat nur wenige Ausgabepuffer und hält an,
+    // solange Bilder offen bleiben.
     let remaining = want.size
-    const ready: { frame: VideoFrame; index: number }[] = []
-    const drain = async (final: boolean) => {
+    const drain = async () => {
       while (pending.length) {
         const frame = pending.shift()!
         const index = want.get(Math.round(frame.timestamp))
-        if (index === undefined) frame.close()
-        else ready.push({ frame, index })
-      }
-      ready.sort((a, b) => a.index - b.index)
-      // Ohne Umordnung kann das kleinste fertige Bild sofort raus, sobald das
-      // Dekodier-Fenster weit genug ist (ein paar Bilder Puffer für B-Bilder).
-      while (ready.length && (final || ready.length > 4)) {
-        const { frame, index } = ready.shift()!
         try {
-          if (!signal?.aborted) await onFrame(frame, index)
+          if (index !== undefined) {
+            remaining--
+            if (!signal?.aborted) await onFrame(frame, index)
+          }
         } finally {
           frame.close()
         }
-        remaining--
       }
     }
     try {
@@ -211,16 +204,16 @@ export class VideoFrameSource {
             data: s.data!,
           }),
         )
-        while (decoder.decodeQueueSize > 6 && !failure) {
+        await drain()
+        while (decoder.decodeQueueSize > 6 && !failure && !signal?.aborted) {
           await new Promise((r) => setTimeout(r, 1))
+          await drain()
         }
-        await drain(false)
       }
-      if (!signal?.aborted && !failure) await decoder.flush()
-      await drain(true)
+      if (!signal?.aborted && !failure && remaining > 0) await decoder.flush()
+      await drain()
     } finally {
       for (const f of pending) f.close()
-      for (const r of ready) r.frame.close()
       if (decoder.state !== 'closed') decoder.close()
     }
     if (failure) throw failure
