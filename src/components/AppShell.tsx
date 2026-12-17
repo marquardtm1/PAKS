@@ -35,6 +35,7 @@ import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
+import { StackImportDialog, type StackImportResult } from './StackImportDialog'
 import { DuplicatesModal } from './DuplicatesModal'
 import { WindowFileDrop } from './WindowFileDrop'
 import { isAnyModalOpen } from './modalStack'
@@ -117,6 +118,9 @@ export function AppShell() {
   const [importOpen, setImportOpen] = useState(false)
   // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
   const [importFiles, setImportFiles] = useState<File[]>([])
+  // Stapel-Import (#41): Dateien aus „Importieren …“ bzw. aus dem Eingang.
+  const [stackFiles, setStackFiles] = useState<File[] | null>(null)
+  const [inboxStack, setInboxStack] = useState<{ jobId: string; files: File[] } | null>(null)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
@@ -242,7 +246,7 @@ export function AppShell() {
   const overlayOpen =
     inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
-    settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
+    settingsOpen || importOpen || stackFiles !== null || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
     packageCreateOpen || packageInstall !== null
   useEffect(() => {
@@ -400,6 +404,19 @@ export function AppShell() {
   }
 
   // Batch-Import: alle neuen Fälle in EINEM applyMutation einfügen (ein Persist).
+  /** Fall aus einem Stapel-Import (eine Serie). */
+  const stackCaseInput = (r: StackImportResult): NewCaseInput => ({
+    title: r.title,
+    fields: {},
+    items: [r.item],
+    groupValues: {},
+    freeTags: [],
+  })
+  const handleStackImport = (r: StackImportResult) => {
+    addCase(createCase(stackCaseInput(r)))
+    setStackFiles(null)
+  }
+
   const handleBatchImport = (inputs: NewCaseInput[]) => {
     if (!inputs.length) return
     const now = Date.now()
@@ -873,10 +890,24 @@ export function AppShell() {
           initialFiles={importFiles}
           remaining={caseLimit.remaining}
           onImport={handleBatchImport}
+          onAsStack={(files) => {
+            setImportOpen(false)
+            setImportFiles([])
+            setStackFiles(files)
+          }}
           onClose={() => {
             setImportOpen(false)
             setImportFiles([])
           }}
+        />
+      )}
+
+      {stackFiles && (
+        <StackImportDialog
+          files={stackFiles}
+          remaining={caseLimit.remaining}
+          onImport={handleStackImport}
+          onClose={() => setStackFiles(null)}
         />
       )}
 
@@ -935,7 +966,27 @@ export function AppShell() {
           onClose={inbox.close}
         />
       )}
-      {inbox.job?.kind === 'import' && (
+      {inbox.job?.kind === 'import' && inboxStack?.jobId === inbox.job.id && (
+        <StackImportDialog
+          key={`stack-${inbox.job.id}`}
+          files={inboxStack.files}
+          remaining={caseLimit.remaining}
+          askDeleteOriginals
+          onImport={(r) => {
+            inbox.submit([stackCaseInput(r)], {
+              usedFiles: r.usedFiles,
+              deleteOriginals: r.deleteOriginals,
+            })
+            setInboxStack(null)
+            inbox.close()
+          }}
+          onClose={() => {
+            setInboxStack(null)
+            inbox.close()
+          }}
+        />
+      )}
+      {inbox.job?.kind === 'import' && inboxStack?.jobId !== inbox.job.id && (
         <BatchImportModal
           key={inbox.job.id}
           tagGroups={snapshot.tagGroups}
@@ -943,6 +994,7 @@ export function AppShell() {
           updateSettings={updateSettings}
           initialFiles={inbox.job.entries.map((e) => e.file)}
           onImport={inbox.submit}
+          onAsStack={(files) => setInboxStack({ jobId: inbox.job!.id, files })}
           onClose={inbox.close}
         />
       )}

@@ -275,8 +275,16 @@ export function useInbox({
     [],
   )
 
-  /** Fälle aus dem aktiven Eingangs-Dialog anlegen; danach die Dateien aus dem Eingang löschen. */
-  const submit = (inputs: NewCaseInput[]) => {
+  /**
+   * Fälle aus dem aktiven Eingangs-Dialog anlegen; danach die Dateien aus dem
+   * Eingang löschen. Stapel (#41): PAKS legt nur Ausschnitte ab, die Originale
+   * haben also keine Kopie im Bestand — sie werden nur auf ausdrücklichen Wunsch
+   * (`stack.deleteOriginals`) gelöscht und lassen sich nicht zurücklegen.
+   */
+  const submit = (
+    inputs: NewCaseInput[],
+    stack?: { usedFiles: readonly File[]; deleteOriginals: boolean },
+  ) => {
     const job = latest.current.jobs[0]
     const current = latest.current.dir
     if (!job || !current || inputs.length === 0) return
@@ -319,6 +327,16 @@ export function useInbox({
         }
         const inbox = await openInbox(current, false)
         if (!inbox) return
+        if (stack) {
+          if (stack.deleteOriginals) {
+            const used = new Set(stack.usedFiles)
+            await removeEntries(
+              inbox,
+              entries.filter((e) => used.has(e.file)),
+            )
+          }
+          return
+        }
         const mirror = mediaService.attachedMirror
         const referenced = new Set(
           [...allReferencedHashes(created)].filter((h) => mirror?.has(h)),
