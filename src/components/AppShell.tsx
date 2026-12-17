@@ -723,6 +723,7 @@ export function AppShell() {
         <PracticeStartDialog
           viewCases={visibleCases}
           selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
           learning={snapshot.learning}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
