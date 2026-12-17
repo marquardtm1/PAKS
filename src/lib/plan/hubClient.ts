@@ -99,6 +99,14 @@ export function purchaseUrl(base: string, returnTo: string): string {
 }
 
 /**
+ * Zustimmung zu den AGB im Hub, mit Rücksprung: nach «Zustimmen» oder
+ * «Später» zurück nach PAKS (lädt neu und fragt dabei den Stand ab).
+ */
+export function consentUrl(base: string, returnTo: string): string {
+  return `${base}/zustimmung?redirect=${encodeURIComponent(returnTo)}`
+}
+
+/**
  * Abmelden: POST-Formular an den Hub (der Hub nimmt es nur von bekannten
  * Origins an) mit Rücksprung nach PAKS. Seitenwechsel, kein fetch — so setzt
  * der Hub die Cookies im normalen Navigationskontext.

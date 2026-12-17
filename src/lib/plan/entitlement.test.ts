@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  consentNeeded,
   effectivePlan,
   GRACE_DAYS,
   parseHubEntitlement,
@@ -22,6 +23,7 @@ function hub(partial: Partial<HubEntitlement> = {}): HubEntitlement {
     tarif: { key: 'plus', name: 'Plus', rang: 2 },
     gueltigBis: null,
     geprueftAm: new Date(T0).toISOString(),
+    agb: null,
     ...partial,
   }
 }
@@ -45,6 +47,25 @@ describe('parseHubEntitlement', () => {
   it('akzeptiert spätere Versionen mit zusätzlichen Feldern', () => {
     const v2 = { ...hub(), version: 2, neu: true }
     expect(parseHubEntitlement(v2)?.tarif.rang).toBe(2)
+  })
+
+  it('liest die AGB-Zustimmung; fehlt das Feld (älterer Hub) oder ist es unbekannt → null', () => {
+    expect(parseHubEntitlement({ ...hub(), agb: 'veraltet' })?.agb).toBe('veraltet')
+    expect(parseHubEntitlement({ ...hub(), agb: 'fehlt' })?.agb).toBe('fehlt')
+    const { agb: _weg, ...ohneFeld } = hub()
+    expect(parseHubEntitlement(ohneFeld)?.agb).toBeNull()
+    expect(parseHubEntitlement({ ...hub(), agb: 'vielleicht' })?.agb).toBeNull()
+  })
+})
+
+describe('Hinweis auf die AGB-Zustimmung', () => {
+  it('nur angemeldet und bei älterer oder fehlender Zustimmung', () => {
+    expect(consentNeeded(hub({ agb: 'veraltet' }))).toBe(true)
+    expect(consentNeeded(hub({ agb: 'fehlt' }))).toBe(true)
+    expect(consentNeeded(hub({ agb: 'aktuell' }))).toBe(false)
+    expect(consentNeeded(hub({ agb: null }))).toBe(false)
+    expect(consentNeeded({ ...abgemeldet(), agb: 'fehlt' })).toBe(false)
+    expect(consentNeeded(null)).toBe(false)
   })
 })
 

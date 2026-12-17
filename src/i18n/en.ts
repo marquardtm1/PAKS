@@ -764,5 +764,9 @@ export const en: Record<MessageKey, string | null> = {
   'backupReminder.syncNote': null,
   'backupReminder.save': null,
   'backupReminder.later': null,
+  'consentNotice.outdated': null,
+  'consentNotice.missing': null,
+  'consentNotice.review': null,
+  'consentNotice.later': null,
 
 }

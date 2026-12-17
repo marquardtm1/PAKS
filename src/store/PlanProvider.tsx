@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   LEGACY_FIRST_SEEN_KEY,
   STORAGE_KEY,
+  consentNeeded as hubConsentNeeded,
   effectivePlan,
   parseStored,
   serializeStored,
@@ -11,6 +12,7 @@ import {
 import {
   accountUrl,
   checkEntitlement,
+  consentUrl,
   currentReturnUrl,
   hubBaseUrl,
   loginUrl,
@@ -80,6 +82,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(() => hubBaseUrl() === null)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
   const [lock, setLock] = useState<LockReason | null>(null)
+  // AGB-Zustimmung laut letzter Antwort; nur im Speicher (nicht in
+  // localStorage): ohne frische Antwort kein Hinweis.
+  const [consentNotice, setConsentNotice] = useState<'veraltet' | 'fehlt' | null>(null)
   // Uhr für die Auswertung der Karenz; ein Zeitgeber stößt sie beim Ablauf an.
   const [now, setNow] = useState(() => Date.now())
   const lastAttempt = useRef(0)
@@ -108,6 +113,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         const next = toStored(result.hub, t, readStored() ?? storedRef.current)
         writeStored(next)
         setStored(next)
+        setConsentNotice(
+          hubConsentNeeded(result.hub) ? (result.hub.agb as 'veraltet' | 'fehlt') : null,
+        )
         setLastCheckFailed(false)
       } else {
         setLastCheckFailed(true)
@@ -186,12 +194,16 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       purchase: () => {
         if (base) window.location.assign(purchaseUrl(base, currentReturnUrl(window.location)))
       },
+      consentNotice,
+      reviewConsent: () => {
+        if (base) window.location.assign(consentUrl(base, currentReturnUrl(window.location)))
+      },
       accountUrl: base ? accountUrl(base) : null,
       lock,
       requestLock: setLock,
       closeLock: () => setLock(null),
     }),
-    [plan, base, ready, checking, lastCheckFailed, refresh, lock],
+    [plan, base, ready, checking, lastCheckFailed, refresh, lock, consentNotice],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>

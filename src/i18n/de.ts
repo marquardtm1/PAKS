@@ -823,6 +823,12 @@ export const de = {
   'backupReminder.syncNote': 'Der Sync-Ordner ersetzt keine Sicherung: Gelöschtes oder Beschädigtes wird dorthin mitkopiert.',
   'backupReminder.save': 'Sicherung speichern',
   'backupReminder.later': 'Später',
+  'consentNotice.outdated':
+    'Die Allgemeinen Geschäftsbedingungen gibt es in einer neuen Fassung mit einem eigenen Teil für PAKS. Bitte lesen Sie sie und stimmen Sie zu. Bis dahin gelten für Sie die bisherigen Bedingungen.',
+  'consentNotice.missing':
+    'Für Ihr Konto fehlt noch die Zustimmung zu den Allgemeinen Geschäftsbedingungen. Bitte holen Sie sie mit einem Klick nach.',
+  'consentNotice.review': 'AGB ansehen und zustimmen',
+  'consentNotice.later': 'Später',
 
 } as const satisfies Record<string, string>
 

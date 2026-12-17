@@ -6,6 +6,7 @@ import {
   loginUrl,
   registerUrl,
   purchaseUrl,
+  consentUrl,
   normalizeHubUrl,
 } from './hubClient'
 
@@ -82,6 +83,9 @@ describe('Adressen', () => {
     )
     expect(purchaseUrl(BASE, ret)).toBe(
       `${BASE}/kaufen/paks?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
+    )
+    expect(consentUrl(BASE, ret)).toBe(
+      `${BASE}/zustimmung?redirect=${encodeURIComponent('https://paks.example.com/?heute=2027-01-01')}`,
     )
   })
 })

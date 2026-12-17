@@ -44,6 +44,17 @@ export interface PlanContextValue {
    * vorher sofort speichern, siehe useSaveBeforeLeaving). Ohne Hub: nichts.
    */
   purchase: () => void
+  /**
+   * Zustimmung des angemeldeten Kontos zu der für PAKS geltenden AGB-Fassung:
+   * 'veraltet' (einer älteren zugestimmt), 'fehlt' (nie zugestimmt), oder
+   * null = kein Hinweis. Nur Hinweis, gesperrt wird nichts.
+   */
+  consentNotice: 'veraltet' | 'fehlt' | null
+  /**
+   * Zur Zustimmung im Hub (Seitenwechsel im selben Tab, Rücksprung hierher;
+   * vorher sofort speichern, siehe useSaveBeforeLeaving).
+   */
+  reviewConsent: () => void
   /** Kontoseite im Hub, oder null ohne Hub. */
   accountUrl: string | null
   /** Offener Hinweis auf eine Sperre (Dialog in AppShell), oder null. */

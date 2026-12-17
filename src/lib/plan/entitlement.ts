@@ -29,6 +29,13 @@ import { FREE_RANK, GUEST_RANK } from './features'
 export const GRACE_DAYS = 14
 const DAY_MS = 86_400_000
 
+/**
+ * Zustimmung zu den AGB laut Hub, gemessen an der Fassung, die PAKS verlangt
+ * (Teil C, 16.12.2026). 'veraltet': einer älteren Fassung zugestimmt (dann
+ * gelten die bisherigen AGB fort); 'fehlt': noch nie zugestimmt.
+ */
+export type HubConsent = 'aktuell' | 'veraltet' | 'fehlt'
+
 /** Antwort des Hubs, Version 1 (Felder nur ergänzt, nie umbenannt). */
 export interface HubEntitlement {
   version: number
@@ -37,6 +44,8 @@ export interface HubEntitlement {
   tarif: { key: string; name: string; rang: number }
   gueltigBis: string | null
   geprueftAm: string
+  /** Ergänzt 2026-12-17; fehlt bei älteren Hubs → null (kein Hinweis). */
+  agb: HubConsent | null
 }
 
 /** Was PAKS sich merkt (localStorage, NICHT im Stand: geht nicht mit Sicherung oder Sync-Ordner mit). */
@@ -118,7 +127,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 /** Prüft die Antwort des Hubs. null = unbrauchbar (zählt wie „nicht erreichbar“). */
 export function parseHubEntitlement(json: unknown): HubEntitlement | null {
   if (!isObject(json)) return null
-  const { version, angemeldet, email, tarif, gueltigBis, geprueftAm } = json
+  const { version, angemeldet, email, tarif, gueltigBis, geprueftAm, agb } = json
   if (typeof version !== 'number' || version < 1) return null
   if (typeof angemeldet !== 'boolean') return null
   if (!isObject(tarif)) return null
@@ -135,7 +144,16 @@ export function parseHubEntitlement(json: unknown): HubEntitlement | null {
     tarif: { key, name, rang },
     gueltigBis: gueltigBis as string | null,
     geprueftAm: typeof geprueftAm === 'string' ? geprueftAm : '',
+    agb: agb === 'aktuell' || agb === 'veraltet' || agb === 'fehlt' ? agb : null,
   }
+}
+
+/**
+ * Soll PAKS auf die AGB-Zustimmung hinweisen? Nur bei angemeldetem Konto mit
+ * älterer oder fehlender Zustimmung. Gesperrt wird dadurch nichts.
+ */
+export function consentNeeded(hub: Pick<HubEntitlement, 'angemeldet' | 'agb'> | null): boolean {
+  return hub !== null && hub.angemeldet && (hub.agb === 'veraltet' || hub.agb === 'fehlt')
 }
 
 /**

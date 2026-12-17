@@ -46,6 +46,7 @@ import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
 import { ToastStack } from './ToastStack'
 import { subscribeNotifications } from '@/lib/notifications'
 import { BackupReminderBanner } from './BackupReminderBanner'
+import { ConsentNoticeBanner } from './ConsentNoticeBanner'
 import { pushToast, removeToast, type Toast, type ToastAction, type ToastKind } from '@/lib/toasts'
 
 /**
@@ -558,6 +559,7 @@ export function AppShell() {
     <div className="flex h-full flex-col">
       <Header />
       <PlanLimitBanner />
+      <ConsentNoticeBanner />
       <BackupReminderBanner />
       <FileReconnectBanner
         status={fileStatus}
