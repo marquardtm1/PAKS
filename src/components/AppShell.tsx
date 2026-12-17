@@ -545,7 +545,12 @@ export function AppShell() {
     setPracticeSetupOpen(false)
     setPracticeRun({
       queue,
-      config: { mode: start.mode, task: start.task, reveal: start.reveal },
+      config: {
+        mode: start.mode,
+        task: start.task,
+        reveal: start.reveal,
+        boxes: boxConfigOf(snapshot.settings),
+      },
       key: Date.now(),
     })
   }

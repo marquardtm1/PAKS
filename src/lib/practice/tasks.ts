@@ -6,12 +6,12 @@
  * Ein Aufgabentyp legt fest:
  *  - welche Fälle er üben kann,
  *  - wann aufgelöst wird (sofort nach jeder Antwort und/oder erst am Ende),
- *  - ob seine Antworten den Wiederholungsplan bestimmen,
- *  - wie aus einer Antwort Stufe + Ergebnis-Kategorie werden,
+ *  - ob seine Antworten den Karteikasten bestimmen (Fach auf/ab),
+ *  - wie aus einer Antwort „gewusst ja/nein“ + Ergebnis-Kategorie werden,
  *  - welche Kategorien es gibt (für die Abschlussübersicht) und welche als
  *    „nicht gewusst" zählen bzw. den Fall in der Sitzung erneut bringen.
  */
-import type { Case, FieldDef, ReviewResult, Settings, TaskKind } from '@/lib/types'
+import type { Case, FieldDef, Settings, TaskKind } from '@/lib/types'
 import type { MessageKey } from '@/i18n/de'
 import { isTextCase } from '@/lib/caseMedia'
 import { fieldsWithRole, titleRoleOf } from './roles'
@@ -19,7 +19,7 @@ import { fieldsWithRole, titleRoleOf } from './roles'
 /** Wann die Auflösung gezeigt wird. */
 export type RevealTiming = 'immediate' | 'end'
 
-/** Eine Ergebnis-Kategorie (z. B. „Gut", später „Treffer"/„Fehlalarm"). */
+/** Eine Ergebnis-Kategorie (z. B. „Gewusst“, später „Treffer“/„Fehlalarm“). */
 export interface OutcomeDef {
   key: string
   /** Bezeichnung in der Oberfläche (Sprachdatei). */
@@ -32,8 +32,8 @@ export interface OutcomeDef {
 
 /** Bewertung einer Antwort durch den Aufgabentyp. */
 export interface Evaluation {
-  /** Stufe für Verlauf und Planung. */
-  grade: ReviewResult
+  /** Gewusst? Bestimmt das Fach (ein Fach höher bzw. zurück). */
+  passed: boolean
   /** Schlüssel einer OutcomeDef. */
   outcome: string
   /** Zu protokollierende Antwortdaten (z. B. Klickpositionen). */
@@ -49,7 +49,7 @@ export interface TaskContext {
 export interface PracticeTask<Answer = unknown> {
   kind: TaskKind
   revealTimings: readonly RevealTiming[]
-  /** true = Antworten im geplanten Üben bestimmen den Wiederholungsplan. */
+  /** true = Antworten im geplanten Üben bestimmen das Fach im Karteikasten. */
   schedules: boolean
   outcomes: readonly OutcomeDef[]
   eligible(c: Case, ctx: TaskContext): boolean
@@ -58,16 +58,15 @@ export interface PracticeTask<Answer = unknown> {
 
 // ── Selbstbewertung ─────────────────────────────────────────────────────────
 
-/** Antwort der Selbstbewertung: die gewählte Stufe. */
+/** Antwort der Selbstbewertung: gewusst oder nicht. */
 export interface SelfRatingAnswer {
-  grade: ReviewResult
+  passed: boolean
 }
 
 const SELF_RATING_OUTCOMES: readonly OutcomeDef[] = [
-  { key: 'again', labelKey: 'practice.grade.again', failed: true, repeat: true },
-  { key: 'hard', labelKey: 'practice.grade.hard', failed: false, repeat: false },
-  { key: 'good', labelKey: 'practice.grade.good', failed: false, repeat: false },
-  { key: 'easy', labelKey: 'practice.grade.easy', failed: false, repeat: false },
+  // „Nicht gewusst“ kommt am Ende der Sitzung erneut, bis die Karte gewusst ist.
+  { key: 'failed', labelKey: 'practice.grade.failed', failed: true, repeat: true },
+  { key: 'passed', labelKey: 'practice.grade.passed', failed: false, repeat: false },
 ]
 
 /** Hat der Fall etwas, das als Frage gezeigt werden kann? */
@@ -84,7 +83,7 @@ export const selfRatingTask: PracticeTask<SelfRatingAnswer> = {
   schedules: true,
   outcomes: SELF_RATING_OUTCOMES,
   eligible: hasQuestionContent,
-  evaluate: ({ grade }) => ({ grade, outcome: SELF_RATING_OUTCOMES[grade - 1].key }),
+  evaluate: ({ passed }) => ({ passed, outcome: passed ? 'passed' : 'failed' }),
 }
 
 /** Alle verfügbaren Aufgabentypen (später um „detection" ergänzt). */

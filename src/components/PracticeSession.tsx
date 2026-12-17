@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Case, FieldDef, LearningState, ReviewResult, Settings } from '@/lib/types'
+import type { Case, FieldDef, LearningState, Settings } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { caseKind, coverHash, primaryAnnotations, primaryItem, videoPathOf } from '@/lib/caseMedia'
 import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { dayStart, practiceNow } from '@/lib/practice/clock'
-import { applyGrade } from '@/lib/practice/scheduler'
+import { applyAnswer, boxOf, dueAt } from '@/lib/practice/leitner'
 import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
 import { withPersonalNote } from '@/lib/fields'
 import type { PersonalNotes } from '@/lib/filter'
@@ -82,8 +82,8 @@ export function PracticeSession({
   const isDone = session.phase === 'done'
 
   const doReveal = () => setSession((s) => reveal(s))
-  const doRate = (grade: ReviewResult) => {
-    const answerInput: SelfRatingAnswer = { grade }
+  const doRate = (passed: boolean) => {
+    const answerInput: SelfRatingAnswer = { passed }
     const step = answer(
       session,
       task,
@@ -126,9 +126,10 @@ export function PracticeSession({
         doReveal()
         return
       }
-      if (/^[1-4]$/.test(e.key) && config.task === 'selfRating') {
+      // 1 = nicht gewusst, 2 = gewusst. Pfeiltasten bleiben frei (Blättern in Stapeln, #41).
+      if ((e.key === '1' || e.key === '2') && config.task === 'selfRating') {
         e.preventDefault()
-        doRate(Number(e.key) as ReviewResult)
+        doRate(e.key === '2')
       }
     }
     document.addEventListener('keydown', onKey)
@@ -168,6 +169,9 @@ export function PracticeSession({
   const hasPanel = !!c && caseKind(c) !== 'text'
   const repeat = !!caseId && session.answers.some((a) => a.caseId === caseId)
   const total = session.queue.length
+  // Nur der erste Versuch bestimmt das Fach; Wiederholungen werden nur protokolliert.
+  const setsBox = scheduled && !repeat
+  const currentBox = caseId ? boxOf(learning[caseId], config.boxes) : null
 
   return (
     <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-black/95">
@@ -179,6 +183,11 @@ export function PracticeSession({
         {repeat && (
           <span className="rounded-full border border-[#e5534b]/60 px-2 py-0.5 text-[11px] text-[#e5534b]">
             {t('practice.session.again')}
+          </span>
+        )}
+        {scheduled && caseId && !isDone && (
+          <span className="border-border text-text-muted rounded-full border px-2 py-0.5 text-[11px]">
+            {currentBox === null ? t('practice.boxNew') : t('practice.box', { n: currentBox })}
           </span>
         )}
         {!scheduled && (
@@ -243,23 +252,34 @@ export function PracticeSession({
             <span className="text-[11px] opacity-75">{t('practice.session.revealKey')}</span>
           </button>
         ) : config.task === 'selfRating' && caseId ? (
-          task.outcomes.map((o, i) => {
-            const grade = (i + 1) as ReviewResult
-            const when = scheduled ? whenLabel(applyGrade(learning[caseId], grade, practiceNow()).due) : null
+          task.outcomes.map((o) => {
+            const passed = o.key === 'passed'
+            const key = passed ? 2 : 1
+            // Ziel: Fach nach der Antwort und wann die Karte wiederkommt.
+            let target: string | null = null
+            if (setsBox) {
+              const next = applyAnswer(learning[caseId], passed, practiceNow(), config.boxes)
+              target = t('practice.session.target', {
+                box: boxOf(next, config.boxes) ?? 1,
+                when: whenLabel(dueAt(next, config.boxes) ?? undefined) ?? '',
+              })
+            } else if (!passed) {
+              target = t('practice.session.againShort')
+            }
             return (
               <button
                 key={o.key}
                 type="button"
-                onClick={() => doRate(grade)}
+                onClick={() => doRate(passed)}
                 title={o.repeat ? t('practice.session.again') : undefined}
-                className="bg-surface-2 hover:bg-surface-2/70 flex h-[60px] min-w-[110px] flex-col items-center justify-center rounded-[var(--radius-card)] border-2 px-4 transition-colors"
+                className="bg-surface-2 hover:bg-surface-2/70 flex h-[60px] min-w-[170px] flex-col items-center justify-center rounded-[var(--radius-card)] border-2 px-5 transition-colors"
                 style={{ borderColor: OUTCOME_COLORS[o.key] }}
               >
                 <span className="text-[15px] font-medium" style={{ color: OUTCOME_COLORS[o.key] }}>
-                  <span className="text-text-muted mr-1.5 text-[11px]">{grade}</span>
+                  <span className="text-text-muted mr-1.5 text-[11px]">{key}</span>
                   {t(o.labelKey)}
                 </span>
-                {when && <span className="text-text-muted text-[11px]">{when}</span>}
+                {target && <span className="text-text-muted text-[11px]">{target}</span>}
               </button>
             )
           })

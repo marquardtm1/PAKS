@@ -10,19 +10,24 @@
  * Jede Antwort liefert den neuen Lernstand des Falls zurück; der Aufrufer
  * speichert ihn. Die Sitzung merkt sich den vorherigen Lernstand, damit
  * Rückgängig ihn exakt wiederherstellen kann (eigener Verlauf, nicht das
- * globale Strg+Z). Kategorien mit `repeat` (Selbstbewertung: „Wieder") hängen
- * den Fall ans Ende der Sitzung, bis er besser bewertet ist.
+ * globale Strg+Z). Kategorien mit `repeat` (Selbstbewertung: „Nicht gewusst“)
+ * hängen den Fall ans Ende der Sitzung, bis er gewusst ist.
+ *
+ * Karteikasten: nur der ERSTE Versuch eines Falls im geplanten Üben bestimmt
+ * sein Fach; Wiederholungen in derselben Sitzung werden nur protokolliert.
  */
 import type { LearningState, TaskKind } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import type { PracticeMode } from './queue'
-import { applyGrade, recordUnscheduled } from './scheduler'
+import { applyAnswer, boxOf, recordFree, type BoxConfig } from './leitner'
 import { outcomeDef, type PracticeTask, type RevealTiming } from './tasks'
 
 export interface SessionConfig {
   mode: PracticeMode
   task: TaskKind
   reveal: RevealTiming
+  /** Fächer und Regel bei „Nicht gewusst“ (aus den Einstellungen beim Start). */
+  boxes: BoxConfig
 }
 
 export type SessionPhase = 'question' | 'answer' | 'done'
@@ -32,14 +37,17 @@ export interface SessionAnswer {
   caseId: string
   /** Position in der Sitzungsliste. */
   pos: number
-  /** 1 = erster Versuch in dieser Sitzung, 2 = nach „Wieder" erneut usw. */
+  /** 1 = erster Versuch in dieser Sitzung, 2 = nach „Nicht gewusst“ erneut usw. */
   attempt: number
   outcome: string
-  grade: LearningState['reviews'][number]['result']
+  passed: boolean
   durationMs: number
   at: number
-  /** Hat diese Antwort den Wiederholungsplan bestimmt? */
+  /** Hat diese Antwort das Fach bestimmt? */
   scheduled: boolean
+  /** Fach vor und nach der Antwort (null = neue Karte); nur wenn `scheduled`. */
+  boxBefore: number | null
+  boxAfter: number | null
   /** Wurde der Fall dadurch erneut ans Ende gehängt? */
   requeued: boolean
   /** Zeitpunkt, zu dem die Frage gezeigt wurde (für Rückgängig). */
@@ -129,29 +137,32 @@ export function answer<A>(
   const evaluation = task.evaluate(input, c)
   const def = outcomeDef(task, evaluation.outcome)
   const previous = learning[caseId]
-  const scheduled = s.config.mode === 'due' && task.schedules
+  const attempt = s.answers.filter((a) => a.caseId === caseId).length + 1
+  const scheduled = s.config.mode === 'due' && task.schedules && attempt === 1
   const durationMs = Math.max(0, now - s.shownAt)
   const extra = {
     task: task.kind,
     durationMs,
     ...(evaluation.data !== undefined ? { answer: evaluation.data } : {}),
   }
+  const cfg = s.config.boxes
   const next = scheduled
-    ? applyGrade(previous, evaluation.grade, now, extra)
-    : recordUnscheduled(previous, evaluation.grade, now, extra)
+    ? applyAnswer(previous, evaluation.passed, now, cfg, extra)
+    : recordFree(previous, evaluation.passed, now, extra)
 
   const requeued = !!def?.repeat
-  const attempt = s.answers.filter((a) => a.caseId === caseId).length + 1
   const queue = requeued ? [...s.queue, caseId] : s.queue
   const record: SessionAnswer = {
     caseId,
     pos: s.pos,
     attempt,
     outcome: evaluation.outcome,
-    grade: evaluation.grade,
+    passed: evaluation.passed,
     durationMs,
     at: now,
     scheduled,
+    boxBefore: scheduled ? boxOf(previous, cfg) : null,
+    boxAfter: scheduled ? boxOf(next, cfg) : null,
     requeued,
     shownAt: s.shownAt,
     previous,
@@ -221,19 +232,31 @@ export interface SessionSummary {
   byOutcome: Record<string, number>
   /** Im ersten Versuch nicht gewusste Fälle, in Reihenfolge. */
   failedCaseIds: string[]
+  /** Fachwechsel des ersten Versuchs (nur geplantes Üben), in Reihenfolge. */
+  moves: BoxMove[]
   /** Summe der Antwortdauern. */
   totalDurationMs: number
   startedAt: number
   endedAt: number
 }
 
+/** Fachwechsel einer Karte in dieser Sitzung. */
+export interface BoxMove {
+  caseId: string
+  /** null = war neu. */
+  from: number | null
+  to: number
+}
+
 export function summarize(s: SessionState, task: PracticeTask, now: number): SessionSummary {
   const byOutcome: Record<string, number> = Object.fromEntries(task.outcomes.map((o) => [o.key, 0]))
   const failedCaseIds: string[] = []
+  const moves: BoxMove[] = []
   const answered = new Set<string>()
   for (const a of s.answers) {
     if (a.attempt !== 1) continue
     answered.add(a.caseId)
+    if (a.scheduled && a.boxAfter !== null) moves.push({ caseId: a.caseId, from: a.boxBefore, to: a.boxAfter })
     byOutcome[a.outcome] = (byOutcome[a.outcome] ?? 0) + 1
     if (outcomeDef(task, a.outcome)?.failed) failedCaseIds.push(a.caseId)
   }
@@ -244,6 +267,7 @@ export function summarize(s: SessionState, task: PracticeTask, now: number): Ses
     casesSkipped: [...queued].filter((id) => !answered.has(id)).length,
     byOutcome,
     failedCaseIds,
+    moves,
     totalDurationMs: s.answers.reduce((sum, a) => sum + a.durationMs, 0),
     startedAt: s.startedAt,
     endedAt: s.endedAt ?? now,
