@@ -8,7 +8,7 @@ import { activeSet, selectionSubset } from '@/lib/activeSet'
 import { setCaseDragData, type TagDragData } from '@/lib/dnd'
 import { assignValueToCases } from '@/lib/tagGroupOps'
 import type { Case, SortDir, SortKey } from '@/lib/types'
-import { Header } from './Header'
+import { AppToolbar } from './AppToolbar'
 import { FileReconnectBanner } from './FileReconnectBanner'
 import { StartupStorageDialog } from './StartupStorageDialog'
 import { AccountStartDialog } from './AccountStartDialog'
@@ -30,7 +30,7 @@ import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
 import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
 import { selfRatingTask } from '@/lib/practice/tasks'
-import { SettingsModal } from './SettingsModal'
+import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
@@ -64,6 +64,7 @@ export function AppShell() {
   const { requestLock } = usePlan()
   const gate = useFeatureGate()
   const canSchedule = useCan('scheduledPractice')
+  const canCreatePackage = useCan('packageCreate')
   const caseLimit = useCaseLimit()
   const {
     status,
@@ -105,6 +106,12 @@ export function AppShell() {
   // Fall, der gerade bearbeitet wird (Edit-Maske über der Vollbild-Ansicht).
   const [editCase, setEditCase] = useState<Case | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Tab, mit dem die Einstellungen öffnen (undefined = zuletzt gewählter).
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
+  const openSettings = useCallback((tab?: SettingsTab) => {
+    setSettingsTab(tab)
+    setSettingsOpen(true)
+  }, [])
   const [importOpen, setImportOpen] = useState(false)
   // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
   const [importFiles, setImportFiles] = useState<File[]>([])
@@ -146,11 +153,6 @@ export function AppShell() {
   useEffect(() => {
     if (persistedWidth != null) setSidebarWidth(persistedWidth)
   }, [persistedWidth])
-
-  // Höhe der unteren Befehlszone in der Sidebar (verstellbare Trennlinie). Das
-  // flüssige Drag passiert in der Sidebar direkt am DOM; hier nur der
-  // persistierte Wert, der als Anfangshöhe einfließt.
-  const sidebarBottomHeight = snapshot?.settings.sidebarBottomHeight ?? 232
 
   // Gefiltert, dann sortiert. Dieselbe Reihenfolge speist Grid, Bereichsauswahl
   // (Shift) und Vollbild-Navigation — eine einzige Quelle der Anzeigereihenfolge.
@@ -495,11 +497,6 @@ export function AppShell() {
     updateSettings({ sortKey: key, sortDir: dir })
   }
 
-  // Platzhalter für noch nicht gebaute Werkzeuge (Diashow, Stichwort-Galerie).
-  // Sobald die Funktionen existieren, ersetzen ihre Öffnen-Handler diese Toasts.
-  const notifyComingSoon = (name: string) =>
-    notify(t('app.comingSoon', { name }))
-
   // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
   // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
   // Bild. Das Set wird beim Öffnen eingefroren, damit es während der Show stabil
@@ -557,7 +554,32 @@ export function AppShell() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header />
+      <AppToolbar
+        onAddCase={() =>
+          withAddCase(() => {
+            setAddDrop(null)
+            setAddOpen(true)
+          })
+        }
+        onImport={() =>
+          withAddCase(() => {
+            setImportFiles([])
+            setImportOpen(true)
+          })
+        }
+        inboxCount={inbox.active ? inbox.count : null}
+        onOpenInbox={inbox.open}
+        onFindDuplicates={() => setDuplicatesOpen(true)}
+        onPractice={() => setPracticeSetupOpen(true)}
+        practiceCounts={practiceCounts}
+        onSlideshow={openSlideshow}
+        onInstallPackage={() => openPackageInstall({})}
+        onCreatePackage={() => {
+          if (gate('packageCreate')) setPackageCreateOpen(true)
+        }}
+        canCreatePackage={canCreatePackage}
+        onManagePackages={() => openSettings('packages')}
+      />
       <PlanLimitBanner />
       <ConsentNoticeBanner />
       <BackupReminderBanner />
@@ -586,36 +608,9 @@ export function AppShell() {
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
             }
-            onAddCase={() =>
-              withAddCase(() => {
-                setAddDrop(null)
-                setAddOpen(true)
-              })
-            }
-            onOpenImport={() =>
-              withAddCase(() => {
-                setImportFiles([])
-                setImportOpen(true)
-              })
-            }
-            inboxCount={inbox.active ? inbox.count : null}
-            onOpenInbox={inbox.open}
-            onInstallPackage={() => openPackageInstall({})}
-            onOpenSlideshow={openSlideshow}
-            onOpenPractice={() => setPracticeSetupOpen(true)}
-            practiceCounts={practiceCounts}
-            onOpenGallery={() => notifyComingSoon(t('app.gallery'))}
-            onFindDuplicates={() => setDuplicatesOpen(true)}
-            onCreatePackage={() => {
-              if (gate('packageCreate')) setPackageCreateOpen(true)
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => openSettings()}
             theme={snapshot.settings.theme}
             onToggleTheme={toggleTheme}
-            bottomHeight={sidebarBottomHeight}
-            onCommitBottomHeight={(h) =>
-              updateSettings({ sidebarBottomHeight: h })
-            }
           />
         </ResizableSidebar>
         <CaseGrid
@@ -814,6 +809,7 @@ export function AppShell() {
           applyMutation={applyMutation}
           onInstallPackage={openPackageInstall}
           onNotify={(text) => notify(text, 'success')}
+          initialTab={settingsTab}
           onClose={() => setSettingsOpen(false)}
         />
       )}
