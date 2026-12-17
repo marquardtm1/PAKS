@@ -409,6 +409,8 @@ export const de = {
   'toolbar.accountTitle': 'Angemeldet als {email} · {tier}',
   'toolbar.settings': 'Einstellungen …',
   'toolbar.legal': 'Rechtliches …',
+  'toolbar.more': 'Weitere Befehle',
+  'toolbar.practiceCountShort': '{due} · {fresh}',
 
   // ── Einstellungen (Gruppe B)
   'settings.title': 'Einstellungen',

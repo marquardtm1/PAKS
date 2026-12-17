@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { toolbarLayout } from '@/lib/toolbarLayout'
+import { feedbackUrl, openExternal } from '@/lib/legal'
 import { useT } from '@/i18n/useT'
 import { AboutDialog } from './AboutDialog'
 import type { Theme } from '@/lib/types'
@@ -14,7 +16,9 @@ import {
   ImportIcon,
   InboxIcon,
   InfoIcon,
+  MessageIcon,
   MoonIcon,
+  MoreIcon,
   PackageIcon,
   PlayIcon,
   PlusIcon,
@@ -33,6 +37,8 @@ import {
 // Fälle · Lernen · Pakete, rechts Sicherung, Feedback, Konto und ⚙. Jede Gruppe ist ein
 // geteilter Knopf (häufigster Befehl + ▾) oder ein Menüknopf. Gesperrte
 // Einträge bleiben sichtbar; der Klick öffnet den Sperr-Hinweis.
+// Schmale Fenster: Stufen in lib/toolbarLayout.ts (Auflösung → Wörter →
+// Feedback → Pakete und Rückgängig ins Menü „⋯“); die Leiste bricht nie um.
 
 export interface AppToolbarProps {
   onAddCase: () => void
@@ -60,9 +66,27 @@ export interface AppToolbarProps {
   onRedo: () => void
 }
 
+/** Breite der Leiste, laufend gemessen (Stufen für schmale Fenster). */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1600 : window.innerWidth))
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setWidth(el.getBoundingClientRect().width)
+    const ro = new ResizeObserver((entries) => setWidth(entries[0].contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return width
+}
+
 export function AppToolbar(props: AppToolbarProps) {
   const t = useT()
   const [aboutOpen, setAboutOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+  const layout = toolbarLayout(useWidth(headerRef))
+  const labels = layout.groupLabels
+  const feedback = feedbackUrl()
 
   const caseItems: MenuEntry[] = [
     { kind: 'item', id: 'add', label: t('sidebar.addCase'), icon: <PlusIcon size={15} />, onSelect: props.onAddCase },
@@ -127,6 +151,28 @@ export function AppToolbar(props: AppToolbarProps) {
     },
   ]
 
+  // Schmal: Pakete und Rückgängig/Wiederherstellen im Menü „⋯“.
+  const overflowItems: MenuEntry[] = [
+    {
+      kind: 'item',
+      id: 'undo',
+      label: t('grid.undo'),
+      icon: <UndoIcon size={15} />,
+      disabled: !props.canUndo,
+      onSelect: props.onUndo,
+    },
+    {
+      kind: 'item',
+      id: 'redo',
+      label: t('grid.redo'),
+      icon: <RedoIcon size={15} />,
+      disabled: !props.canRedo,
+      onSelect: props.onRedo,
+    },
+    { kind: 'separator', id: 'sep-packages' },
+    ...packageItems.map((it) => ({ ...it, id: 'pkg-' + it.id })),
+  ]
+
   const settingsItems: MenuEntry[] = [
     {
       kind: 'item',
@@ -144,6 +190,18 @@ export function AppToolbar(props: AppToolbarProps) {
       onSelect: props.onToggleTheme,
     },
     { kind: 'separator', id: 'sep' },
+    ...(feedback && !layout.feedbackInline
+      ? [
+          {
+            kind: 'item' as const,
+            id: 'feedback',
+            label: t('beta.feedback'),
+            title: t('beta.feedbackTitle'),
+            icon: <MessageIcon size={15} />,
+            onSelect: () => openExternal(feedback),
+          },
+        ]
+      : []),
     {
       kind: 'item',
       id: 'legal',
@@ -162,6 +220,7 @@ export function AppToolbar(props: AppToolbarProps) {
 
   return (
     <header
+      ref={headerRef}
       aria-label={t('toolbar.label')}
       className="bg-surface border-border relative z-30 flex shrink-0 items-center gap-1 border-b px-4 py-1.5"
     >
@@ -170,14 +229,19 @@ export function AppToolbar(props: AppToolbarProps) {
         <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
           PA<span className="text-text-muted font-semibold">KS</span>
         </span>
-        <span aria-hidden="true" className="border-border hidden h-4 self-center border-l sm:block" />
-        <span className="text-text-muted hidden text-[13px] leading-none sm:block">{t('header.subtitle')}</span>
+        {layout.showSubtitle && (
+          <>
+            <span aria-hidden="true" className="border-border h-4 self-center border-l" />
+            <span className="text-text-muted text-[13px] leading-none">{t('header.subtitle')}</span>
+          </>
+        )}
         <BetaBadge />
       </div>
 
       <SplitButton
         icon={<PlusIcon />}
         label={t('toolbar.addCaseShort')}
+        showLabel={labels}
         title={t('sidebar.addCase')}
         onClick={props.onAddCase}
         badge={
@@ -191,42 +255,58 @@ export function AppToolbar(props: AppToolbarProps) {
       <SplitButton
         icon={<PracticeIcon />}
         label={t('practice.sidebar')}
+        showLabel={labels}
         title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('practice.sidebar')}
         onClick={props.onPractice}
         badge={
           counts ? (
             <span className="text-text-muted text-[11px] tabular-nums">
-              {t('practice.sidebarCount', { due: counts.due, fresh: counts.fresh })}
+              {t(labels ? 'practice.sidebarCount' : 'toolbar.practiceCountShort', {
+                due: counts.due,
+                fresh: counts.fresh,
+              })}
             </span>
           ) : undefined
         }
         menuLabel={t('toolbar.learnMenu')}
         items={learnItems}
       />
-      <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} items={packageItems} />
-      <ToolbarDivider />
-      <ToolbarButton
-        icon={<UndoIcon />}
-        label={t('grid.undo')}
-        showLabel={false}
-        title={props.canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
-        disabled={!props.canUndo}
-        onClick={props.onUndo}
-      />
-      <ToolbarButton
-        icon={<RedoIcon />}
-        label={t('grid.redo')}
-        showLabel={false}
-        title={props.canRedo ? t('grid.redoTitle') : t('grid.redoNothing')}
-        disabled={!props.canRedo}
-        onClick={props.onRedo}
-      />
+      {layout.overflow ? (
+        <MenuButton
+          icon={<MoreIcon />}
+          label={t('toolbar.more')}
+          showLabel={false}
+          caret={false}
+          items={overflowItems}
+        />
+      ) : (
+        <>
+          <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} showLabel={labels} items={packageItems} />
+          <ToolbarDivider />
+          <ToolbarButton
+            icon={<UndoIcon />}
+            label={t('grid.undo')}
+            showLabel={false}
+            title={props.canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
+            disabled={!props.canUndo}
+            onClick={props.onUndo}
+          />
+          <ToolbarButton
+            icon={<RedoIcon />}
+            label={t('grid.redo')}
+            showLabel={false}
+            title={props.canRedo ? t('grid.redoTitle') : t('grid.redoNothing')}
+            disabled={!props.canRedo}
+            onClick={props.onRedo}
+          />
+        </>
+      )}
 
       <div className="min-w-0 flex-1" />
 
       <div className="flex items-center gap-1">
-        <StorageMenu showLabel onOpenDataSettings={() => props.onOpenSettings('data')} />
-        <FeedbackButton />
+        <StorageMenu showLabel={labels} onOpenDataSettings={() => props.onOpenSettings('data')} />
+        {layout.feedbackInline && <FeedbackButton />}
         <AccountMenu onOpenAccount={() => props.onOpenSettings('account')} />
         <MenuButton
           icon={<GearIcon />}
