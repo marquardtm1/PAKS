@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, MediaItem, Settings, TagGroup } from '@/lib/types'
 import {
   NOTES_FIELD_ID,
   cleanFieldValues,
@@ -9,13 +9,16 @@ import {
 import { FIELD_ROWS_DEFAULT } from '@/lib/fieldOps'
 import { cleanFilename, splitFilename } from '@/lib/image'
 import { extractVideoThumbnail, normalizeVideoPath } from '@/lib/video'
-import { buildItem, primaryItem } from '@/lib/caseMedia'
+import { buildItem, hasStack, primaryItem } from '@/lib/caseMedia'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { useT } from '@/i18n/useT'
 import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { MediaDropZone } from './MediaDropZone'
+import { SeriesEditor } from './SeriesEditor'
+import { ImageCropDialog } from './ImageCropDialog'
+import { StackImportDialog, type StackSource } from './StackImportDialog'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
 export type NewCaseInput = Pick<
@@ -212,8 +215,15 @@ export function CaseFormModal({
   onSubmit: (data: NewCaseInput, personalNote?: string) => void
   onClose: () => void
 }) {
+  // Mehrere Serien oder ein Stapel (#41) → Bereich „Medien“ (Liste aller Serien)
+  // statt der einzelnen Ablagefläche; null = einfacher Fall mit höchstens einem Bild.
+  const [series, setSeries] = useState<MediaItem[] | null>(() =>
+    initial && (initial.items.length > 1 || hasStack(initial)) ? initial.items : null,
+  )
+  const [videoStack, setVideoStack] = useState<StackSource | null>(null)
+  const [cropOpen, setCropOpen] = useState(false)
   // Aktives Register als interner Zustand → Tab-Wechsel ohne Datenverlust.
-  const [register, setRegister] = useState<FormRegister>(mode)
+  const [register, setRegister] = useState<FormRegister>(series ? 'case' : mode)
   const isNote = register === 'text'
   const isVideo = register === 'video'
   const isEditing = initial != null
@@ -565,7 +575,7 @@ export function CaseFormModal({
     const embedding = isVideo && videoMode === 'embed'
     const referencing = isVideo && videoMode === 'reference'
     // Textfall-Register speichert kein Bild — vor versehentlichem Bildverlust warnen.
-    if (isNote && image) {
+    if (isNote && (image || (series && series.length > 0))) {
       const ok = window.confirm(t('caseForm.textCaseDropsImageConfirm'))
       if (!ok) return
     }
@@ -587,7 +597,13 @@ export function CaseFormModal({
       primary = buildItem({ kind: 'image', media: image.hash, mime: image.mime }, initialItem)
     }
     const rest = initial?.items.slice(1) ?? []
-    const items = isNote || !primary ? [] : [primary, ...rest]
+    const items = isNote
+      ? []
+      : series && register === 'case'
+        ? series
+        : !primary
+          ? []
+          : [primary, ...rest]
     // Leere Gruppen-Arrays nicht mitschleppen.
     const cleanedGroups: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(groupValues)) {
@@ -609,6 +625,7 @@ export function CaseFormModal({
   const errors: Record<string, string> = showErrors ? collectErrors() : {}
 
   return (
+    <>
     <Modal
       title={
         locked
@@ -654,22 +671,31 @@ export function CaseFormModal({
             <button
               key={key}
               type="button"
+              disabled={series !== null && key === 'video'}
+              title={series !== null && key === 'video' ? t('series.videoTabLocked') : undefined}
               onClick={() => setRegister(key)}
               aria-pressed={register === key}
               className={[
                 'flex-1 rounded-[calc(var(--radius-card)-3px)] px-3 py-1.5 text-[13px] font-medium transition-colors',
                 register === key
                   ? 'bg-accent text-white'
-                  : 'text-text-muted hover:text-text',
+                  : 'text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40',
               ].join(' ')}
             >
-              {t(labelKey)}
+              {series !== null && key === 'case' ? t('series.tab') : t(labelKey)}
             </button>
           ))}
         </div>
         )}
 
-        {!locked && register === 'case' && (
+        {!locked && register === 'case' && series && (
+          <div>
+            <span className={labelClass}>{t('series.heading')}</span>
+            <SeriesEditor series={series} onChange={setSeries} store={store} />
+          </div>
+        )}
+
+        {!locked && register === 'case' && !series && (
           <div>
             <span className={labelClass}>{t('caseForm.imageLabel')}</span>
             <MediaDropZone
@@ -698,6 +724,31 @@ export function CaseFormModal({
                 </>
               )}
             </MediaDropZone>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {image && (
+                <button
+                  type="button"
+                  onClick={() => setCropOpen(true)}
+                  className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                >
+                  {t('series.crop')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setSeries(
+                    image
+                      ? [buildItem({ kind: 'image', media: image.hash, mime: image.mime }, initialItem)]
+                      : [],
+                  )
+                }
+                className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                title={t('series.moreTitle')}
+              >
+                {t('series.more')}
+              </button>
+            </div>
           </div>
         )}
 
@@ -770,6 +821,24 @@ export function CaseFormModal({
                   )}
                 </MediaDropZone>
                 <FieldHint message={errors.videoData} />
+                {videoData && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const blob = await mediaService.get(videoData.hash)
+                      if (!blob) return
+                      const name = (filename || 'video') + '.mp4'
+                      setVideoStack({
+                        kind: 'video',
+                        file: new File([blob], name, { type: videoData.mime || blob.type }),
+                      })
+                    }}
+                    className="bg-surface-2 border-border text-text hover:border-accent mt-2 rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                    title={t('series.videoToStackTitle')}
+                  >
+                    {t('series.videoToStack')}
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -983,5 +1052,29 @@ export function CaseFormModal({
         </div>
       </div>
     </Modal>
+    {cropOpen && image && (
+      <ImageCropDialog
+        hash={image.hash}
+        onDone={(stored) => {
+          setImage(stored)
+          setCropOpen(false)
+        }}
+        onClose={() => setCropOpen(false)}
+      />
+    )}
+    {videoStack && (
+      <StackImportDialog
+        source={videoStack}
+        submitLabel={t('series.addStackSubmit')}
+        onImport={(r) => {
+          setSeries([r.item])
+          setRegister('case')
+          setTitle((prev) => (prev.trim() ? prev : r.title))
+          setVideoStack(null)
+        }}
+        onClose={() => setVideoStack(null)}
+      />
+    )}
+    </>
   )
 }
