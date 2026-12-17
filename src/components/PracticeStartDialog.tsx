@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import type { Case, FieldDef, LearningState, Settings, TaskKind } from '@/lib/types'
+import type { Case, FieldDef, LearningState, PracticeOrder, Settings, TaskKind } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { useCan, useFeatureGate } from '@/store/planContext'
 import { LockBadge } from './PlanLock'
-import { dueCounts, type PracticeMode } from '@/lib/practice/queue'
+import { dueCounts, type PracticeMode, type SessionSize } from '@/lib/practice/queue'
+import { boxConfigOf } from '@/lib/practice/leitner'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
 import { Modal, ModalButton } from './Modal'
 
@@ -11,7 +12,9 @@ import { Modal, ModalButton } from './Modal'
 export interface PracticeStart {
   cases: Case[]
   mode: PracticeMode
-  shuffle: boolean
+  size: SessionSize
+  newPerSession: number
+  order: PracticeOrder
   task: TaskKind
   reveal: RevealTiming
 }
@@ -61,10 +64,21 @@ export function PracticeStartDialog({
   )
   const excluded = sourceCases.length - eligible.length
   const counts = useMemo(
-    () => dueCounts(eligible, learning, now, settings.practiceNewPerSession),
-    [eligible, learning, now, settings.practiceNewPerSession],
+    () =>
+      dueCounts(
+        eligible,
+        learning,
+        now,
+        boxConfigOf(settings),
+        settings.practiceSessionSize,
+        settings.practiceNewPerSession,
+      ),
+    [eligible, learning, now, settings],
   )
-  const total = mode === 'due' ? counts.due + counts.newToday : eligible.length
+  const total =
+    mode === 'due'
+      ? Math.min(counts.due, settings.practiceSessionSize) + counts.newNext
+      : Math.min(eligible.length, settings.practiceSessionSize)
 
   const chooseTask = (k: TaskKind) => {
     setTaskKind(k)
@@ -83,7 +97,17 @@ export function PracticeStartDialog({
           <ModalButton
             variant="primary"
             disabled={total === 0}
-            onClick={() => onStart({ cases: eligible, mode, shuffle, task: taskKind, reveal })}
+            onClick={() =>
+              onStart({
+                cases: eligible,
+                mode,
+                size: settings.practiceSessionSize,
+                newPerSession: settings.practiceNewPerSession,
+                order: mode === 'all' && !shuffle ? 'sorted' : settings.practiceOrder,
+                task: taskKind,
+                reveal,
+              })
+            }
           >
             {t('practice.start.go', { n: total })}
           </ModalButton>
@@ -110,7 +134,7 @@ export function PracticeStartDialog({
             }}
             hint={t('practice.start.modeDueHint', {
               due: counts.due,
-              fresh: counts.newToday,
+              fresh: counts.newNext,
               freshTotal: counts.newTotal,
               perDay: settings.practiceNewPerSession,
             })}

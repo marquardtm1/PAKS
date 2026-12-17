@@ -28,6 +28,7 @@ import { PackageInstallDialog, type PackageInstallIntent } from './PackageInstal
 import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
 import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
+import { boxConfigOf } from '@/lib/practice/leitner'
 import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
 import { selfRatingTask } from '@/lib/practice/tasks'
 import { SettingsModal, type SettingsTab } from './SettingsModal'
@@ -520,16 +521,26 @@ export function AppShell() {
     const set = activeSet(visibleCases, selectedIds).filter((c) =>
       selfRatingTask.eligible(c, { fieldDefs: snapshot.fieldDefs, settings: snapshot.settings }),
     )
-    const n = dueCounts(set, snapshot.learning, practiceNow(), snapshot.settings.practiceNewPerSession)
-    return { due: n.due, fresh: n.newToday }
+    const st = snapshot.settings
+    const n = dueCounts(
+      set,
+      snapshot.learning,
+      practiceNow(),
+      boxConfigOf(st),
+      st.practiceSessionSize,
+      st.practiceNewPerSession,
+    )
+    return { due: n.due, fresh: n.newNext }
   })()
 
   const startPractice = (start: PracticeStart) => {
     const queue = buildQueue(start.cases, snapshot.learning, {
       mode: start.mode,
       now: practiceNow(),
-      newPerDay: snapshot.settings.practiceNewPerSession,
-      shuffle: start.shuffle,
+      cfg: boxConfigOf(snapshot.settings),
+      size: start.size,
+      newPerSession: start.newPerSession,
+      order: start.order,
     })
     setPracticeSetupOpen(false)
     setPracticeRun({

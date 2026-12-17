@@ -224,7 +224,7 @@ export const de = {
   'practice.start.sourceFilter': 'Aktuelle Ansicht ({n})',
   'practice.start.mode': 'Was üben?',
   'practice.start.modeDue': 'Fällige Fälle',
-  'practice.start.modeDueHint': '{due} fällig · {fresh} neu (von {freshTotal} neuen; höchstens {perDay} neue pro Tag). Die Bewertung bestimmt, wann ein Fall wiederkommt.',
+  'practice.start.modeDueHint': '{due} fällig · {fresh} neu (von {freshTotal} neuen; höchstens {perDay} neue pro Sitzung). Die Bewertung bestimmt, wann ein Fall wiederkommt.',
   'practice.start.modeAll': 'Alle aus der Auswahl',
   'practice.start.modeAllHint': '{n} Fälle. Freies Üben: Bewertungen werden protokolliert, der Wiederholungsplan bleibt unverändert.',
   'practice.start.shuffle': 'Reihenfolge mischen',
