@@ -379,6 +379,10 @@ export const en: Record<MessageKey, string | null> = {
   'toolbar.legal': null,
   'toolbar.more': null,
   'toolbar.practiceCountShort': null,
+  'toolbar.addCaseTitle': null,
+  'toolbar.practiceTitle': null,
+  'toolbar.saveShortcut': null,
+  'sidebar.searchTitle': null,
 
   // ── Einstellungen (Gruppe B)
   'settings.title': null,

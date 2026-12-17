@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { createCase } from '@/lib/case'
 import { coverHash, isTextCase, isVideoCase, withPrimaryAnnotations } from '@/lib/caseMedia'
@@ -89,6 +89,7 @@ export function AppShell() {
 
   // UI-Zustand lebt hier (shell-lokal), nicht im persistierten Snapshot.
   const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<ActiveFilter>({ kind: 'all' })
   const [view, setView] = useState<ViewMode>('grid')
   // Neuanlegen öffnet das Formular auf dem Default-Register (Bild); andere
@@ -586,6 +587,11 @@ export function AppShell() {
         onRedo={runRedo}
         theme={snapshot.settings.theme}
         onToggleTheme={toggleTheme}
+        shortcutsEnabled={!overlayOpen}
+        onFocusSearch={() => {
+          searchRef.current?.focus()
+          searchRef.current?.select()
+        }}
       />
       <PlanLimitBanner />
       <ConsentNoticeBanner />
@@ -609,6 +615,7 @@ export function AppShell() {
             mutate={applyMutation}
             query={query}
             onQueryChange={setQuery}
+            searchRef={searchRef}
             caseSensitive={snapshot.settings.searchCaseSensitive}
             onToggleCaseSensitive={() =>
               updateSettings({

@@ -201,7 +201,7 @@ export const de = {
   'viewer.solutionOff': 'Als Lösung markieren (für spätere Übungsarten, z. B. Befund finden)',
   'practice.sidebar': 'Üben',
   'practice.sidebarCount': '{due} fällig · {fresh} neu',
-  'practice.sidebarTitle': 'Üben – im aktuellen Set heute {due} fällig, {fresh} neu',
+  'practice.sidebarTitle': 'Üben (U) – im aktuellen Set heute {due} fällig, {fresh} neu',
   'practice.start.title': 'Üben',
   'practice.start.source': 'Fälle',
   'practice.start.sourceSelection': 'Auswahl ({n})',
@@ -411,6 +411,10 @@ export const de = {
   'toolbar.legal': 'Rechtliches …',
   'toolbar.more': 'Weitere Befehle',
   'toolbar.practiceCountShort': '{due} · {fresh}',
+  'toolbar.addCaseTitle': 'Fall hinzufügen (N)',
+  'toolbar.practiceTitle': 'Üben (U)',
+  'toolbar.saveShortcut': 'Strg+S',
+  'sidebar.searchTitle': 'Suchen (F oder /)',
 
   // ── Einstellungen (Gruppe B)
   'settings.title': 'Einstellungen',

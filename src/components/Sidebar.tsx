@@ -49,6 +49,7 @@ export function Sidebar({
   onQueryChange,
   caseSensitive,
   onToggleCaseSensitive,
+  searchRef,
 }: {
   cases: Case[]
   tagGroups: TagGroup[]
@@ -63,6 +64,8 @@ export function Sidebar({
   onQueryChange: (q: string) => void
   caseSensitive: boolean
   onToggleCaseSensitive: () => void
+  /** Suchfeld (Tastenkürzel F bzw. / fokussieren es). */
+  searchRef?: React.Ref<HTMLInputElement>
 }) {
   const t = useT()
   const counts = viewCounts(cases, fieldDefs, personalNotes)
@@ -102,6 +105,7 @@ export function Sidebar({
               <path d="m21 21-4.35-4.35" />
             </svg>
             <input
+              ref={searchRef}
               type="text"
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
@@ -114,6 +118,7 @@ export function Sidebar({
               }}
               placeholder={t('sidebar.searchPlaceholder')}
               aria-label={t('sidebar.searchAria')}
+              title={t('sidebar.searchTitle')}
               autoComplete="off"
               spellCheck={false}
               className={[

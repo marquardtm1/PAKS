@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { shortcutFor } from '@/lib/shortcuts'
+import { saveBackup } from '@/lib/backupActions'
+import { useStore } from '@/store/StoreProvider'
+import { isAnyModalOpen } from './modalStack'
 import { toolbarLayout } from '@/lib/toolbarLayout'
 import { feedbackUrl, openExternal } from '@/lib/legal'
 import { useT } from '@/i18n/useT'
@@ -64,6 +68,9 @@ export interface AppToolbarProps {
   onUndo: () => void
   canRedo: boolean
   onRedo: () => void
+  /** Tastenkürzel aktiv? (Nicht bei Dialog, Großansicht, Diashow, Übung.) */
+  shortcutsEnabled: boolean
+  onFocusSearch: () => void
 }
 
 /** Breite der Leiste, laufend gemessen (Stufen für schmale Fenster). */
@@ -87,10 +94,52 @@ export function AppToolbar(props: AppToolbarProps) {
   const layout = toolbarLayout(useWidth(headerRef))
   const labels = layout.groupLabels
   const feedback = feedbackUrl()
+  const { snapshot } = useStore()
+
+  // Tastenkürzel (lib/shortcuts.ts). Einzeltasten nur ohne offenes Overlay
+  // und nicht in Eingabefeldern; Strg+S fängt immer das „Seite speichern“ des
+  // Browsers ab und sichert, solange kein Dialog offen ist.
+  const handlers = {
+    addCase: props.onAddCase,
+    import: props.onImport,
+    practice: props.onPractice,
+    slideshow: props.onSlideshow,
+    search: props.onFocusSearch,
+    saveBackup: () => {
+      if (snapshot && !isAnyModalOpen()) void saveBackup(snapshot)
+    },
+  }
+  const handlersRef = useRef(handlers)
+  useEffect(() => {
+    handlersRef.current = handlers
+  })
+  const enabled = props.shortcutsEnabled
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = shortcutFor(e)
+      if (!action) return
+      if (action === 'saveBackup') {
+        e.preventDefault()
+        if (!e.repeat) handlersRef.current.saveBackup()
+        return
+      }
+      if (!enabled || e.repeat || isAnyModalOpen()) return
+      const el = document.activeElement as HTMLElement | null
+      if (
+        el &&
+        (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+      )
+        return
+      e.preventDefault()
+      handlersRef.current[action]()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [enabled])
 
   const caseItems: MenuEntry[] = [
-    { kind: 'item', id: 'add', label: t('sidebar.addCase'), icon: <PlusIcon size={15} />, onSelect: props.onAddCase },
-    { kind: 'item', id: 'import', label: t('toolbar.import'), icon: <ImportIcon size={15} />, onSelect: props.onImport },
+    { kind: 'item', id: 'add', label: t('sidebar.addCase'), icon: <PlusIcon size={15} />, shortcut: 'N', onSelect: props.onAddCase },
+    { kind: 'item', id: 'import', label: t('toolbar.import'), icon: <ImportIcon size={15} />, shortcut: 'I', onSelect: props.onImport },
   ]
   if (props.inboxCount !== null && props.inboxCount > 0) {
     caseItems.push({
@@ -121,9 +170,10 @@ export function AppToolbar(props: AppToolbarProps) {
       id: 'practice',
       label: t('toolbar.practiceStart'),
       icon: <PracticeIcon size={15} />,
+      shortcut: 'U',
       onSelect: props.onPractice,
     },
-    { kind: 'item', id: 'slideshow', label: t('toolbar.slideshow'), icon: <PlayIcon size={15} />, onSelect: props.onSlideshow },
+    { kind: 'item', id: 'slideshow', label: t('toolbar.slideshow'), icon: <PlayIcon size={15} />, shortcut: 'D', onSelect: props.onSlideshow },
   ]
 
   const packageItems: MenuEntry[] = [
@@ -242,7 +292,7 @@ export function AppToolbar(props: AppToolbarProps) {
         icon={<PlusIcon />}
         label={t('toolbar.addCaseShort')}
         showLabel={labels}
-        title={t('sidebar.addCase')}
+        title={t('toolbar.addCaseTitle')}
         onClick={props.onAddCase}
         badge={
           props.inboxCount !== null && props.inboxCount > 0 ? (
@@ -256,7 +306,7 @@ export function AppToolbar(props: AppToolbarProps) {
         icon={<PracticeIcon />}
         label={t('practice.sidebar')}
         showLabel={labels}
-        title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('practice.sidebar')}
+        title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('toolbar.practiceTitle')}
         onClick={props.onPractice}
         badge={
           counts ? (
@@ -305,7 +355,11 @@ export function AppToolbar(props: AppToolbarProps) {
       <div className="min-w-0 flex-1" />
 
       <div className="flex items-center gap-1">
-        <StorageMenu showLabel={labels} onOpenDataSettings={() => props.onOpenSettings('data')} />
+        <StorageMenu
+          showLabel={labels}
+          saveShortcut={t('toolbar.saveShortcut')}
+          onOpenDataSettings={() => props.onOpenSettings('data')}
+        />
         {layout.feedbackInline && <FeedbackButton />}
         <AccountMenu onOpenAccount={() => props.onOpenSettings('account')} />
         <MenuButton
