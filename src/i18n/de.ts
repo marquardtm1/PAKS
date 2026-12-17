@@ -218,7 +218,7 @@ export const de = {
   'viewer.solutionOff': 'Als Lösung markieren (für spätere Übungsarten, z. B. Befund finden)',
   'practice.sidebar': 'Üben',
   'practice.sidebarCount': '{due} fällig · {fresh} neu',
-  'practice.sidebarTitle': 'Üben (U) – im aktuellen Set heute {due} fällig, {fresh} neu',
+  'practice.sidebarTitle': 'Üben (U) – im aktuellen Set {due} fällig, {fresh} neue für die nächste Sitzung',
   'practice.start.title': 'Üben',
   'practice.start.source': 'Fälle',
   'practice.start.sourceSelection': 'Auswahl ({n})',

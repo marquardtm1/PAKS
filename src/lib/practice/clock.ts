@@ -1,6 +1,6 @@
 /**
  * Datum im Übungsmodus. „Heute" beginnt um Mitternacht Ortszeit; Fälligkeiten
- * werden als Beginn des Fälligkeitstags gespeichert (Epoch-ms).
+ * gelten ab Beginn des Fälligkeitstags (Epoch-ms, im Karteikasten berechnet).
  *
  * Prüfschalter (nur Entwicklungsversion): `?heute=JJJJ-MM-TT` in der Adresse
  * verschiebt das Datum — die Uhrzeit bleibt die aktuelle. So lassen sich

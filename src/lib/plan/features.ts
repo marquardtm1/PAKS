@@ -41,7 +41,7 @@ export type PlanTierKey = (typeof PLAN_TIERS)[number]['key']
 export type Feature =
   /** Eingangsordner im Sync-Ordner. */
   | 'inbox'
-  /** Üben mit Planung (SM-2, „Fällige Fälle“); freies Üben ist frei. */
+  /** Üben mit Karteikasten („Fällige Karten“); freies Üben ist frei. */
   | 'scheduledPractice'
   /** Pakete erstellen. */
   | 'packageCreate'
