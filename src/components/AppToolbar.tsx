@@ -7,7 +7,7 @@ import { StorageMenu } from './toolbar/StorageMenu'
 import { AccountMenu } from './toolbar/AccountMenu'
 import { BetaBadge, FeedbackButton } from './BetaBadge'
 import { LockBadge } from './PlanLock'
-import { MenuButton, SplitButton, type MenuEntry } from './toolbar/Menu'
+import { MenuButton, SplitButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
 import {
   DuplicateIcon,
   GearIcon,
@@ -19,8 +19,10 @@ import {
   PlayIcon,
   PlusIcon,
   PracticeIcon,
+  RedoIcon,
   ScaleIcon,
   SunIcon,
+  UndoIcon,
 } from './toolbar/icons'
 
 // =============================================================================
@@ -52,6 +54,10 @@ export interface AppToolbarProps {
   onOpenSettings: (tab?: SettingsTab) => void
   theme: Theme
   onToggleTheme: () => void
+  canUndo: boolean
+  onUndo: () => void
+  canRedo: boolean
+  onRedo: () => void
 }
 
 export function AppToolbar(props: AppToolbarProps) {
@@ -198,6 +204,23 @@ export function AppToolbar(props: AppToolbarProps) {
         items={learnItems}
       />
       <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} items={packageItems} />
+      <ToolbarDivider />
+      <ToolbarButton
+        icon={<UndoIcon />}
+        label={t('grid.undo')}
+        showLabel={false}
+        title={props.canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
+        disabled={!props.canUndo}
+        onClick={props.onUndo}
+      />
+      <ToolbarButton
+        icon={<RedoIcon />}
+        label={t('grid.redo')}
+        showLabel={false}
+        title={props.canRedo ? t('grid.redoTitle') : t('grid.redoNothing')}
+        disabled={!props.canRedo}
+        onClick={props.onRedo}
+      />
 
       <div className="min-w-0 flex-1" />
 

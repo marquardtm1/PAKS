@@ -580,6 +580,10 @@ export function AppShell() {
         canCreatePackage={canCreatePackage}
         onManagePackages={() => openSettings('packages')}
         onOpenSettings={openSettings}
+        canUndo={canUndo}
+        onUndo={runUndo}
+        canRedo={canRedo}
+        onRedo={runRedo}
         theme={snapshot.settings.theme}
         onToggleTheme={toggleTheme}
       />
@@ -623,10 +627,6 @@ export function AppShell() {
           sortKey={snapshot.settings.sortKey}
           sortDir={snapshot.settings.sortDir}
           onSortChange={handleSortChange}
-          canUndo={canUndo}
-          onUndo={runUndo}
-          canRedo={canRedo}
-          onRedo={runRedo}
           selectedIds={selectedIds}
           onCardSelect={handleCardSelect}
           onCardOpen={openViewer}
