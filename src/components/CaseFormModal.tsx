@@ -17,6 +17,7 @@ import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { MediaDropZone } from './MediaDropZone'
 import { SeriesEditor } from './SeriesEditor'
+import { useStore } from '@/store/StoreProvider'
 import { ImageCropDialog } from './ImageCropDialog'
 import { StackImportDialog, type StackSource } from './StackImportDialog'
 
@@ -212,7 +213,11 @@ export function CaseFormModal({
    * Bild-Register, Video → Video-Register „einbetten").
    */
   initialFile?: File
-  onSubmit: (data: NewCaseInput, personalNote?: string) => void
+  /**
+   * `croppedOriginals`: Originale zugeschnittener Einzelbilder (#41) — der
+   * Eingang zählt sie als übernommen; gelöscht werden sie beim Schließen.
+   */
+  onSubmit: (data: NewCaseInput, personalNote?: string, croppedOriginals?: string[]) => void
   onClose: () => void
 }) {
   // Mehrere Serien oder ein Stapel (#41) → Bereich „Medien“ (Liste aller Serien)
@@ -222,6 +227,23 @@ export function CaseFormModal({
   )
   const [videoStack, setVideoStack] = useState<StackSource | null>(null)
   const [cropOpen, setCropOpen] = useState(false)
+  // Originale zugeschnittener Bilder: beim Schließen des Formulars (nach dem
+  // Speichern bzw. beim Abbrechen) endgültig gelöscht, sofern kein Fall sie
+  // verwendet — Zuschnitt geschieht meist wegen Patientendaten.
+  const { purgeMedia } = useStore()
+  const croppedOriginals = useRef<string[]>([])
+  const purgeRef = useRef(purgeMedia)
+  purgeRef.current = purgeMedia
+  useEffect(
+    () => () => {
+      const hashes = croppedOriginals.current
+      croppedOriginals.current = []
+      void (async () => {
+        for (const h of hashes) await purgeRef.current(h)
+      })()
+    },
+    [],
+  )
   // Aktives Register als interner Zustand → Tab-Wechsel ohne Datenverlust.
   const [register, setRegister] = useState<FormRegister>(series ? 'case' : mode)
   const isNote = register === 'text'
@@ -609,14 +631,18 @@ export function CaseFormModal({
     for (const [k, v] of Object.entries(groupValues)) {
       if (v.length) cleanedGroups[k] = v
     }
-    onSubmit({
-      title: title.trim(),
-      fields: cleanFieldValues(fieldValues),
-      items,
-      groupValues: cleanedGroups,
-      freeTags,
-      fileModified: isNote ? undefined : fileModified,
-    })
+    onSubmit(
+      {
+        title: title.trim(),
+        fields: cleanFieldValues(fieldValues),
+        items,
+        groupValues: cleanedGroups,
+        freeTags,
+        fileModified: isNote ? undefined : fileModified,
+      },
+      undefined,
+      [...croppedOriginals.current],
+    )
     onClose()
   }
 
@@ -691,7 +717,12 @@ export function CaseFormModal({
         {!locked && register === 'case' && series && (
           <div>
             <span className={labelClass}>{t('series.heading')}</span>
-            <SeriesEditor series={series} onChange={setSeries} store={store} />
+            <SeriesEditor
+              series={series}
+              onChange={setSeries}
+              store={store}
+              onCropped={(original) => croppedOriginals.current.push(original)}
+            />
           </div>
         )}
 
@@ -1056,6 +1087,7 @@ export function CaseFormModal({
       <ImageCropDialog
         hash={image.hash}
         onDone={(stored) => {
+          croppedOriginals.current.push(image.hash)
           setImage(stored)
           setCropOpen(false)
         }}

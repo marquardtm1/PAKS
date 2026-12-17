@@ -284,6 +284,8 @@ export function useInbox({
   const submit = (
     inputs: NewCaseInput[],
     stack?: { usedFiles: readonly File[]; deleteOriginals: boolean },
+    /** Originale zugeschnittener Bilder: gelten als übernommen (Eingang-Datei wird gelöscht). */
+    consumed: readonly string[] = [],
   ) => {
     const job = latest.current.jobs[0]
     const current = latest.current.dir
@@ -338,9 +340,10 @@ export function useInbox({
           return
         }
         const mirror = mediaService.attachedMirror
-        const referenced = new Set(
-          [...allReferencedHashes(created)].filter((h) => mirror?.has(h)),
-        )
+        const referenced = new Set([
+          ...[...allReferencedHashes(created)].filter((h) => mirror?.has(h)),
+          ...consumed,
+        ])
         record.removed = await removeImported(inbox, entries, referenced)
       } catch (e) {
         console.warn('[PAKS] Eingang: importierte Dateien nicht entfernt:', e)

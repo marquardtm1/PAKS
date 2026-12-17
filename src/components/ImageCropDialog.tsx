@@ -10,8 +10,9 @@ import { CropEditor } from './CropEditor'
 /**
  * Einzelbild zuschneiden (#41, gleicher Editor wie beim Stapel): legt den
  * Ausschnitt verlustfrei (PNG) im Bild-Speicher ab und gibt seinen Verweis
- * zurück. Das Original bleibt unverändert; nicht mehr verwendet, wird es beim
- * nächsten Aufräumen entfernt.
+ * zurück. Das Original löscht das Formular beim Schließen endgültig
+ * (`purgeMedia`: Browser + Sync-Ordner, Rückgängig-Verlauf gekappt), sofern
+ * kein anderer Fall es verwendet.
  */
 export function ImageCropDialog({
   hash,

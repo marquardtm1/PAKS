@@ -30,6 +30,7 @@ import {
 } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
+import { dropThroughLast } from '@/lib/historyTrim'
 import {
   protectPackageCases,
   pruneOrphans,
@@ -146,6 +147,13 @@ function snapshotsDiffer(a: Snapshot, b: Snapshot): boolean {
 type Status = 'loading' | 'ready' | 'error'
 
 interface StoreValue {
+  /**
+   * Originaldatei endgültig löschen (Browser + Sync-Ordner), z. B. nach dem
+   * Zuschnitt eines Einzelbilds (#41) — nur, wenn kein Fall sie verwendet.
+   * Kappt den Rückgängig-/Wiederherstellen-Verlauf, sodass kein Schritt mehr
+   * auf sie verweist. Liefert false, wenn sie noch verwendet wird.
+   */
+  purgeMedia: (hash: string) => Promise<boolean>
   status: Status
   error: string | null
   snapshot: Snapshot | null
@@ -957,9 +965,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [snapshot?.settings.theme])
 
+  const purgeMedia = useCallback(async (hash: string): Promise<boolean> => {
+    const current = snapshotRef.current
+    if (!current || allReferencedHashes(current.cases).has(hash)) return false
+    const refers = (e: UndoEntry) => allReferencedHashes(e.snapshot.cases).has(hash)
+    const undoBefore = undoStack.current.length
+    const redoBefore = redoStack.current.length
+    undoStack.current = dropThroughLast(undoStack.current, refers)
+    redoStack.current = dropThroughLast(redoStack.current, refers)
+    if (undoStack.current.length !== undoBefore) setCanUndo(undoStack.current.length > 0)
+    if (redoStack.current.length !== redoBefore) setCanRedo(redoStack.current.length > 0)
+    // Erst den Stand ohne Verweis schreiben (Browser + Ordner), dann die Datei
+    // löschen — ein gespeicherter Stand verweist nie auf eine fehlende Datei.
+    saver.cancel()
+    await persistence.save(current)
+    await mediaService.remove(hash)
+    return true
+  }, [])
+
   return (
     <StoreContext
       value={{
+        purgeMedia,
         status,
         error,
         snapshot,

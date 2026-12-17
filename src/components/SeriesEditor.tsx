@@ -22,11 +22,14 @@ export function SeriesEditor({
   series,
   onChange,
   store,
+  onCropped,
 }: {
   series: MediaItem[]
   onChange: (next: MediaItem[]) => void
   /** Datei im Bild-Speicher ablegen (sperrt solange das Speichern des Formulars). */
   store: (data: Blob) => Promise<Stored>
+  /** Ein Einzelbild wurde zugeschnitten: Original zum Löschen vormerken. */
+  onCropped: (originalHash: string) => void
 }) {
   const t = useT()
   const [stackSource, setStackSource] = useState<StackSource | null>(null)
@@ -220,6 +223,7 @@ export function SeriesEditor({
           hash={series[cropIndex].media!}
           onDone={(s) => {
             const old = series[cropIndex]
+            if (old.media) onCropped(old.media)
             // Neuer Ausschnitt → neue Koordinaten: Markierungen passen nicht mehr.
             onChange(
               series.map((it, k) =>

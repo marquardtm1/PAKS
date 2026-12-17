@@ -112,6 +112,26 @@ export class MediaService {
   }
 
   /**
+   * Eine Datei endgültig entfernen — im Browser und im verbundenen Spiegel
+   * (zugeschnittenes Original, #41). Der Aufrufer stellt sicher, dass weder ein
+   * Fall noch ein Schritt des Rückgängig-Verlaufs auf sie verweist. Ein nicht
+   * erreichbarer Spiegel (Stick weg) wird gemeldet; die Datei bleibt dort liegen
+   * und fällt beim nächsten Aufräumen weg.
+   */
+  async remove(hash: string): Promise<void> {
+    this.sessionHashes.delete(hash)
+    await this.cache.delete(hash)
+    const mirror = this.mirror
+    if (mirror?.has(hash)) {
+      try {
+        await mirror.delete(hash)
+      } catch (error) {
+        this.onMirrorError?.(error)
+      }
+    }
+  }
+
+  /**
    * Entfernt Dateien, auf die kein Fall mehr verweist — im Browser und im
    * verbundenen Spiegel. NUR aufrufen, wenn kein Rückgängig-Verlauf besteht
    * (sonst könnte Rückgängig einen Fall ohne Bild zurückholen); in dieser

@@ -966,7 +966,7 @@ export function AppShell() {
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           initialFile={inbox.job.entry.file}
-          onSubmit={(data) => inbox.submit([data])}
+          onSubmit={(data, _note, cropped) => inbox.submit([data], undefined, cropped)}
           onClose={inbox.close}
         />
       )}
