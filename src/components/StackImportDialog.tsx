@@ -6,6 +6,8 @@ import { mediaService } from '@/lib/persistence/mediaService'
 import { sortByName } from '@/lib/stack/naturalSort'
 import { isFullRect, FULL_RECT, PROPOSED_CROP, type CropRect } from '@/lib/stack/crop'
 import { cropAndEncode, decodeImage } from '@/lib/stack/encode'
+import { DEFAULT_TOLERANCE, fingerprintDistance, keepDistinct } from '@/lib/stack/dedupe'
+import { VideoFrameSource, VideoOpenFailure, isUnsupportedVideoName } from '@/lib/stack/videoFrames'
 import {
   CASE_SIZE_WARN,
   MAX_SLICES,
@@ -13,6 +15,7 @@ import {
   defaultFormat,
   estimateTotal,
   formatBytes,
+  pickFrames,
   type SliceFormat,
 } from '@/lib/stack/limits'
 import { useLocale, useT } from '@/i18n/useT'
@@ -20,6 +23,28 @@ import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { CropEditor } from './CropEditor'
 
+/** Woraus der Stapel entsteht: Einzelbilder oder ein Video (MP4/MOV). */
+export type StackSource =
+  | { kind: 'images'; files: readonly File[] }
+  | { kind: 'video'; file: File }
+
+/** Ein dekodiertes Bild (Einzelbild oder Video-Bild), nur im Speicher. */
+interface Decoded {
+  image: CanvasImageSource
+  w: number
+  h: number
+}
+
+/** Ein Bild als Vorschau-URL (JPEG, nur im Speicher). */
+async function previewUrlOf(d: Decoded): Promise<string> {
+  const c = document.createElement('canvas')
+  c.width = d.w
+  c.height = d.h
+  c.getContext('2d')!.drawImage(d.image, 0, 0)
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.9))
+  if (!blob) throw new Error('Vorschau fehlgeschlagen.')
+  return URL.createObjectURL(blob)
+}
 
 const labelClass =
   'text-text-muted mb-1.5 block text-xs font-semibold uppercase tracking-[0.06em]'
@@ -49,20 +74,24 @@ function titleFrom(name: string): string {
 }
 
 /**
- * Stapel aus Einzelbildern importieren (#41). Sortiert nach Dateiname in
- * natürlicher Reihenfolge (umkehrbar), prüft die Bildgrößen, schneidet alle
- * Schichten mit demselben Ausschnitt zu und legt nur den Ausschnitt ab — die
- * Originale werden ausschließlich im Speicher dekodiert (Datenschutz, AGB C4.3).
+ * Stapel importieren (#41) aus Einzelbildern oder einem Video.
+ *
+ * Einzelbilder: sortiert nach Dateiname in natürlicher Reihenfolge (umkehrbar),
+ * Bilder anderer Größe bleiben weg. Video (MP4/MOV, WebCodecs): Bereich und
+ * Schrittweite wählbar, gleiche aufeinanderfolgende Bilder werden (nach dem
+ * Zuschnitt) weggelassen. In beiden Fällen schneidet derselbe Ausschnitt alle
+ * Schichten zu; abgelegt wird nur der Ausschnitt — die Originale werden
+ * ausschließlich im Speicher dekodiert (Datenschutz, AGB C4.3).
  */
 export function StackImportDialog({
-  files,
+  source,
   remaining = null,
   askDeleteOriginals = false,
   submitLabel,
   onImport,
   onClose,
 }: {
-  files: readonly File[]
+  source: StackSource
   /** Noch freie eigene Fälle; null = unbegrenzt bzw. nicht relevant (Serie im Formular). */
   remaining?: number | null
   /** Eingang: Rückfrage, ob die Originale danach gelöscht werden (vorgewählt). */
@@ -74,13 +103,19 @@ export function StackImportDialog({
 }) {
   const t = useT()
   const locale = useLocale()
-  const [probes, setProbes] = useState<Probe[] | null>(null)
+  const files = useMemo(
+    () => (source.kind === 'images' ? source.files : ([] as readonly File[])),
+    [source],
+  )
+  const videoFile = source.kind === 'video' ? source.file : null
+  const isVideo = videoFile !== null
+  const [probes, setProbes] = useState<Probe[] | null>(isVideo ? [] : null)
   const [probeDone, setProbeDone] = useState(0)
   const [reverse, setReverse] = useState(false)
   const [rect, setRect] = useState<CropRect>(PROPOSED_CROP)
   const [confirmed, setConfirmed] = useState(false)
   const [label, setLabel] = useState('')
-  const [format, setFormat] = useState<SliceFormat>(defaultFormat('images'))
+  const [format, setFormat] = useState<SliceFormat>(defaultFormat(isVideo ? 'video' : 'images'))
   const [preview, setPreview] = useState(0)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [estimate, setEstimate] = useState<{ png: number; webp: number } | null>(null)
@@ -89,8 +124,62 @@ export function StackImportDialog({
   const [deleteOriginals, setDeleteOriginals] = useState(true)
   const cancelRef = useRef(false)
 
+  // ── Video ────────────────────────────────────────────────────────────────
+  const [video, setVideo] = useState<VideoFrameSource | null>(null)
+  const [videoError, setVideoError] = useState<string | null>(null)
+  const [range, setRange] = useState<[number, number]>([0, 0])
+  const [step, setStep] = useState(1)
+  const [dedupe, setDedupe] = useState(true)
+  const [videoSize, setVideoSize] = useState<{ w: number; h: number } | null>(null)
+  // Analyse: wie viele verschiedene Bilder bleiben (gilt für Ausschnitt/Bereich/Schritt).
+  const [analysis, setAnalysis] = useState<{ key: string; kept: number } | null>(null)
+  const [analysing, setAnalysing] = useState<{ done: number; total: number } | null>(null)
+
+  useEffect(() => {
+    if (!videoFile) return
+    let alive = true
+    if (isUnsupportedVideoName(videoFile.name)) {
+      setVideoError(t('stackImport.videoExportMp4'))
+      return
+    }
+    VideoFrameSource.open(videoFile)
+      .then(async (v) => {
+        if (!alive) return
+        const first = await v.bitmapAt(0)
+        if (!alive) return first.close()
+        setVideoSize({ w: first.width, h: first.height })
+        first.close()
+        setVideo(v)
+        setRange([0, v.info.frameCount - 1])
+      })
+      .catch((e) => {
+        if (!alive) return
+        const reason = e instanceof VideoOpenFailure ? e.reason : 'codec'
+        setVideoError(
+          t(
+            reason === 'no-webcodecs'
+              ? 'stackImport.videoNoWebCodecs'
+              : reason === 'container'
+                ? 'stackImport.videoExportMp4'
+                : 'stackImport.videoCodec',
+          ),
+        )
+      })
+    return () => {
+      alive = false
+    }
+  }, [videoFile, t])
+
+  const picked = useMemo(
+    () => (video ? pickFrames(video.info.frameCount, range[0], range[1], step) : []),
+    [video, range, step],
+  )
+  const analysisKey = `${range[0]}:${range[1]}:${step}:${rect.x},${rect.y},${rect.w},${rect.h}`
+  const analysed = dedupe && analysis?.key === analysisKey ? analysis.kept : null
+
   // Bildgrößen ermitteln (dekodieren und sofort wieder freigeben).
   useEffect(() => {
+    if (isVideo) return
     let alive = true
     void (async () => {
       const out: Probe[] = []
@@ -110,10 +199,10 @@ export function StackImportDialog({
     return () => {
       alive = false
     }
-  }, [files])
+  }, [files, isVideo])
 
   // Reihenfolge und Größenprüfung.
-  const { ordered, skipped, size } = useMemo(() => {
+  const { ordered, skipped, size: imageSize } = useMemo(() => {
     if (!probes) return { ordered: [] as Probe[], skipped: [] as Probe[], size: null }
     const sorted = sortByName(probes, (p) => p.file.name, reverse, locale)
     const readable = sorted.filter((p) => p.w > 0)
@@ -126,28 +215,96 @@ export function StackImportDialog({
     }
   }, [probes, reverse, locale])
 
-  const count = ordered.length
-  const current = ordered[Math.min(preview, Math.max(0, count - 1))]
+  const size = isVideo ? videoSize : imageSize
+  /** Bilder, die eingelesen werden (Video: vor dem Weglassen gleicher Bilder). */
+  const frameTotal = isVideo ? picked.length : ordered.length
+  /** Erwartete Schichtzahl (Video: nach der Analyse genau, sonst höchstens). */
+  const count = isVideo ? (analysed ?? picked.length) : ordered.length
+  const previewIndex = Math.min(preview, Math.max(0, frameTotal - 1))
 
-  // Vorschau-URL der gewählten Schicht (nur im Speicher).
-  useEffect(() => {
-    if (!current) return
-    const url = URL.createObjectURL(current.file)
-    setPreviewUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [current])
+  /** Bild i (0..frameTotal-1) dekodieren; Aufrufer gibt es mit close() frei. */
+  const load = async (i: number): Promise<Decoded & { close(): void }> => {
+    if (video) {
+      const bmp = await video.bitmapAt(picked[i])
+      return { image: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() }
+    }
+    const bmp = await decodeImage(ordered[i].file)
+    return { image: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() }
+  }
+  /** Alle Bilder der Reihe nach (Video in einem Durchlauf dekodiert). */
+  const each = async (
+    onFrame: (d: Decoded, i: number) => Promise<void>,
+    signal: { cancelled: boolean },
+  ) => {
+    if (video) {
+      const ctrl = new AbortController()
+      let i = 0
+      await video.decode(
+        picked,
+        async (frame) => {
+          if (signal.cancelled) return ctrl.abort()
+          await onFrame({ image: frame, w: frame.displayWidth, h: frame.displayHeight }, i++)
+        },
+        ctrl.signal,
+      )
+      return
+    }
+    for (let i = 0; i < ordered.length; i++) {
+      if (signal.cancelled) return
+      const d = await load(i)
+      try {
+        await onFrame(d, i)
+      } finally {
+        d.close()
+      }
+    }
+  }
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const previewKey = isVideo ? `v:${picked[previewIndex] ?? -1}` : `i:${ordered[previewIndex]?.file.name ?? ''}:${reverse}`
+  const hasFrames = frameTotal > 0 && size !== null
 
-  // Größe schätzen: die Vorschau-Schicht in beiden Formaten kodieren (entprellt).
+  // Vorschau-Bild (nur im Speicher) und Größenschätzung (beide Formate).
   useEffect(() => {
-    if (!current) return
+    if (!hasFrames) return
+    let alive = true
+    let url: string | null = null
+    const timer = setTimeout(async () => {
+      try {
+        const d = await loadRef.current(previewIndex)
+        try {
+          url = await previewUrlOf(d)
+          if (!alive) return URL.revokeObjectURL(url)
+          setPreviewUrl(url)
+        } finally {
+          d.close()
+        }
+      } catch {
+        // Vorschau ist Komfort.
+      }
+    }, isVideo ? 150 : 0)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      if (url) URL.revokeObjectURL(url)
+    }
+    // previewKey fasst Quelle und Index zusammen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey, hasFrames])
+
+  useEffect(() => {
+    if (!hasFrames) return
     let alive = true
     const timer = setTimeout(async () => {
       try {
-        const bmp = await decodeImage(current.file)
-        const png = await cropAndEncode(bmp, bmp.width, bmp.height, rect, 'png')
-        const webp = await cropAndEncode(bmp, bmp.width, bmp.height, rect, 'webp')
-        bmp.close()
-        if (alive) setEstimate({ png: png.blob.size, webp: webp.blob.size })
+        const d = await loadRef.current(previewIndex)
+        try {
+          const png = await cropAndEncode(d.image, d.w, d.h, rect, 'png')
+          const webp = await cropAndEncode(d.image, d.w, d.h, rect, 'webp')
+          if (alive) setEstimate({ png: png.blob.size, webp: webp.blob.size })
+        } finally {
+          d.close()
+        }
       } catch {
         if (alive) setEstimate(null)
       }
@@ -156,43 +313,91 @@ export function StackImportDialog({
       alive = false
       clearTimeout(timer)
     }
-  }, [current, rect])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey, hasFrames, rect])
+
+  /** Video: gleiche Bilder zählen (nur Fingerabdrücke, ohne Kodieren). */
+  async function analyse() {
+    if (!video || analysing) return
+    const key = analysisKey
+    const signal = { cancelled: false }
+    cancelRef.current = false
+    const prints: Uint8Array[] = []
+    setAnalysing({ done: 0, total: picked.length })
+    try {
+      await each(async (d, i) => {
+        if (cancelRef.current) signal.cancelled = true
+        prints.push((await cropAndEncode(d.image, d.w, d.h, rect, format, false)).print)
+        if (i % 5 === 0) setAnalysing({ done: i + 1, total: picked.length })
+      }, signal)
+      if (!signal.cancelled) setAnalysis({ key, kept: keepDistinct(prints).length })
+    } catch (e) {
+      console.warn('[PAKS] Video-Analyse fehlgeschlagen:', e)
+      setError(t('stackImport.failed'))
+    } finally {
+      setAnalysing(null)
+    }
+  }
 
   const tooMany = count > MAX_SLICES
   const limitReached = remaining !== null && remaining <= 0
   const total = estimate ? estimateTotal(format === 'png' ? estimate.png : estimate.webp, count) : null
-  const busy = progress !== null
+  const busy = progress !== null || analysing !== null
   const canImport = count > 0 && !tooMany && !limitReached && confirmed && !busy
 
   async function run() {
     if (!canImport) return
     cancelRef.current = false
     setError(null)
-    setProgress({ done: 0, total: count })
+    setProgress({ done: 0, total: frameTotal })
     const slices: NewSlice[] = []
+    const signal = { cancelled: false }
+    let last: Uint8Array | null = null
+    let overflow = false
     try {
-      for (let i = 0; i < count; i++) {
-        if (cancelRef.current) {
-          setProgress(null)
+      await each(async (d, i) => {
+        if (cancelRef.current || overflow) {
+          signal.cancelled = true
           return
         }
-        const bmp = await decodeImage(ordered[i].file)
-        const enc = await cropAndEncode(bmp, bmp.width, bmp.height, rect, format)
-        bmp.close()
+        if (isVideo && dedupe) {
+          const probe = await cropAndEncode(d.image, d.w, d.h, rect, format, false)
+          if (last && fingerprintDistance(probe.print, last) <= DEFAULT_TOLERANCE) {
+            setProgress({ done: i + 1, total: frameTotal })
+            return
+          }
+          last = probe.print
+        }
+        if (slices.length >= MAX_SLICES) {
+          overflow = true
+          signal.cancelled = true
+          return
+        }
+        const enc = await cropAndEncode(d.image, d.w, d.h, rect, format)
         const stored = await mediaService.put(enc.blob)
         slices.push({ media: stored.hash, mime: stored.mime })
-        setProgress({ done: i + 1, total: count })
-      }
+        setProgress({ done: i + 1, total: frameTotal })
+      }, signal)
     } catch (e) {
       console.warn('[PAKS] Stapel-Import fehlgeschlagen:', e)
       setError(t('stackImport.failed'))
       setProgress(null)
       return
     }
+    if (overflow) {
+      setError(t('stackImport.tooManyVideo', { max: MAX_SLICES }))
+      setProgress(null)
+      return
+    }
+    if (cancelRef.current || slices.length === 0) {
+      setProgress(null)
+      return
+    }
+    const firstName = videoFile ? videoFile.name : ordered[0].file.name
     onImport({
       item: buildStack(slices, label),
-      title: label.trim() || titleFrom(ordered[0].file.name),
-      usedFiles: ordered.map((p) => p.file),
+      title: label.trim() || (videoFile ? cleanFilename(firstName) : titleFrom(firstName)),
+      usedFiles: videoFile ? [videoFile] : ordered.map((p) => p.file),
       deleteOriginals: askDeleteOriginals && deleteOriginals,
     })
   }
@@ -201,7 +406,7 @@ export function StackImportDialog({
 
   return (
     <Modal
-      title={t('stackImport.title')}
+      title={t(isVideo ? 'stackImport.titleVideo' : 'stackImport.title')}
       onClose={busy ? () => {} : onClose}
       maxWidth={860}
       footer={
@@ -212,9 +417,11 @@ export function StackImportDialog({
             <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
           )}
           <ModalButton variant="primary" onClick={() => void run()} disabled={!canImport}>
-            {busy
+            {progress
               ? t('stackImport.working', { done: progress.done, total: progress.total })
-              : (submitLabel ?? t('stackImport.submit', { count }))}
+              : analysing
+              ? t('stackImport.analysing', { done: analysing.done, total: analysing.total })
+              : (submitLabel ?? t(isVideo && analysed === null ? 'stackImport.submitVideo' : 'stackImport.submit', { count }))}
           </ModalButton>
         </>
       }
@@ -224,12 +431,37 @@ export function StackImportDialog({
           {rich(t('stackImport.privacy'), (s) => <b>{s}</b>)}
         </div>
 
-        {!probes ? (
+        {videoError ? (
+          <p className="text-danger text-[13px] leading-relaxed">{videoError}</p>
+        ) : isVideo && !video ? (
+          <p className="text-text-muted text-[13px]">{t('stackImport.videoOpening')}</p>
+        ) : !probes ? (
           <p className="text-text-muted text-[13px]">
             {t('stackImport.probing', { done: probeDone, total: files.length })}
           </p>
         ) : (
           <>
+            {video && size && (
+              <VideoControls
+                video={video}
+                size={size}
+                range={range}
+                onRange={(r) => {
+                  setRange(r)
+                  setPreview(0)
+                }}
+                step={step}
+                onStep={setStep}
+                dedupe={dedupe}
+                onDedupe={setDedupe}
+                picked={picked.length}
+                analysed={analysed}
+                busy={busy}
+                onAnalyse={() => void analyse()}
+              />
+            )}
+            {!isVideo && (
+            <>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <span className="text-text">
                 {size
@@ -252,6 +484,8 @@ export function StackImportDialog({
                   : `${ordered[0].file.name} · ${ordered[1].file.name} · … · ${ordered[count - 1].file.name}`}
               </p>
             )}
+            </>
+            )}
             {skipped.length > 0 && (
               <p className="text-warning text-[12px] leading-relaxed">
                 {t(skipped.length === 1 ? 'stackImport.skippedOne' : 'stackImport.skippedOther', {
@@ -272,7 +506,7 @@ export function StackImportDialog({
               <p className="text-danger text-[13px] font-semibold">{t('stackImport.limit')}</p>
             )}
 
-            {current && size && (
+            {hasFrames && (
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
                 <CropEditor
                   url={previewUrl}
@@ -283,6 +517,7 @@ export function StackImportDialog({
                     setRect(r)
                     setConfirmed(false)
                   }}
+                  maxHeight={isVideo ? 360 : 420}
                 />
                 <div className="flex flex-col gap-3">
                   <div>
@@ -313,20 +548,20 @@ export function StackImportDialog({
                       {t('stackImport.cropHint')}
                     </p>
                   </div>
-                  {count > 1 && (
+                  {frameTotal > 1 && (
                     <div>
                       <span className={labelClass}>{t('stackImport.checkAll')}</span>
                       <input
                         type="range"
                         min={0}
-                        max={count - 1}
-                        value={Math.min(preview, count - 1)}
+                        max={frameTotal - 1}
+                        value={previewIndex}
                         onChange={(e) => setPreview(Number(e.target.value))}
                         className="w-full"
                         aria-label={t('stackImport.checkAll')}
                       />
                       <div className="text-text-muted text-center text-[12px] tabular-nums">
-                        {t('stack.counter', { n: Math.min(preview, count - 1) + 1, total: count })}
+                        {t('stack.counter', { n: previewIndex + 1, total: frameTotal })}
                       </div>
                     </div>
                   )}
@@ -374,7 +609,7 @@ export function StackImportDialog({
 
             {count > 0 && (
               <p className="text-text text-[13px]">
-                {t('stackImport.result', {
+                {t(isVideo && dedupe && analysed === null ? 'stackImport.resultUpTo' : 'stackImport.result', {
                   count,
                   size: total !== null ? formatBytes(total, locale) : '…',
                 })}
@@ -410,11 +645,13 @@ export function StackImportDialog({
               </label>
             )}
 
-            {busy && (
+            {(progress ?? analysing) && (
               <div className="bg-surface-2 h-1.5 w-full overflow-hidden rounded-full">
                 <div
                   className="bg-accent h-full transition-[width]"
-                  style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }}
+                  style={{
+                    width: `${((progress ?? analysing)!.done / Math.max(1, (progress ?? analysing)!.total)) * 100}%`,
+                  }}
                 />
               </div>
             )}
@@ -423,5 +660,123 @@ export function StackImportDialog({
         )}
       </div>
     </Modal>
+  )
+}
+
+/** Zeit als „m:ss.s“. */
+function fmtTime(s: number): string {
+  const m = Math.floor(s / 60)
+  const rest = s - m * 60
+  return `${m}:${rest.toFixed(1).padStart(4, '0')}`
+}
+
+/** Video: Bereich, Schrittweite, gleiche Bilder weglassen, Analyse. */
+function VideoControls({
+  video,
+  size,
+  range,
+  onRange,
+  step,
+  onStep,
+  dedupe,
+  onDedupe,
+  picked,
+  analysed,
+  busy,
+  onAnalyse,
+}: {
+  video: VideoFrameSource
+  size: { w: number; h: number }
+  range: [number, number]
+  onRange: (r: [number, number]) => void
+  step: number
+  onStep: (n: number) => void
+  dedupe: boolean
+  onDedupe: (on: boolean) => void
+  picked: number
+  analysed: number | null
+  busy: boolean
+  onAnalyse: () => void
+}) {
+  const t = useT()
+  const max = video.info.frameCount - 1
+  const [from, to] = range
+  return (
+    <div className="border-border bg-surface-2 flex flex-col gap-2.5 rounded-[var(--radius-card)] border p-3 text-[13px]">
+      <div className="text-text">
+        {t('stackImport.videoInfo', {
+          frames: video.info.frameCount,
+          fps: Math.round(video.info.fps),
+          duration: fmtTime(video.info.duration),
+          w: size.w,
+          h: size.h,
+        })}
+      </div>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        <span className="text-text-muted">{t('stackImport.rangeFrom')}</span>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          value={from}
+          disabled={busy}
+          onChange={(e) => onRange([Math.min(Number(e.target.value), to), to])}
+          aria-label={t('stackImport.rangeFrom')}
+        />
+        <span className="text-text-muted tabular-nums">{fmtTime(video.timeOf(from))}</span>
+        <span className="text-text-muted">{t('stackImport.rangeTo')}</span>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          value={to}
+          disabled={busy}
+          onChange={(e) => onRange([from, Math.max(Number(e.target.value), from)])}
+          aria-label={t('stackImport.rangeTo')}
+        />
+        <span className="text-text-muted tabular-nums">{fmtTime(video.timeOf(to))}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex items-center gap-1.5">
+          {t('stackImport.stepBefore')}
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={step}
+            disabled={busy}
+            onChange={(e) => onStep(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+            className="bg-bg border-border w-14 rounded border px-1.5 py-0.5 text-center"
+          />
+          {t('stackImport.stepAfter')}
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={dedupe}
+            disabled={busy}
+            onChange={(e) => onDedupe(e.target.checked)}
+          />
+          {t('stackImport.dedupe')}
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-text-muted">
+          {dedupe && analysed !== null
+            ? t('stackImport.analysisResult', { picked, kept: analysed })
+            : t('stackImport.pickedFrames', { picked })}
+        </span>
+        {dedupe && analysed === null && (
+          <button
+            type="button"
+            onClick={onAnalyse}
+            disabled={busy}
+            className="bg-bg border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-0.5 text-[12px] transition-colors disabled:opacity-50"
+          >
+            {t('stackImport.analyse')}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

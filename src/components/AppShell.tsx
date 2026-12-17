@@ -35,7 +35,11 @@ import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
-import { StackImportDialog, type StackImportResult } from './StackImportDialog'
+import {
+  StackImportDialog,
+  type StackImportResult,
+  type StackSource,
+} from './StackImportDialog'
 import { DuplicatesModal } from './DuplicatesModal'
 import { WindowFileDrop } from './WindowFileDrop'
 import { isAnyModalOpen } from './modalStack'
@@ -119,8 +123,8 @@ export function AppShell() {
   // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
   const [importFiles, setImportFiles] = useState<File[]>([])
   // Stapel-Import (#41): Dateien aus „Importieren …“ bzw. aus dem Eingang.
-  const [stackFiles, setStackFiles] = useState<File[] | null>(null)
-  const [inboxStack, setInboxStack] = useState<{ jobId: string; files: File[] } | null>(null)
+  const [stackSource, setStackSource] = useState<StackSource | null>(null)
+  const [inboxStack, setInboxStack] = useState<{ jobId: string; source: StackSource } | null>(null)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
@@ -246,7 +250,7 @@ export function AppShell() {
   const overlayOpen =
     inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
-    settingsOpen || importOpen || stackFiles !== null || duplicatesOpen || conflict !== null ||
+    settingsOpen || importOpen || stackSource !== null || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
     packageCreateOpen || packageInstall !== null
   useEffect(() => {
@@ -414,7 +418,7 @@ export function AppShell() {
   })
   const handleStackImport = (r: StackImportResult) => {
     addCase(createCase(stackCaseInput(r)))
-    setStackFiles(null)
+    setStackSource(null)
   }
 
   const handleBatchImport = (inputs: NewCaseInput[]) => {
@@ -893,7 +897,7 @@ export function AppShell() {
           onAsStack={(files) => {
             setImportOpen(false)
             setImportFiles([])
-            setStackFiles(files)
+            setStackSource({ kind: 'images', files })
           }}
           onClose={() => {
             setImportOpen(false)
@@ -902,12 +906,12 @@ export function AppShell() {
         />
       )}
 
-      {stackFiles && (
+      {stackSource && (
         <StackImportDialog
-          files={stackFiles}
+          source={stackSource}
           remaining={caseLimit.remaining}
           onImport={handleStackImport}
-          onClose={() => setStackFiles(null)}
+          onClose={() => setStackSource(null)}
         />
       )}
 
@@ -969,7 +973,7 @@ export function AppShell() {
       {inbox.job?.kind === 'import' && inboxStack?.jobId === inbox.job.id && (
         <StackImportDialog
           key={`stack-${inbox.job.id}`}
-          files={inboxStack.files}
+          source={inboxStack.source}
           remaining={caseLimit.remaining}
           askDeleteOriginals
           onImport={(r) => {
@@ -994,7 +998,9 @@ export function AppShell() {
           updateSettings={updateSettings}
           initialFiles={inbox.job.entries.map((e) => e.file)}
           onImport={inbox.submit}
-          onAsStack={(files) => setInboxStack({ jobId: inbox.job!.id, files })}
+          onAsStack={(files) =>
+            setInboxStack({ jobId: inbox.job!.id, source: { kind: 'images', files } })
+          }
           onClose={inbox.close}
         />
       )}
