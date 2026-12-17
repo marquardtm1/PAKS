@@ -1,6 +1,7 @@
 import type { Case, LearningState } from '@/lib/types'
 import { useT } from '@/i18n/useT'
-import { coverHash, isTextCase } from '@/lib/caseMedia'
+import { coverHash, isTextCase, stackBadge } from '@/lib/caseMedia'
+import { StackBadge } from './StackTools'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import type { BoxMove, SessionSummary } from '@/lib/practice/session'
 import { boxStats } from '@/lib/practice/queue'
@@ -207,6 +208,7 @@ function SummaryTile({
   onClick: () => void
 }) {
   const url = useMediaUrl(coverHash(c))
+  const stack = stackBadge(c)
   return (
     <button
       type="button"
@@ -227,6 +229,7 @@ function SummaryTile({
             {badge}
           </span>
         )}
+        {stack && <StackBadge slices={stack.slices} series={stack.series} />}
       </div>
       <div className="text-text truncate px-2 py-1.5 text-[12px]">{c.title || '—'}</div>
     </button>

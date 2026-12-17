@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Case, FieldDef, LearningState, Settings } from '@/lib/types'
 import { useT } from '@/i18n/useT'
-import { caseKind, coverHash, primaryAnnotations, primaryItem, videoPathOf } from '@/lib/caseMedia'
+import {
+  caseKind,
+  coverSliceIndex,
+  frameAnnotations,
+  isStack,
+  sliceCount,
+  videoPathOf,
+} from '@/lib/caseMedia'
+import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
+import { StackStage, type StackTool } from './StackStage'
+import { StackTools } from './StackTools'
+import { SeriesBar } from './SeriesBar'
 import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { dayStart, practiceNow } from '@/lib/practice/clock'
@@ -300,7 +311,12 @@ export function PracticeSession({
   }
 }
 
-/** Ein Fall: Bild/Video/Text als Frage, nach dem Aufdecken die Auflösung. */
+/**
+ * Ein Fall: Bild/Video/Text als Frage, nach dem Aufdecken die Auflösung.
+ * Stapel (#41): Mausrad und ↑/↓ (Pos1/Ende) blättern die Schichten direkt —
+ * in der Übung wechselt das Rad nie den Fall; Bild↑/Bild↓ wechselt die Serie.
+ * Markierungen (je Schicht) erst nach dem Aufdecken.
+ */
 function CaseView({
   c,
   revealed,
@@ -323,8 +339,71 @@ function CaseView({
 }) {
   const t = useT()
   const kind = caseKind(c)
-  const coverUrl = useMediaUrl(coverHash(c))
-  const videoUrl = useMediaUrl(kind === 'video' ? primaryItem(c)?.media : undefined)
+  // Serie und Schicht (CaseView ist je Karte neu, kein Zurücksetzen nötig).
+  const [series, setSeries] = useState(0)
+  const item = c.items[Math.min(series, Math.max(0, c.items.length - 1))]
+  const itemIsStack = isStack(item)
+  const [slice, setSlice] = useState(() => coverSliceIndex(c.items[0]))
+  const count = sliceCount(item)
+  const at = Math.min(slice, Math.max(0, count - 1))
+  const [stackTool, setStackTool] = useState<StackTool>('scroll')
+  const viewRef = useRef<HTMLDivElement>(null)
+  const stepper = useRef(new WheelStepper())
+  const nav = useRef({ itemIsStack, count, series, items: c.items.length })
+  nav.current = { itemIsStack, count, series, items: c.items.length }
+  const goSeries = (next: number) => {
+    if (next < 0 || next >= c.items.length) return
+    setSeries(next)
+    setSlice(coverSliceIndex(c.items[next]))
+  }
+  const goSeriesRef = useRef(goSeries)
+  goSeriesRef.current = goSeries
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      const n = nav.current
+      const k = stackKey(e)
+      if (k?.kind === 'series') {
+        if (n.items > 1) {
+          e.preventDefault()
+          goSeriesRef.current(n.series + k.delta)
+        }
+        return
+      }
+      if (k && n.itemIsStack) {
+        e.preventDefault()
+        setSlice((s) => applySliceNav(k, Math.min(s, n.count - 1), n.count))
+        return
+      }
+      const key = e.key.toLowerCase()
+      if ((key === 'b' || key === 'v') && n.itemIsStack && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        setStackTool(key === 'b' ? 'scroll' : 'pan')
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    const root = viewRef.current
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || !nav.current.itemIsStack) return
+      if ((e.target as HTMLElement).closest('[data-scrollable]')) return
+      e.preventDefault()
+      const steps = stepper.current.push(e.deltaY, e.deltaMode)
+      const total = nav.current.count
+      if (steps) setSlice((s) => Math.min(total - 1, Math.max(0, Math.min(s, total - 1) + steps)))
+    }
+    root?.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      root?.removeEventListener('wheel', onWheel)
+    }
+  }, [])
+
+  const stageHash =
+    item?.kind === 'image' ? item.media : item?.kind === 'video' || item?.kind === 'video-ref' ? item.poster : undefined
+  const coverUrl = useMediaUrl(stageHash)
+  const videoUrl = useMediaUrl(item?.kind === 'video' ? item.media : undefined)
   const titleRole = titleRoleOf(c, settings)
   const questionFields = fieldsWithRole(c, fieldDefs, 'question')
   const answerFields = withPersonalNote(
@@ -332,9 +411,19 @@ function CaseView({
     personalNote,
     t('caseForm.personalNote'),
   )
-  const annotations = kind === 'image' ? primaryAnnotations(c) : []
+  const annotations = item?.kind === 'image' || itemIsStack ? frameAnnotations(item, at) : []
   const indices = computeAnnotationIndices(annotations)
-  const labeled = annotations.filter(hasLabel)
+  // Beschriftete Markierungen: bei Stapeln über alle Schichten (mit Schicht, Klick springt hin).
+  const labeled: { a: (typeof annotations)[number]; slice: number; n: number | undefined }[] = []
+  if (itemIsStack) {
+    item.slices.forEach((sl, s) => {
+      const list = sl.annotations ?? []
+      const idx = computeAnnotationIndices(list)
+      for (const a of list) if (hasLabel(a)) labeled.push({ a, slice: s, n: idx.get(a.id) ?? undefined })
+    })
+  } else {
+    for (const a of annotations) if (hasLabel(a)) labeled.push({ a, slice: 0, n: indices.get(a.id) ?? undefined })
+  }
   const title = c.title.trim()
   const isText = kind === 'text'
 
@@ -373,16 +462,23 @@ function CaseView({
             {t('practice.session.markings')}
           </div>
           <ul className="space-y-0.5">
-            {labeled.map((a) => {
-              const n = indices.get(a.id)
-              return (
-                <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: colorHex(a.color) }}>
-                  <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
-                  {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
-                  <span>{a.label}</span>
-                </li>
-              )
-            })}
+            {labeled.map(({ a, slice: s, n }) => (
+              <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: colorHex(a.color) }}>
+                {itemIsStack && (
+                  <button
+                    type="button"
+                    onClick={() => setSlice(s)}
+                    title={t('stack.sliceJump', { n: s + 1 })}
+                    className={`shrink-0 text-[11px] tabular-nums ${s === at ? 'text-text' : 'text-text-muted'} hover:underline`}
+                  >
+                    {t('stack.sliceShort', { n: s + 1 })}
+                  </button>
+                )}
+                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
+                {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
+                <span>{a.label}</span>
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -408,20 +504,48 @@ function CaseView({
   // Lösungstext hat — nicht vom Aufdecken; so bleibt die Bildgröße stehen.
   const hasPanelText = hasQuestionText || hasAnswerText
   return (
-    <div className="relative flex min-h-0 flex-1">
+    <div ref={viewRef} className="relative flex min-h-0 flex-1">
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-        {kind === 'image' ? (
+        {c.items.length > 1 && (
+          <SeriesBar
+            items={c.items}
+            active={series}
+            onSelect={goSeries}
+            className="absolute top-3 bottom-3 left-3 z-10 w-[5rem]"
+          />
+        )}
+        {itemIsStack && (
+          <div className="absolute top-3 right-3 z-10">
+            <StackTools tool={stackTool} onTool={setStackTool} />
+          </div>
+        )}
+        {itemIsStack ? (
+          <StackStage
+            ref={stageRef}
+            item={item}
+            slice={at}
+            onSliceChange={setSlice}
+            tool={stackTool}
+            alt=""
+            resetKey={`${stageKey}:${item.id}`}
+            annotations={annotations}
+            annotationsVisible={revealed}
+            indices={indices}
+            className={`absolute inset-y-0 ${c.items.length > 1 ? 'left-[6.5rem]' : 'left-6'} right-16`}
+            sliderClassName="top-[8%] right-4 bottom-[12%]"
+          />
+        ) : item?.kind === 'image' ? (
           <MediaStage
             ref={stageRef}
             src={coverUrl}
             alt=""
-            resetKey={stageKey}
+            resetKey={`${stageKey}:${item.id}`}
             annotations={annotations}
             annotationsVisible={revealed}
             indices={indices}
-            className="absolute inset-y-0 inset-x-6"
+            className={`absolute inset-y-0 ${c.items.length > 1 ? 'left-[6.5rem]' : 'left-6'} right-6`}
           />
-        ) : kind === 'video' ? (
+        ) : item?.kind === 'video' ? (
           <div className="absolute inset-0 flex items-center justify-center px-6">
             <video
               src={videoUrl ?? undefined}

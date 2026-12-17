@@ -71,3 +71,18 @@ export function StackIcon({ size = 15 }: { size?: number }) {
     </svg>
   )
 }
+
+/** Stapel-Abzeichen (unten Mitte): Schichtzahl des ersten Stapels, bei mehreren Serien deren Zahl. */
+export function StackBadge({ slices, series }: { slices: number; series: number }) {
+  const t = useT()
+  const text = series > 1 ? t('stack.badgeSeries', { n: series }) : t('stack.badge', { n: slices })
+  return (
+    <span
+      className="pointer-events-none absolute bottom-1.5 left-1/2 flex h-5 -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 text-[11px] whitespace-nowrap text-white tabular-nums ring-1 ring-white/70"
+      title={text}
+    >
+      <StackIcon size={11} />
+      {series > 1 ? series : slices}
+    </span>
+  )
+}
