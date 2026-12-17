@@ -255,15 +255,18 @@ export function PracticeStartDialog({
 export function BoxTable({
   stats,
   delta,
+  hideDue = false,
 }: {
   stats: ReturnType<typeof boxStats>
   /** Optional: Veränderung je Spalte (Abschlussübersicht); Schlüssel 0 = neu. */
   delta?: Record<number, number>
+  /** Fällige nicht zeigen (Abschlussübersicht). */
+  hideDue?: boolean
 }) {
   const t = useT()
   const cols = [
     { key: 0, label: t('practice.boxNew'), total: stats.fresh, due: null as number | null },
-    ...stats.boxes.map((b) => ({ key: b.box, label: String(b.box), total: b.total, due: b.due })),
+    ...stats.boxes.map((b) => ({ key: b.box, label: String(b.box), total: b.total, due: hideDue ? null : b.due })),
   ]
   const max = Math.max(1, ...cols.map((c) => c.total))
   return (

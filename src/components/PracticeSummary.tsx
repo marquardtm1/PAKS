@@ -1,21 +1,29 @@
-import type { Case } from '@/lib/types'
+import type { Case, LearningState } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { coverHash, isTextCase } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
-import type { SessionSummary } from '@/lib/practice/session'
+import type { BoxMove, SessionSummary } from '@/lib/practice/session'
+import { boxStats } from '@/lib/practice/queue'
+import type { BoxConfig } from '@/lib/practice/leitner'
+import { BoxTable } from './PracticeStartDialog'
 import type { PracticeTask } from '@/lib/practice/tasks'
 import { OUTCOME_COLORS } from '@/lib/practice/outcomeColors'
 
 /**
  * Abschlussübersicht einer Übungssitzung — aufgabenneutral: zählt je
  * Ergebnis-Kategorie des Aufgabentyps und listet die nicht gewussten Fälle als
- * Kacheln (Klick öffnet die Vollbild-Ansicht). Wiederverwendbar für spätere
+ * Kacheln (Klick öffnet die Vollbild-Ansicht). Im Karteikasten zusätzlich die
+ * Verteilung der geübten Karten auf die Fächer (mit Veränderung) und die
+ * Karten, die auf- bzw. abgestiegen sind. Wiederverwendbar für spätere
  * Übungsarten (z. B. Befund finden mit Treffer/Übersehen/Fehlalarm).
  */
 export function PracticeSummary({
   summary,
   task,
   caseById,
+  sessionCaseIds,
+  learning,
+  boxes,
   onOpenCase,
   onRepeatFailed,
   canUndo,
@@ -25,6 +33,11 @@ export function PracticeSummary({
   summary: SessionSummary
   task: PracticeTask
   caseById: Map<string, Case>
+  /** Alle Fälle der Sitzung (für die Fächer-Verteilung). */
+  sessionCaseIds: string[]
+  /** Lernstand nach der Sitzung. */
+  learning: Record<string, LearningState>
+  boxes: BoxConfig
   /** Fall aus der Liste „nicht gewusst" öffnen (Liste + Position). */
   onOpenCase: (ids: string[], index: number) => void
   onRepeatFailed: () => void
@@ -37,6 +50,20 @@ export function PracticeSummary({
   const minutes = Math.floor(summary.totalDurationMs / 60000)
   const seconds = Math.round((summary.totalDurationMs % 60000) / 1000)
   const time = `${minutes}:${String(seconds).padStart(2, '0')}`
+
+  // Karteikasten: nur, wenn Antworten Fächer bestimmt haben.
+  const moves = summary.moves.filter((m) => caseById.has(m.caseId))
+  const up = moves.filter((m) => m.to > (m.from ?? 1))
+  const down = moves.filter((m) => m.to < (m.from ?? 1))
+  const sessionCases = [...new Set(sessionCaseIds)].map((id) => caseById.get(id)).filter((c): c is Case => !!c)
+  const stats = boxStats(sessionCases, learning, 0, boxes)
+  const delta: Record<number, number> = {}
+  for (const m of moves) {
+    delta[m.to] = (delta[m.to] ?? 0) + 1
+    delta[m.from ?? 0] = (delta[m.from ?? 0] ?? 0) - 1
+  }
+  const moveLabel = (m: BoxMove) =>
+    `${m.from === null ? t('practice.boxNew') : m.from} → ${m.to}`
 
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-6 px-6 py-8">
@@ -74,22 +101,41 @@ export function PracticeSummary({
             {t('practice.summary.firstTry')}
           </p>
 
+          {moves.length > 0 && (
+            <div className="bg-surface-2/40 border-border rounded-[var(--radius-card)] border p-4">
+              <BoxTable stats={stats} delta={delta} hideDue />
+            </div>
+          )}
+          {up.length > 0 && (
+            <TileList
+              heading={t('practice.summary.up', { n: up.length })}
+              ids={up.map((m) => m.caseId)}
+              badges={up.map(moveLabel)}
+              badgeColor="#2ea043"
+              caseById={caseById}
+              onOpenCase={onOpenCase}
+            />
+          )}
+          {down.length > 0 && (
+            <TileList
+              heading={t('practice.summary.down', { n: down.length })}
+              ids={down.map((m) => m.caseId)}
+              badges={down.map(moveLabel)}
+              badgeColor="#e5534b"
+              caseById={caseById}
+              onOpenCase={onOpenCase}
+            />
+          )}
+
           {failed.length === 0 ? (
             <p className="text-text text-center">{t('practice.summary.allKnown')}</p>
           ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-text text-xs font-semibold tracking-[0.08em] uppercase">
-                  {t('practice.summary.failed', { n: failed.length })}
-                </h3>
-                <span className="text-text-muted text-[11px]">{t('practice.summary.openHint')}</span>
-              </div>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
-                {failed.map((id, i) => (
-                  <SummaryTile key={id} c={caseById.get(id)!} onClick={() => onOpenCase(failed, i)} />
-                ))}
-              </div>
-            </div>
+            <TileList
+              heading={t('practice.summary.failed', { n: failed.length })}
+              ids={failed}
+              caseById={caseById}
+              onOpenCase={onOpenCase}
+            />
           )}
         </>
       )}
@@ -111,7 +157,55 @@ export function PracticeSummary({
   )
 }
 
-function SummaryTile({ c, onClick }: { c: Case; onClick: () => void }) {
+/** Überschrift + Kacheln; Klick öffnet die Vollbild-Ansicht über diese Liste. */
+function TileList({
+  heading,
+  ids,
+  badges,
+  badgeColor,
+  caseById,
+  onOpenCase,
+}: {
+  heading: string
+  ids: string[]
+  badges?: string[]
+  badgeColor?: string
+  caseById: Map<string, Case>
+  onOpenCase: (ids: string[], index: number) => void
+}) {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-text text-xs font-semibold tracking-[0.08em] uppercase">{heading}</h3>
+        <span className="text-text-muted text-[11px]">{t('practice.summary.openHint')}</span>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+        {ids.map((id, i) => (
+          <SummaryTile
+            key={id}
+            c={caseById.get(id)!}
+            badge={badges?.[i]}
+            badgeColor={badgeColor}
+            onClick={() => onOpenCase(ids, i)}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SummaryTile({
+  c,
+  badge,
+  badgeColor,
+  onClick,
+}: {
+  c: Case
+  badge?: string
+  badgeColor?: string
+  onClick: () => void
+}) {
   const url = useMediaUrl(coverHash(c))
   return (
     <button
@@ -125,6 +219,14 @@ function SummaryTile({ c, onClick }: { c: Case; onClick: () => void }) {
         ) : isTextCase(c) ? (
           <div className="text-text-muted absolute inset-0 flex items-center justify-center text-2xl">📝</div>
         ) : null}
+        {badge && (
+          <span
+            className="absolute top-1.5 right-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium tabular-nums"
+            style={{ color: badgeColor }}
+          >
+            {badge}
+          </span>
+        )}
       </div>
       <div className="text-text truncate px-2 py-1.5 text-[12px]">{c.title || '—'}</div>
     </button>

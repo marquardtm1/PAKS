@@ -238,6 +238,8 @@ export const en: Record<MessageKey, string | null> = {
   'practice.summary.duration': null,
   'practice.summary.firstTry': null,
   'practice.summary.failed': null,
+  'practice.summary.up': null,
+  'practice.summary.down': null,
   'practice.summary.allKnown': null,
   'practice.summary.empty': null,
   'practice.summary.repeatFailed': null,

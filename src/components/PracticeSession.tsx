@@ -155,6 +155,9 @@ export function PracticeSession({
           summary={summary}
           task={task}
           caseById={caseById}
+          sessionCaseIds={session.queue}
+          learning={learning}
+          boxes={config.boxes}
           onOpenCase={onOpenCases}
           onRepeatFailed={() => onRepeat(summary.failedCaseIds.filter((id) => caseById.has(id)))}
           canUndo={session.answers.length > 0}
