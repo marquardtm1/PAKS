@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { createCase } from '@/lib/case'
-import { coverHash, isTextCase, isVideoCase, withPrimaryAnnotations } from '@/lib/caseMedia'
+import { coverHash, isTextCase, isVideoCase, withFrameAnnotations } from '@/lib/caseMedia'
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
@@ -694,8 +694,15 @@ export function AppShell() {
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
           onDelete={deleteCase}
-          onAnnotationsChange={(id, annotations) =>
-            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
+          onAnnotationsChange={(id, frame, annotations) =>
+            updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
+          }
+          stackWheel={snapshot.settings.stackWheel}
+          onStackWheelChange={(on) => updateSettings({ stackWheel: on })}
+          onCoverChange={(id, series, slice) =>
+            updateCase(id, (c) => ({
+              items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),
+            }))
           }
           onUndo={runUndo}
           canUndo={canUndo}
@@ -772,8 +779,15 @@ export function AppShell() {
           onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
           onEdit={setEditCase}
           onDelete={deleteCase}
-          onAnnotationsChange={(id, annotations) =>
-            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
+          onAnnotationsChange={(id, frame, annotations) =>
+            updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
+          }
+          stackWheel={snapshot.settings.stackWheel}
+          onStackWheelChange={(on) => updateSettings({ stackWheel: on })}
+          onCoverChange={(id, series, slice) =>
+            updateCase(id, (c) => ({
+              items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),
+            }))
           }
           onUndo={runUndo}
           canUndo={canUndo}

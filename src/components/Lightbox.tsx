@@ -8,14 +8,18 @@ import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { caseChips } from '@/lib/tags'
 import { normalizeVideoPath, toFileUrl } from '@/lib/video'
 import {
-  caseKind,
-  coverHash,
-  isEmbeddedVideo,
-  isReferencedVideo,
-  primaryAnnotations,
-  primaryItem,
-  videoPathOf,
+  clampSlice,
+  coverSliceIndex,
+  frameAnnotations,
+  hasStack,
+  isStack,
+  sliceCount,
+  type FrameRef,
 } from '@/lib/caseMedia'
+import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
+import { StackStage, type StackTool } from './StackStage'
+import { StackTools } from './StackTools'
+import { SeriesBar } from './SeriesBar'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   ANNOTATION_COLORS,
@@ -41,6 +45,12 @@ import { TagChip } from './TagChip'
  * Markierungsliste das Bild nicht mehr verkleinern (#34). Ein-/ausblenden per
  * Knopf in der Kopfzeile; der Anfangszustand kommt aus den Einstellungen
  * (notesExpandedByDefault). Textfälle zeigen Kategorien und Felder in der Mitte.
+ *
+ * Serien und Stapel (#41): Ein Fall kann mehrere Serien haben (Serienleiste
+ * links, Bild↑/Bild↓). Bei Stapeln blättern ↑/↓, Pos1/Ende, Ziehen mit
+ * „Blättern“ und der Schieberegler die Schichten; das Mausrad nur, wenn
+ * „Stapel durchblättern“ (S) an ist — sonst wechselt es wie gewohnt den Fall.
+ * Markierungen hängen an der Schicht.
  */
 export function Lightbox({
   cases,
@@ -60,6 +70,9 @@ export function Lightbox({
   packageNames,
   isLimitLocked,
   personalNotes,
+  stackWheel,
+  onStackWheelChange,
+  onCoverChange,
 }: {
   cases: Case[]
   index: number
@@ -69,8 +82,13 @@ export function Lightbox({
   onIndexChange: (i: number) => void
   onEdit: (c: Case) => void
   onDelete: (id: string) => void
-  /** Annotationen eines Falls persistieren (über updateCase → Dual-Write/Undo). */
-  onAnnotationsChange: (id: string, annotations: Annotation[]) => void
+  /** Annotationen eines Frames (Serie + Schicht) persistieren (über updateCase → Dual-Write/Undo). */
+  onAnnotationsChange: (id: string, frame: FrameRef, annotations: Annotation[]) => void
+  /** „Stapel durchblättern“: Mausrad blättert bei Stapeln die Schichten. */
+  stackWheel: boolean
+  onStackWheelChange: (on: boolean) => void
+  /** Vorschau-Schicht eines Stapels setzen (Kachel und Start der Ansicht). */
+  onCoverChange: (id: string, series: number, slice: number) => void
   /** Strg/Cmd+Z — auch in der Lightbox aktiv (vor allem fürs Annotieren). */
   onUndo: () => void
   /** Ob ein Undo-Schritt verfügbar ist (für den Toolbar-Button). */
@@ -93,9 +111,37 @@ export function Lightbox({
   const packageLocked = c?.origin.kind === 'package'
   const limitLocked = c != null && !packageLocked && (isLimitLocked?.(c) ?? false)
   const locked = packageLocked || limitLocked
+  // Aktuelle Serie und Schicht. Beim Fallwechsel zurück auf die erste Serie,
+  // Vorschau-Schicht (dieselbe wie auf der Kachel).
+  const startFrame = (x: Case | undefined): FrameRef => ({
+    series: 0,
+    slice: coverSliceIndex(x?.items[0]),
+  })
+  const [frame, setFrame] = useState<FrameRef>(() => startFrame(c))
+  const [frameCaseId, setFrameCaseId] = useState(c?.id)
+  if (c && c.id !== frameCaseId) {
+    setFrameCaseId(c.id)
+    setFrame(startFrame(c))
+  }
+  const series = c ? Math.min(frame.series, Math.max(0, c.items.length - 1)) : 0
+  const item = c?.items[series]
+  const slice = clampSlice(item, frame.slice)
+  const at: FrameRef = { series, slice }
+  const itemIsStack = isStack(item)
+  const caseHasStack = !!c && hasStack(c)
+  const [stackTool, setStackTool] = useState<StackTool>('scroll')
+  const wheelStepper = useRef(new WheelStepper())
+  // Für Rad- und Tasten-Handler ohne erneutes Registrieren.
+  const stackRef = useRef({ itemIsStack, count: sliceCount(item), stackWheel })
+  stackRef.current = { itemIsStack, count: sliceCount(item), stackWheel }
+
   // Bild-/Video-URLs aus dem Bild-Speicher (Hooks vor jedem frühen return).
-  const coverUrl = useMediaUrl(c ? coverHash(c) : undefined)
-  const videoUrl = useMediaUrl(c && isEmbeddedVideo(c) ? primaryItem(c)?.media : undefined)
+  // Einzelbild bzw. Vorschaubild eines Pfad-Videos; Stapel lädt StackStage selbst.
+  const stageHash =
+    item?.kind === 'image' ? item.media : item?.kind === 'video-ref' ? item.poster : undefined
+  const coverUrl = useMediaUrl(stageHash)
+  const posterUrl = useMediaUrl(item?.kind === 'video' ? item.poster : undefined)
+  const videoUrl = useMediaUrl(item?.kind === 'video' ? item.media : undefined)
   const hasPrev = index > 0
   const hasNext = index < cases.length - 1
   const [notesOpen, setNotesOpen] = useState(notesDefaultOpen)
@@ -133,6 +179,27 @@ export function Lightbox({
   // Im Wheel-Handler ohne erneutes Registrieren lesbar.
   const drawModeRef = useRef(drawMode)
   drawModeRef.current = drawMode
+
+  // Schicht wechseln (Auswahl gilt je Schicht → leeren; eine laufende
+  // Beschriftung bleibt und wird an ihrer Schicht gespeichert).
+  const goSlice = (next: number) => {
+    setFrame((f) => ({ series: f.series, slice: next }))
+    setSelectedAnnIds([])
+  }
+  const goSliceBy = (delta: number) => {
+    const count = stackRef.current.count
+    setFrame((f) => ({ series: f.series, slice: Math.min(count - 1, Math.max(0, f.slice + delta)) }))
+    setSelectedAnnIds([])
+  }
+  const goSeries = (next: number) => {
+    if (!c || next < 0 || next >= c.items.length || next === series) return
+    setFrame({ series: next, slice: coverSliceIndex(c.items[next]) })
+    setSelectedAnnIds([])
+    setEditingAnnId(null)
+    if (!isStack(c.items[next]) && c.items[next].kind !== 'image') setDrawMode(false)
+  }
+  const goSeriesRef = useRef(goSeries)
+  goSeriesRef.current = goSeries
 
   // Bei jedem Bildwechsel die Annotations-Auswahl zurücksetzen (Zoom/Pan setzt
   // die Bühne selbst über resetKey zurück).
@@ -178,6 +245,42 @@ export function Lightbox({
         } else onClose()
         return
       }
+      // Stapel und Serien (#41): ↑/↓, Pos1/Ende, Bild↑/Bild↓; S, B, V.
+      {
+        const el = document.activeElement as HTMLElement | null
+        const typing =
+          !!el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.tagName === 'SELECT' ||
+            el.isContentEditable)
+        if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const nav = stackKey(e)
+          if (nav?.kind === 'series') {
+            if (c && c.items.length > 1) {
+              e.preventDefault()
+              goSeriesRef.current(series + nav.delta)
+            }
+            return
+          }
+          if (nav && itemIsStack) {
+            e.preventDefault()
+            goSlice(applySliceNav(nav, slice, sliceCount(item)))
+            return
+          }
+          const k = e.key.toLowerCase()
+          if (k === 's' && caseHasStack) {
+            e.preventDefault()
+            onStackWheelChange(!stackWheel)
+            return
+          }
+          if ((k === 'b' || k === 'v') && itemIsStack && !drawMode) {
+            e.preventDefault()
+            setStackTool(k === 'b' ? 'scroll' : 'pan')
+            return
+          }
+        }
+      }
       if (drawMode) {
         // Bei fokussiertem Label-Feld weder löschen noch sonst kapern.
         const el = document.activeElement as HTMLElement | null
@@ -195,7 +298,8 @@ export function Lightbox({
           if (cur) {
             onAnnotationsChange(
               cur.id,
-              primaryAnnotations(cur).filter((a) => !selectedAnnIds.includes(a.id)),
+              { series, slice },
+              frameAnnotations(cur.items[series], slice).filter((a) => !selectedAnnIds.includes(a.id)),
             )
             setSelectedAnnIds([])
             setEditingAnnId(null)
@@ -220,9 +324,19 @@ export function Lightbox({
     selectedAnnIds,
     cases,
     onAnnotationsChange,
+    c,
+    series,
+    slice,
+    item,
+    itemIsStack,
+    caseHasStack,
+    stackWheel,
+    onStackWheelChange,
   ])
 
-  // Mausrad: blankes Rad blättert wie ←/→, Strg/Cmd+Rad zoomt ins Bild.
+  // Mausrad: blankes Rad blättert wie ←/→, Strg/Cmd+Rad zoomt ins Bild. Bei
+  // Stapeln mit „Stapel durchblättern“ blättert es die Schichten (hält an den
+  // Enden an, springt nie in den nächsten Fall) — auch im Zeichen-Modus.
   //
   // Die beiden Gesten schließen sich per `ctrlKey/metaKey` gegenseitig aus, also
   // kommen sie sich nie in die Quere. Wichtig für den Zoom: Der Listener ist
@@ -240,10 +354,17 @@ export function Lightbox({
         stageRef.current?.zoomWheel(e)
         return
       }
-      // Im Zeichen-Modus nicht blättern (Strg+Rad-Zoom oben bleibt erlaubt).
-      if (drawModeRef.current) return
       const target = e.target as HTMLElement
       if (target.closest('[data-scrollable]')) return
+      const st = stackRef.current
+      if (st.itemIsStack && st.stackWheel) {
+        e.preventDefault()
+        const steps = wheelStepper.current.push(e.deltaY, e.deltaMode)
+        if (steps !== 0) goSliceBy(steps)
+        return
+      }
+      // Im Zeichen-Modus nicht blättern (Strg+Rad-Zoom oben bleibt erlaubt).
+      if (drawModeRef.current) return
       if (Math.abs(e.deltaY) < 1) return
       e.preventDefault()
       const now = Date.now()
@@ -269,11 +390,25 @@ export function Lightbox({
   )
   const hasNotes = fieldEntries.length > 0
 
-  // Reiner Bild-Fall (kein Video): nur hier sind Annotationen möglich.
-  const isImageCase = caseKind(c) === 'image'
-  const annotations = primaryAnnotations(c)
-  const hasCover = coverHash(c) !== undefined
-  const hasAnnotations = annotations.length > 0
+  // Bild oder Stapel (kein Video): nur hier sind Annotationen möglich.
+  const isImageCase = item?.kind === 'image' || itemIsStack
+  const annotations = frameAnnotations(item, slice)
+  const hasCover = stageHash !== undefined
+  // Auge-Schalter: irgendeine Markierung in dieser Serie (bei Stapeln auf irgendeiner Schicht).
+  const hasAnnotations = itemIsStack
+    ? item.slices.some((s) => (s.annotations?.length ?? 0) > 0)
+    : annotations.length > 0
+  // Markierungen eines Frames speichern (aktueller Frame, falls nicht anders angegeben).
+  const setFrameAnns = (list: Annotation[], ref: FrameRef = at) => onAnnotationsChange(c.id, ref, list)
+  // Wo liegt eine Markierung? (bei Stapeln evtl. auf einer anderen Schicht)
+  const locate = (id: string): { ref: FrameRef; list: Annotation[] } | null => {
+    if (annotations.some((a) => a.id === id)) return { ref: at, list: annotations }
+    if (itemIsStack) {
+      const s = item.slices.findIndex((sl) => sl.annotations?.some((a) => a.id === id))
+      if (s >= 0) return { ref: { series, slice: s }, list: item.slices[s].annotations ?? [] }
+    }
+    return null
+  }
   // Index pro beschrifteter Annotation (Form+Farbe-Gruppen) — für Bild-Badge und
   // Liste, identisch per Konstruktion. Günstig (O(n)), daher kein useMemo nötig.
   const annIndices = computeAnnotationIndices(annotations)
@@ -281,16 +416,36 @@ export function Lightbox({
   // inline editierte UND die im Bild einzeln ausgewählte (auch wenn unbeschriftet
   // → Platzhalter-Zeile, damit jede Form nachträglich beschriftbar bleibt).
   const singleSelectedId = selectedAnnIds.length === 1 ? selectedAnnIds[0] : null
-  const listAnnotations = annotations.filter(
-    (a) => hasLabel(a) || a.id === editingAnnId || a.id === singleSelectedId,
-  )
+  // Bei Stapeln über alle Schichten (mit Schichtangabe; Klick springt hin).
+  const listEntries: { a: Annotation; slice: number; n: number | null | undefined }[] = []
+  if (itemIsStack) {
+    item.slices.forEach((sl, s) => {
+      const list = sl.annotations ?? []
+      const idx = computeAnnotationIndices(list)
+      for (const a of list) {
+        if (hasLabel(a) || a.id === editingAnnId || (s === slice && a.id === singleSelectedId))
+          listEntries.push({ a, slice: s, n: idx.get(a.id) })
+      }
+    })
+  } else {
+    for (const a of annotations) {
+      if (hasLabel(a) || a.id === editingAnnId || a.id === singleSelectedId)
+        listEntries.push({ a, slice, n: annIndices.get(a.id) })
+    }
+  }
   // Bild-/Video-Fälle haben das Seitenpanel; Textfälle zeigen alles in der Mitte.
-  const panelCase = hasCover || isEmbeddedVideo(c)
+  const panelCase = hasCover || item?.kind === 'video' || itemIsStack
+  const showSeriesBar = c.items.length > 1
+  const stageClass = [
+    'absolute inset-y-0',
+    showSeriesBar ? 'left-[9.5rem]' : 'left-16',
+    itemIsStack ? 'right-24' : 'right-16',
+  ].join(' ')
 
   // Inline-Bearbeitung in der Liste starten (Text-Klick / Neuzeichnen). autoFocus
   // am Input erledigt das Fokussieren.
   const startEdit = (id: string) => {
-    const ann = annotations.find((a) => a.id === id)
+    const ann = locate(id)?.list.find((a) => a.id === id)
     setEditingAnnId(id)
     setLabelDraft(ann?.label ?? '')
     labelCancelRef.current = false
@@ -302,15 +457,14 @@ export function Lightbox({
       return
     }
     if (!editingAnnId) return
-    const ann = annotations.find((a) => a.id === editingAnnId)
-    if (!ann) return
+    const found = locate(editingAnnId)
+    const ann = found?.list.find((a) => a.id === editingAnnId)
+    if (!found || !ann) return
     const next = labelDraft.trim()
     if (next === (ann.label ?? '')) return
-    onAnnotationsChange(
-      c.id,
-      annotations.map((a) =>
-        a.id === editingAnnId ? { ...a, label: next || undefined } : a,
-      ),
+    setFrameAnns(
+      found.list.map((a) => (a.id === editingAnnId ? { ...a, label: next || undefined } : a)),
+      found.ref,
     )
   }
   // Bearbeitung beenden: committen (außer Esc verwarf) und Editor schließen.
@@ -331,17 +485,14 @@ export function Lightbox({
   }
 
   const addAnnotation = (a: Annotation) => {
-    onAnnotationsChange(c.id, [...annotations, a])
+    setFrameAnns([...annotations, a])
     setSelectedAnnIds([a.id])
     // Neu gezeichnet → erscheint sofort als fokussierte Zeile in der Liste.
     startEdit(a.id)
   }
   const deleteSelected = () => {
     if (selectedAnnIds.length === 0) return
-    onAnnotationsChange(
-      c.id,
-      annotations.filter((a) => !selectedAnnIds.includes(a.id)),
-    )
+    setFrameAnns(annotations.filter((a) => !selectedAnnIds.includes(a.id)))
     setSelectedAnnIds([])
     setEditingAnnId(null)
   }
@@ -364,31 +515,25 @@ export function Lightbox({
   }
   // „Lösung"-Kennzeichen einer Form umschalten (eine Mutation, undo-fähig).
   const toggleSolution = (id: string) => {
-    onAnnotationsChange(
-      c.id,
-      annotations.map((a) => (a.id === id ? { ...a, solution: a.solution ? undefined : true } : a)),
+    const found = locate(id)
+    if (!found) return
+    setFrameAnns(
+      found.list.map((a) => (a.id === id ? { ...a, solution: a.solution ? undefined : true } : a)),
+      found.ref,
     )
   }
   // Farbklick: ausgewählte Form(en) umfärben (sonst nur Farbe fürs nächste Zeichnen).
   const pickColor = (color: AnnotationColor) => {
     setAnnColor(color)
     if (selectedAnnIds.length > 0) {
-      onAnnotationsChange(
-        c.id,
-        annotations.map((a) => (selectedAnnIds.includes(a.id) ? { ...a, color } : a)),
-      )
+      setFrameAnns(annotations.map((a) => (selectedAnnIds.includes(a.id) ? { ...a, color } : a)))
     }
   }
   // Strichstärke-Klick: ausgewählte Form(en) anpassen (sonst nur fürs nächste Zeichnen).
   const pickWidth = (strokeWidth: number) => {
     setAnnWidth(strokeWidth)
     if (selectedAnnIds.length > 0) {
-      onAnnotationsChange(
-        c.id,
-        annotations.map((a) =>
-          selectedAnnIds.includes(a.id) ? { ...a, strokeWidth } : a,
-        ),
-      )
+      setFrameAnns(annotations.map((a) => (selectedAnnIds.includes(a.id) ? { ...a, strokeWidth } : a)))
     }
   }
 
@@ -476,6 +621,13 @@ export function Lightbox({
               <span className="hidden sm:inline">{t('viewer.draw')}</span>
             </HeaderToggle>
           )}
+          {caseHasStack && (
+            <StackTools
+              tool={itemIsStack && !drawMode ? stackTool : undefined}
+              onTool={setStackTool}
+              wheel={{ on: stackWheel, onToggle: () => onStackWheelChange(!stackWheel) }}
+            />
+          )}
         </div>
         <h2 className="mx-auto max-w-[55%] text-center text-lg font-semibold break-words whitespace-normal text-white">
           {c.title || t('viewer.untitled')}
@@ -539,24 +691,58 @@ export function Lightbox({
           />
         )}
 
-        {isEmbeddedVideo(c) ? (
+        {showSeriesBar && (
+          <SeriesBar
+            items={c.items}
+            active={series}
+            onSelect={goSeries}
+            className="absolute top-3 bottom-3 left-16 z-10 w-[5rem]"
+          />
+        )}
+
+        {item?.kind === 'video' ? (
           // Eingebettetes Video: integrierter HTML5-Player mit nativen Controls.
           // Bewusst OHNE die Bild-Zoom/Pan-Handler — die Pointer-/Wheel-Gesten
           // gehören hier den Controls (Scrubben, Lautstärke). Das Thumbnail dient
           // als Poster bis zum ersten Frame.
           <video
             src={videoUrl ?? undefined}
-            poster={coverUrl ?? undefined}
+            poster={posterUrl ?? undefined}
             controls
             controlsList="nodownload"
             className="max-h-full max-w-full bg-black object-contain select-none"
+          />
+        ) : itemIsStack ? (
+          <StackStage
+            ref={stageRef}
+            item={item}
+            slice={slice}
+            onSliceChange={goSlice}
+            tool={stackTool}
+            alt={c.title}
+            resetKey={`${c.id}:${item.id}`}
+            className={stageClass}
+            sliderClassName="top-[8%] right-16 bottom-[12%]"
+            annotations={annotations}
+            annotationsVisible={annotationsVisible}
+            indices={annIndices}
+            editing={{
+              drawMode,
+              tool,
+              color: annColor,
+              strokeWidth: annWidth,
+              selectedIds: selectedAnnIds,
+              onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
+              onCreate: addAnnotation,
+            }}
           />
         ) : hasCover ? (
           <MediaStage
             ref={stageRef}
             src={coverUrl}
             alt={c.title}
-            resetKey={c.id}
+            className={stageClass}
+            resetKey={`${c.id}:${item?.id ?? ''}`}
             annotations={annotations}
             annotationsVisible={annotationsVisible}
             indices={annIndices}
@@ -631,9 +817,9 @@ export function Lightbox({
 
       {/* Video-Zugang nur für REFERENZIERTE Fälle: Pfad + Abspielen/Kopieren.
           Eingebettete Videos laufen oben im Player — kein Pfad-Zugang nötig. */}
-      {isReferencedVideo(c) && videoPathOf(c) && (
+      {item?.kind === 'video-ref' && item.path && (
         <div className="mx-auto w-full max-w-[1000px] shrink-0 px-5 pt-2">
-          <VideoAccess path={videoPathOf(c)!} />
+          <VideoAccess path={item.path} />
         </div>
       )}
 
@@ -654,6 +840,23 @@ export function Lightbox({
             )}
           </PanelSection>
 
+          {itemIsStack && (
+            <PanelSection heading={item.label || t('stack.panelHeading')}>
+              <p className="text-text-muted text-[13px] leading-relaxed">
+                {t('stack.panelInfo', { n: item.slices.length, cover: coverSliceIndex(item) + 1 })}
+              </p>
+              {!locked && coverSliceIndex(item) !== slice && (
+                <button
+                  type="button"
+                  onClick={() => onCoverChange(c.id, series, slice)}
+                  className="bg-surface-2 border-border text-text hover:border-accent mt-2 rounded-[var(--radius-card)] border px-3 py-1 text-[13px] transition-colors"
+                >
+                  {t('stack.setCover', { n: slice + 1 })}
+                </button>
+              )}
+            </PanelSection>
+          )}
+
           {hasNotes && (
             <PanelSection heading={t('viewer.panelFields')}>
               <FieldTextList
@@ -670,11 +873,10 @@ export function Lightbox({
               Index nur, wenn indiziert (≥ 2 gleiche Form+Farbe), wie das Bild-Badge. */}
           {isImageCase && (
             <PanelSection heading={t('viewer.markingsHeading')}>
-              {listAnnotations.length > 0 ? (
+              {listEntries.length > 0 ? (
               <ul className="space-y-1">
-                {listAnnotations.map((a) => {
-                  const n = annIndices.get(a.id)
-                  const isSelected = selectedAnnIds.includes(a.id)
+                {listEntries.map(({ a, slice: s, n }) => {
+                  const isSelected = s === slice && selectedAnnIds.includes(a.id)
                   const hex = colorHex(a.color)
                   return (
                     <li
@@ -684,10 +886,27 @@ export function Lightbox({
                         isSelected ? 'bg-surface-2' : '',
                       ].join(' ')}
                     >
+                      {/* Stapel: Schicht (Klick springt hin). */}
+                      {itemIsStack && (
+                        <button
+                          type="button"
+                          onClick={() => goSlice(s)}
+                          title={t('stack.sliceJump', { n: s + 1 })}
+                          className={[
+                            'hover:bg-surface-2/60 shrink-0 rounded px-1 py-0.5 text-[11px] tabular-nums transition-colors',
+                            s === slice ? 'text-text' : 'text-text-muted',
+                          ].join(' ')}
+                        >
+                          {t('stack.sliceShort', { n: s + 1 })}
+                        </button>
+                      )}
                       {/* Form-Symbol (+ Index): nur im Bild hervorheben. */}
                       <button
                         type="button"
-                        onClick={() => highlightFromList(a.id)}
+                        onClick={() => {
+                          if (s !== slice) goSlice(s)
+                          highlightFromList(a.id)
+                        }}
                         title={t('annotation.highlightInImage')}
                         className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
                         style={{ color: hex }}
@@ -719,7 +938,10 @@ export function Lightbox({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => startEdit(a.id)}
+                          onClick={() => {
+                            if (s !== slice) goSlice(s)
+                            startEdit(a.id)
+                          }}
                           title={t('annotation.editLabel')}
                           className="hover:bg-surface-2/60 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[15px] leading-snug transition-colors"
                           style={{ color: hex }}

@@ -3,8 +3,11 @@ import type { Case, FieldDef, Settings, SlideshowOrder, TagGroup } from '@/lib/t
 import { filledVisibleFields } from '@/lib/fields'
 import { FieldsPanel } from './FieldTexts'
 import { caseChips } from '@/lib/tags'
-import { coverHash } from '@/lib/caseMedia'
+import { coverHash, coverSliceIndex, isStack, sliceCount } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
+import { useStackUrls } from '@/hooks/useStackUrls'
+import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
+import { StackTools } from './StackTools'
 import { TagChip } from './TagChip'
 import { useT } from '@/i18n/useT'
 
@@ -21,6 +24,10 @@ import { useT } from '@/i18n/useT'
  *
  * Space-Regel (eindeutig nach Zustand): ist gerade etwas zu enthüllen
  * (hidden & !revealed) → aufdecken + Auto pausieren; sonst → Play/Pause.
+ *
+ * Stapel (#41): gezeigt wird die erste Serie. ↑/↓ (Pos1/Ende) blättern die
+ * Schichten, das Mausrad nur mit „Stapel durchblättern“ (S). Die übrige
+ * Stapel-Bedienung kommt mit der Überarbeitung der Diashow (#36).
  */
 export function Slideshow({
   cases,
@@ -77,6 +84,18 @@ export function Slideshow({
   const caseIndex = order[pos] ?? 0
   const current: Case | undefined = cases[caseIndex]
   const metaShown = metaMode === 'visible' || revealed
+
+  // Schicht des Stapels (erste Serie); beim Fallwechsel auf die Vorschau-Schicht.
+  const stackItem = current && isStack(current.items[0]) ? current.items[0] : undefined
+  const [slice, setSlice] = useState(() => coverSliceIndex(stackItem))
+  const [sliceCaseId, setSliceCaseId] = useState(current?.id)
+  if (current?.id !== sliceCaseId) {
+    setSliceCaseId(current?.id)
+    setSlice(coverSliceIndex(stackItem))
+  }
+  const stackWheel = settings.stackWheel
+  const wheelStepper = useRef(new WheelStepper())
+  const anyStack = cases.some((c) => isStack(c.items[0]))
 
   // ── Navigation ────────────────────────────────────────────────────────────
   // Weiter: nächste Position. Am Ende des Durchlaufs NICHT loopen, sondern
@@ -178,6 +197,16 @@ export function Slideshow({
     ) {
       return
     }
+    const nav = stackKey(e)
+    if (nav && nav.kind !== 'series' && stackItem) {
+      e.preventDefault()
+      setSlice((s) => applySliceNav(nav, s, sliceCount(stackItem)))
+      return
+    }
+    if ((e.key === 's' || e.key === 'S') && anyStack && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      updateSettings({ stackWheel: !stackWheel })
+      return
+    }
     if (e.key === 'ArrowLeft') {
       navManual(-1)
     } else if (e.key === 'ArrowRight') {
@@ -200,6 +229,13 @@ export function Slideshow({
       if (e.ctrlKey || e.metaKey) return
       const target = e.target as HTMLElement
       if (target.closest('[data-scrollable]')) return
+      if (stackItem && stackWheel) {
+        e.preventDefault()
+        const steps = wheelStepper.current.push(e.deltaY, e.deltaMode)
+        const count = sliceCount(stackItem)
+        if (steps !== 0) setSlice((s) => Math.min(count - 1, Math.max(0, s + steps)))
+        return
+      }
       if (Math.abs(e.deltaY) < 1) return
       e.preventDefault()
       const now = Date.now()
@@ -247,7 +283,12 @@ export function Slideshow({
         <h2 className="max-w-[55%] flex-1 text-center text-lg font-semibold break-words whitespace-normal text-white">
           {metaShown ? current.title || t('viewer.untitled') : ''}
         </h2>
-        <div className="flex flex-1 items-center justify-end">
+        <div className="flex flex-1 items-center justify-end gap-3">
+          {anyStack && (
+            <StackTools
+              wheel={{ on: stackWheel, onToggle: () => updateSettings({ stackWheel: !stackWheel }) }}
+            />
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -274,11 +315,24 @@ export function Slideshow({
             concealed ? 'cursor-pointer' : 'cursor-default',
           ].join(' ')}
         >
-          <SlideImage
-            hash={coverHash(current)}
-            alt={metaShown ? current.title : t('slideshow.imageAlt')}
-          />
+          {stackItem ? (
+            <SlideStack
+              hashes={stackItem.slices.map((s) => s.media)}
+              slice={Math.min(slice, stackItem.slices.length - 1)}
+              alt={metaShown ? current.title : t('slideshow.imageAlt')}
+            />
+          ) : (
+            <SlideImage
+              hash={coverHash(current)}
+              alt={metaShown ? current.title : t('slideshow.imageAlt')}
+            />
+          )}
         </button>
+        {stackItem && (
+          <span className="pointer-events-none absolute top-3 right-20 rounded bg-black/60 px-2 py-0.5 text-[12px] text-white tabular-nums">
+            {t('stack.counter', { n: Math.min(slice, stackItem.slices.length - 1) + 1, total: stackItem.slices.length })}
+          </span>
+        )}
 
         <NavArrow side="right" onClick={() => navManual(1)} />
 
@@ -563,6 +617,13 @@ function shuffle(input: number[]): number[] {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
   return a
+}
+
+/** Aktuelle Schicht eines Stapels (mit Vorladen der Nachbarschichten). */
+function SlideStack({ hashes, slice, alt }: { hashes: string[]; slice: number; alt: string }) {
+  const url = useStackUrls(hashes, slice)
+  if (!url) return null
+  return <img src={url} alt={alt} draggable={false} className="max-h-full max-w-full object-contain" />
 }
 
 /** Titelbild der aktuellen Folie aus dem Bild-Speicher. */

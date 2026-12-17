@@ -3,7 +3,8 @@ import type { Case, FieldDef, TagGroup } from '@/lib/types'
 import { leadText, visibleNotes } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
 import { caseChips } from '@/lib/tags'
-import { coverHash, isTextCase, isVideoCase, primaryAnnotations } from '@/lib/caseMedia'
+import { coverHash, hasAnyAnnotations, isTextCase, isVideoCase, stackBadge } from '@/lib/caseMedia'
+import { StackIcon } from './StackTools'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { getTagDragData, isTagDrag, type TagDragData } from '@/lib/dnd'
 import { TagChip } from './TagChip'
@@ -65,7 +66,8 @@ export function CaseCard({
   const packageBadge = packageName != null && <PackageBadge name={packageName} />
   const noteText = leadText(c, fieldDefs) || t('viewer.noText')
   const isVideo = isVideoCase(c)
-  const hasAnnotations = primaryAnnotations(c).length > 0
+  const hasAnnotations = hasAnyAnnotations(c)
+  const stack = stackBadge(c)
   const isNote = isTextCase(c)
   const cover = coverHash(c)
   const coverUrl = useMediaUrl(cover)
@@ -136,6 +138,7 @@ export function CaseCard({
           )}
           {isVideo && <PlayBadge />}
           {hasAnnotations && <AnnotationBadge />}
+        {stack && <StackBadge slices={stack.slices} series={stack.series} />}
           {packageBadge}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
@@ -210,6 +213,7 @@ export function CaseCard({
         )}
         {isVideo && <PlayBadge />}
         {hasAnnotations && <AnnotationBadge />}
+        {stack && <StackBadge slices={stack.slices} series={stack.series} />}
         {hasNote && <NoteBadge />}
         {packageBadge}
       </div>
@@ -318,6 +322,21 @@ function AnnotationBadge() {
         <path d="M12 20h9" />
         <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
       </svg>
+    </span>
+  )
+}
+
+/** Stapel-Abzeichen (unten Mitte): Schichtzahl des ersten Stapels, bei mehreren Serien deren Zahl. */
+function StackBadge({ slices, series }: { slices: number; series: number }) {
+  const t = useT()
+  const text = series > 1 ? t('stack.badgeSeries', { n: series }) : t('stack.badge', { n: slices })
+  return (
+    <span
+      className="pointer-events-none absolute bottom-1.5 left-1/2 flex h-5 -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 text-[11px] whitespace-nowrap text-white tabular-nums ring-1 ring-white/70"
+      title={text}
+    >
+      <StackIcon size={11} />
+      {series > 1 ? series : slices}
     </span>
   )
 }

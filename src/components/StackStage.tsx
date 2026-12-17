@@ -30,6 +30,7 @@ export function StackStage({
   editing,
   className,
   compact = false,
+  sliderClassName,
   ref,
 }: {
   item: MediaItem
@@ -45,6 +46,8 @@ export function StackStage({
   className?: string
   /** Eingebettet (Formular): kleinere Anzeige, kein Regler-Abstand. */
   compact?: boolean
+  /** Lage des Schiebereglers (absolut im Bühnenbereich), sonst Vorgabe. */
+  sliderClassName?: string
   ref?: Ref<MediaStageHandle>
 }) {
   const t = useT()
@@ -90,6 +93,7 @@ export function StackStage({
   return (
     <div
       ref={rootRef}
+      data-lb-backdrop
       className="absolute inset-0"
       onPointerDownCapture={onPointerDown}
       onPointerMove={onPointerMove}
@@ -125,6 +129,7 @@ export function StackStage({
           marks={marks}
           onChange={onSliceChange}
           compact={compact}
+          className={sliderClassName}
           label={t('stack.sliderLabel')}
         />
       )}
@@ -152,6 +157,7 @@ export function StackSlider({
   marks,
   onChange,
   compact = false,
+  className,
   label,
 }: {
   count: number
@@ -159,6 +165,7 @@ export function StackSlider({
   marks: number[]
   onChange: (slice: number) => void
   compact?: boolean
+  className?: string
   label: string
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
@@ -181,7 +188,7 @@ export function StackSlider({
       tabIndex={-1}
       className={[
         'absolute flex w-6 cursor-pointer justify-center',
-        compact ? 'top-3 right-1 bottom-8' : 'top-[8%] right-3 bottom-[12%]',
+        className ?? (compact ? 'top-3 right-1 bottom-8' : 'top-[8%] right-3 bottom-[12%]'),
       ].join(' ')}
       onPointerDown={(e) => {
         e.preventDefault()

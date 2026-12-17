@@ -16,8 +16,9 @@ export function StackTools({
   onTool,
   wheel,
 }: {
-  tool: StackTool
-  onTool: (tool: StackTool) => void
+  /** Werkzeug (fehlt = nicht anzeigen, z. B. wenn die aktuelle Serie kein Stapel ist). */
+  tool?: StackTool
+  onTool?: (tool: StackTool) => void
   /** Schalter „Stapel durchblättern“ (fehlt in der Übung: dort blättert das Rad immer). */
   wheel?: { on: boolean; onToggle: () => void }
 }) {
@@ -36,6 +37,7 @@ export function StackTools({
           <span className="hidden md:inline">{t('stack.wheel')}</span>
         </button>
       )}
+      {tool && onTool && (
       <div className="flex" role="group" aria-label={t('stack.tools')}>
         <button
           type="button"
@@ -56,6 +58,7 @@ export function StackTools({
           ✥<span className="hidden lg:inline">{t('stack.toolPan')}</span>
         </button>
       </div>
+      )}
     </div>
   )
 }
