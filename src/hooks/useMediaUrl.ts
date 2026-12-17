@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { MediaUrlCache } from '@/lib/mediaUrls'
 import { mediaService } from '@/lib/persistence/mediaService'
 
-const cache = new MediaUrlCache((hash) => mediaService.get(hash))
+/** Gemeinsamer URL-Speicher (auch für das Vorladen von Stapel-Schichten). */
+export const mediaUrlCache = new MediaUrlCache((hash) => mediaService.get(hash))
+const cache = mediaUrlCache
 
 /**
  * Object-URL zu einem gespeicherten Bild/Video (per SHA-256). Liefert null,

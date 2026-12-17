@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { naturalCompare, sortByName } from './naturalSort'
+import { WheelStepper, applySliceNav, pixelsPerSlice, sliceFromRatio, stackKey } from './navigation'
 import { FULL_RECT, isFullRect, moveRect, rectFromPoints, resizeRect, toPixelRect } from './crop'
 import { DEFAULT_TOLERANCE, FINGERPRINT_SIZE, fingerprint, fingerprintDistance, keepDistinct } from './dedupe'
 import { checkSizes, defaultFormat, estimateTotal, formatBytes, mimeOf, pickFrames } from './limits'
@@ -96,5 +97,37 @@ describe('Grenzen und Formate', () => {
     expect(pickFrames(10, 2, 8, 3)).toEqual([2, 5, 8])
     expect(pickFrames(10, -5, 99, 4)).toEqual([0, 4, 8])
     expect(pickFrames(10, 3, 1, 1)).toEqual([3])
+  })
+})
+
+describe('Bedienung wie am PACS', () => {
+  it('Tasten', () => {
+    expect(stackKey({ key: 'ArrowDown' })).toEqual({ kind: 'slice', delta: 1 })
+    expect(stackKey({ key: 'ArrowUp' })).toEqual({ kind: 'slice', delta: -1 })
+    expect(stackKey({ key: 'PageDown' })).toEqual({ kind: 'series', delta: 1 })
+    expect(stackKey({ key: 'End' })).toEqual({ kind: 'sliceTo', to: 'last' })
+    expect(stackKey({ key: 'ArrowLeft' })).toBeNull()
+    expect(stackKey({ key: 'ArrowDown', ctrlKey: true })).toBeNull()
+  })
+  it('hält an den Enden an', () => {
+    expect(applySliceNav({ kind: 'slice', delta: 1 }, 47, 48)).toBe(47)
+    expect(applySliceNav({ kind: 'slice', delta: -1 }, 0, 48)).toBe(0)
+    expect(applySliceNav({ kind: 'sliceTo', to: 'last' }, 3, 48)).toBe(47)
+  })
+  it('Rad: Rasterung = ein Schritt, Trackpad sammelt', () => {
+    const w = new WheelStepper()
+    expect(w.push(100)).toBe(1)
+    expect(w.push(-100)).toBe(-1)
+    expect(w.push(10)).toBe(0)
+    expect(w.push(10)).toBe(0)
+    expect(w.push(35)).toBe(1)
+    expect(w.push(3, 1)).toBe(1)
+  })
+  it('Ziehen und Regler', () => {
+    expect(pixelsPerSlice(600, 48)).toBe(12)
+    expect(pixelsPerSlice(600, 400)).toBe(3)
+    expect(pixelsPerSlice(600, 1)).toBe(Infinity)
+    expect(sliceFromRatio(0.5, 49)).toBe(24)
+    expect(sliceFromRatio(2, 10)).toBe(9)
   })
 })

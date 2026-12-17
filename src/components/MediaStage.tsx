@@ -64,6 +64,8 @@ export function MediaStage({
   indices,
   editing,
   className = 'absolute inset-y-0 inset-x-16',
+  panEnabled = true,
+  keepSizeWhileLoading = false,
   ref,
 }: {
   src: string | null
@@ -74,6 +76,13 @@ export function MediaStage({
   indices: Map<string, number | null>
   editing?: MediaStageEditing
   className?: string
+  /** Verschieben bei Zoom erlaubt (Stapel: nur mit dem Werkzeug „Verschieben“). */
+  panEnabled?: boolean
+  /**
+   * Beim Bildwechsel die bisherigen Maße behalten, bis das neue Bild geladen
+   * ist (Stapel: alle Schichten gleich groß → Markierungen flackern nicht).
+   */
+  keepSizeWhileLoading?: boolean
   ref?: Ref<MediaStageHandle>
 }) {
   const drawMode = editing?.drawMode ?? false
@@ -114,8 +123,8 @@ export function MediaStage({
   useEffect(() => {
     const el = imgRef.current
     if (el?.complete && el.naturalWidth) setNaturalSize({ w: el.naturalWidth, h: el.naturalHeight })
-    else setNaturalSize(null)
-  }, [src])
+    else if (!keepSizeWhileLoading) setNaturalSize(null)
+  }, [src, keepSizeWhileLoading])
 
   // Dargestellte Größe des Bildes (Layout-Box, vom Zoom-Transform unberührt).
   // Das Overlay liegt EXAKT auf dieser Box: gleiches Seitenverhältnis, keine
@@ -171,7 +180,7 @@ export function MediaStage({
   )
 
   // Verschieben ist im Zeichen-Modus AUS, außer beim Auswahl/Bewegen-Werkzeug.
-  const panAllowed = !drawMode || editing?.tool === 'select'
+  const panAllowed = panEnabled && (!drawMode || editing?.tool === 'select')
   const zoomed = transform.scale > 1
 
   // Bild im gezoomten Zustand mit der Maus verschieben. PointerCapture hält den
@@ -223,9 +232,11 @@ export function MediaStage({
         src={src ?? undefined}
         alt={alt}
         draggable={false}
-        onLoad={(e) =>
-          setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-        }
+        onLoad={(e) => {
+          const w = e.currentTarget.naturalWidth
+          const h = e.currentTarget.naturalHeight
+          setNaturalSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }))
+        }}
         className="col-start-1 row-start-1 block max-h-full max-w-full object-contain select-none"
       />
       {naturalSize && imgBox && (
