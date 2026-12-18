@@ -881,6 +881,8 @@ export const en: Record<MessageKey, string | null> = {
   'slideshowStart.onePass': 'Play once, then continue',
   'slideshowStart.durationRules': 'Duration applies, movie runs alongside',
   'slideshowStart.noStacks': 'There are no stacks in this scope.',
+  'slideshowStart.fullscreen': 'Full screen',
+  'slideshowStart.fullscreenHint': 'Off: the slideshow starts in the window. F toggles during the show.',
   'slideshowStart.nothing': 'There is no case with an image, stack or video in this scope.',
   'slideshow.position': 'Case {pos} / {total}',
   'slideshow.panelHidden': 'Appears after revealing (Enter).',

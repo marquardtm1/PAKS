@@ -59,6 +59,7 @@ export function SlideshowStartDialog({
   const [fpsText, setFpsText] = useState(String(settings.slideshowCineFps))
   const [cineMode, setCineMode] = useState(settings.slideshowCineMode)
   const [stackTiming, setStackTiming] = useState(settings.slideshowStackTiming)
+  const [fullscreen, setFullscreen] = useState(settings.slideshowFullscreen)
 
   const scopeCases = scope === 'selection' ? selectionCases : scope === 'all' ? allCases : viewCases
   const { shown, skipped } = useMemo(() => slideshowCases(scopeCases), [scopeCases])
@@ -85,6 +86,7 @@ export function SlideshowStartDialog({
       slideshowCineFps: fps ?? settings.slideshowCineFps,
       slideshowCineMode: cineMode,
       slideshowStackTiming: stackTiming,
+      slideshowFullscreen: fullscreen,
     })
   }
 
@@ -209,6 +211,10 @@ export function SlideshowStartDialog({
           {reveal === 'twoPhase' && !auto && (
             <p className="text-text-muted text-xs leading-relaxed">{t('slideshowStart.revealManualHint')}</p>
           )}
+          <label className="text-text flex cursor-pointer items-center gap-2" title={t('slideshowStart.fullscreenHint')}>
+            <input type="checkbox" checked={fullscreen} onChange={(e) => setFullscreen(e.target.checked)} />
+            {t('slideshowStart.fullscreen')}
+          </label>
         </Group>
 
         <Group label={t('slideshowStart.stacks')} disabled={!hasStacks}>

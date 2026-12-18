@@ -97,14 +97,15 @@ function SlideshowView({
   // Bedienelemente ausblenden, solange es läuft (pausiert/Ende: sichtbar).
   const controlsHidden = useIdleHide(!state.paused && !state.finished)
 
-  // Vollbild beim Start (der Klick bzw. Enter im Start-Dialog erlaubt es),
-  // beim Beenden wieder verlassen — außer, es war schon vor der Diashow an.
+  // Vollbild beim Start, wenn im Start-Dialog gewählt (der Klick bzw. Enter
+  // dort erlaubt es); beim Beenden wieder verlassen — außer, es war schon vor
+  // der Diashow an. Auch im Fenster gestartet schaltet F um.
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement)
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', onChange)
     const wasFullscreen = !!document.fullscreenElement
-    if (!wasFullscreen) {
+    if (!wasFullscreen && cfg.slideshowFullscreen) {
       // Browser lehnt ab (z. B. ohne Benutzergeste): ohne Vollbild weiter.
       void document.documentElement.requestFullscreen?.().catch(() => {})
     }
@@ -112,6 +113,8 @@ function SlideshowView({
       document.removeEventListener('fullscreenchange', onChange)
       if (!wasFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     }
+    // Nur beim Start: cfg ist für die Dauer der Show eingefroren.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})

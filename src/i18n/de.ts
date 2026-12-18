@@ -940,6 +940,8 @@ export const de = {
   'slideshowStart.onePass': 'Einmal durchlaufen, dann weiter',
   'slideshowStart.durationRules': 'Dauer gilt, Film läuft dazu',
   'slideshowStart.noStacks': 'Im Umfang sind keine Stapel.',
+  'slideshowStart.fullscreen': 'Vollbild',
+  'slideshowStart.fullscreenHint': 'Aus: Die Diashow startet im Fenster. F schaltet während der Show um.',
   'slideshowStart.nothing': 'Im Umfang ist kein Fall mit Bild, Stapel oder Video.',
   'slideshow.position': 'Fall {pos} / {total}',
   'slideshow.panelHidden': 'Erscheint nach dem Aufdecken (Enter).',

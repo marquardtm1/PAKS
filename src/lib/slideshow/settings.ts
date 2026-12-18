@@ -32,6 +32,8 @@ export interface SlideshowSettings {
   slideshowCineFps: number
   slideshowCineMode: CineMode
   slideshowStackTiming: StackTiming
+  /** Im Vollbild starten (sonst im Fenster; F schaltet trotzdem um). */
+  slideshowFullscreen: boolean
 }
 
 export const DURATION_RANGE = { min: 3, max: 120 } as const
@@ -50,6 +52,7 @@ export const DEFAULT_SLIDESHOW_SETTINGS: SlideshowSettings = {
   slideshowCineFps: 10,
   slideshowCineMode: 'loop',
   slideshowStackTiming: 'onePass',
+  slideshowFullscreen: true,
 }
 
 const intIn = (v: unknown, min: number, max: number, fallback: number): number =>
@@ -84,5 +87,6 @@ export function normalizeSlideshowSettings(raw: Record<string, unknown>): Slides
     slideshowCineFps: intIn(raw.slideshowCineFps, CINE_FPS_RANGE.min, CINE_FPS_RANGE.max, d.slideshowCineFps),
     slideshowCineMode: raw.slideshowCineMode === 'bounce' ? 'bounce' : 'loop',
     slideshowStackTiming: raw.slideshowStackTiming === 'duration' ? 'duration' : 'onePass',
+    slideshowFullscreen: typeof raw.slideshowFullscreen === 'boolean' ? raw.slideshowFullscreen : d.slideshowFullscreen,
   }
 }

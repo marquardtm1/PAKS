@@ -48,6 +48,11 @@ describe('Einstellungen der Diashow', () => {
     expect(s.slideshowStackTiming).toBe('duration')
     expect(normalizeSlideshowSettings({ slideshowRevealAt: 0.33 }).slideshowRevealAt).toBe(0.5)
   })
+  it('Vollbild: Vorgabe an, gespeicherter Wert gilt', () => {
+    expect(normalizeSlideshowSettings({}).slideshowFullscreen).toBe(true)
+    expect(normalizeSlideshowSettings({ slideshowFullscreen: false }).slideshowFullscreen).toBe(false)
+    expect(normalizeSlideshowSettings({ slideshowFullscreen: 'nein' }).slideshowFullscreen).toBe(true)
+  })
 })
 
 describe('Film eines Stapels', () => {
