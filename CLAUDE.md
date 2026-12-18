@@ -231,7 +231,7 @@ Use Case: **eigene Lehr-/Fallvideos über Metadaten auffinden und lernen**. Zwei
 ### 13. Sicherungs-Sichtbarkeit (Speicher-Status + Schnellzugang) — ✅ WEITGEHEND ERLEDIGT
 Damit Nutzer ihre Daten nicht unwissentlich nur im flüchtigen IndexedDB halten und bei „Browserdaten löschen" verlieren. Seit der Symbolleiste (#42) abgedeckt durch das Menü **Sicherung** (`toolbar/StorageMenu.tsx`), das die früheren drei Kopfzeilen-Knöpfe (`FileSaveIndicator`, `FileConnectButton`, `QuickBackupButton`, entfernt) ersetzt:
 - **Knopf** zeigt den Speicherstand: Punkt + „Synchronisiert“ / „Speichert …“ / „Nicht synchronisiert“ / „Schreibfehler“ / **„Nur im Browser“** (grau); Tooltip nennt den Sync-Ordner.
-- **Menü:** Sicherung speichern (Strg+S, auch bei verbundenem Ordner) · Sicherung laden … · Mit Ordner synchronisieren … bzw. Synchronisierung beenden (Rückfrage) bzw. Erneut synchronisieren · Einstellungen „Daten & Sicherung“ ….
+- **Menü:** oben (nur mit Sync-Ordner) nicht wählbare Zeile „Synchronisiert mit Ordner **name**“ bzw. „Sync-Ordner **name** (gerade nicht synchronisiert)“ (`MenuEntry` Art `note`) · Sicherung speichern (Strg+S, auch bei verbundenem Ordner) · Sicherung laden … · Mit Ordner synchronisieren … bzw. Synchronisierung beenden (Rückfrage) bzw. Erneut synchronisieren · Einstellungen „Daten & Sicherung“ ….
 - **Optionaler Rest:** ein *aktiver* Warnhinweis im unverbundenen Zustand (über die Tooltips/den ausgegrauten Save-Indikator hinaus). Bewusst zurückgestellt — der Schnellzugang macht Verbinden/Exportieren ohnehin sichtbar; nur nachrüsten, falls gewünscht.
 
 ### 14. Kategorien/Werte per Drag & Drop umsortieren (nur Reihenfolge, kein Umhängen) — ❌ OFFEN

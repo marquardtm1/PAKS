@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
+import { rich } from '@/i18n/rich'
 import { loadBackup, saveBackup } from '@/lib/backupActions'
 import { confirmEndSync } from '@/lib/fileSyncActions'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from '../StorageIcons'
@@ -71,7 +72,28 @@ export function StorageMenu({
     void task().finally(() => setBusy(false))
   }
 
-  const items: MenuEntry[] = [
+  const items: MenuEntry[] = []
+  // Mit welchem Ordner synchronisiert wird (der Browser nennt nur den Namen).
+  const folderKnown =
+    fileName && (fileStatus === 'connected' || fileStatus === 'needs-reconnect' || fileStatus === 'error')
+  if (folderKnown) {
+    items.push(
+      {
+        kind: 'note',
+        id: 'folder',
+        icon: fileStatus === 'connected' ? <SyncIcon size={14} /> : <SyncOffIcon size={14} />,
+        title: t('toolbar.storageFolderHint'),
+        content: rich(
+          t(fileStatus === 'connected' ? 'toolbar.storageFolderConnected' : 'toolbar.storageFolderPaused', {
+            name: fileName,
+          }),
+          (chunk) => <strong className="text-text font-semibold">{chunk}</strong>,
+        ),
+      },
+      { kind: 'separator', id: 'sep0' },
+    )
+  }
+  items.push(
     {
       kind: 'item',
       id: 'save',
@@ -93,7 +115,7 @@ export function StorageMenu({
       onSelect: () => fileRef.current?.click(),
     },
     { kind: 'separator', id: 'sep1' },
-  ]
+  )
   if (fileStatus === 'connected') {
     items.push({
       kind: 'item',

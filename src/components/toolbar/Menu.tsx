@@ -26,6 +26,8 @@ export type MenuEntry =
       onSelect: () => void
     }
   | { kind: 'separator'; id: string }
+  /** Nur Anzeige (z. B. der verbundene Ordner); nicht wählbar, Tastatur überspringt sie. */
+  | { kind: 'note'; id: string; content: ReactNode; icon?: ReactNode; title?: string }
 
 const ghostBtn =
   'text-text hover:bg-surface-2 inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] px-2 text-[13px] whitespace-nowrap transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent'
@@ -149,6 +151,16 @@ function MenuPopover({
       {items.map((it) =>
         it.kind === 'separator' ? (
           <div key={it.id} role="separator" className="border-border my-1 border-t" />
+        ) : it.kind === 'note' ? (
+          <div
+            key={it.id}
+            role="presentation"
+            title={it.title}
+            className="text-text-muted flex max-w-[320px] items-start gap-2.5 px-3 py-1.5 text-[12px] leading-snug"
+          >
+            <span className="inline-flex w-4 shrink-0 justify-center pt-px">{it.icon}</span>
+            <span className="min-w-0 flex-1 break-words">{it.content}</span>
+          </div>
         ) : (
           <button
             key={it.id}
