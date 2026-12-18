@@ -93,7 +93,7 @@ export function Slideshow({
     setSliceCaseId(current?.id)
     setSlice(coverSliceIndex(stackItem))
   }
-  const stackWheel = settings.stackWheel
+  const stackWheel = settings.stackScroll
   const wheelStepper = useRef(new WheelStepper())
   const anyStack = cases.some((c) => isStack(c.items[0]))
 
@@ -204,7 +204,7 @@ export function Slideshow({
       return
     }
     if ((e.key === 's' || e.key === 'S') && anyStack && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      updateSettings({ stackWheel: !stackWheel })
+      updateSettings({ stackScroll: !stackWheel })
       return
     }
     if (e.key === 'ArrowLeft') {
@@ -286,7 +286,7 @@ export function Slideshow({
         <div className="flex flex-1 items-center justify-end gap-3">
           {anyStack && (
             <StackTools
-              wheel={{ on: stackWheel, onToggle: () => updateSettings({ stackWheel: !stackWheel }) }}
+              wheel={{ on: stackWheel, onToggle: () => updateSettings({ stackScroll: !stackWheel }) }}
             />
           )}
           <button

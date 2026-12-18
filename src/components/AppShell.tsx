@@ -720,8 +720,8 @@ export function AppShell() {
           onAnnotationsChange={(id, frame, annotations) =>
             updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
           }
-          stackWheel={snapshot.settings.stackWheel}
-          onStackWheelChange={(on) => updateSettings({ stackWheel: on })}
+          stackWheel={snapshot.settings.stackScroll}
+          onStackWheelChange={(on) => updateSettings({ stackScroll: on })}
           onCoverChange={(id, series, slice) =>
             updateCase(id, (c) => ({
               items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),
@@ -806,8 +806,8 @@ export function AppShell() {
           onAnnotationsChange={(id, frame, annotations) =>
             updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
           }
-          stackWheel={snapshot.settings.stackWheel}
-          onStackWheelChange={(on) => updateSettings({ stackWheel: on })}
+          stackWheel={snapshot.settings.stackScroll}
+          onStackWheelChange={(on) => updateSettings({ stackScroll: on })}
           onCoverChange={(id, series, slice) =>
             updateCase(id, (c) => ({
               items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),

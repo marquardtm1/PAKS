@@ -94,7 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceNewPerSession: 10,
   practiceRepeat: 'once',
   practiceRepeatTimes: 3,
-  stackWheel: false,
+  stackScroll: true,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
   inboxEnabled: true,
@@ -252,7 +252,11 @@ function intIn(raw: unknown, min: number, max: number, fallback: number): number
  */
 export function normalizeSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return { ...DEFAULT_SETTINGS }
-  const s = { ...DEFAULT_SETTINGS, ...(raw as Partial<Settings>) }
+  // `stackWheel` (früher, Vorgabe aus) fällt weg: „Stapel durchblättern“ ist
+  // jetzt `stackScroll` mit Vorgabe an, auch für bestehende Einstellungen.
+  const { stackWheel: _legacyStackWheel, ...rest } = raw
+  void _legacyStackWheel
+  const s = { ...DEFAULT_SETTINGS, ...(rest as Partial<Settings>) }
   // Früher „neue Fälle pro Tag“: als Vorgabe für „neue Karten pro Sitzung“ übernehmen.
   const newPerSession = raw.practiceNewPerSession ?? raw.practiceNewPerDay
   return {

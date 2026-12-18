@@ -440,10 +440,13 @@ export interface Settings {
   // ── Stapel (#41) ────────────────────────────────────────────────────────────
   /**
    * „Stapel durchblättern“ in Großansicht und Diashow: an = das Mausrad blättert
-   * bei Stapeln die Schichten (statt den Fall zu wechseln). Bleibt über Fälle
-   * und Sitzungen hinweg, bis man ihn ausschaltet.
+   * bei Stapeln die Schichten (statt den Fall zu wechseln). Vorgabe an (man
+   * geht intuitiv in die Großansicht und scrollt); Taste S schaltet aus. Bleibt
+   * über Fälle und Sitzungen hinweg. Früher hieß der Schalter `stackWheel`
+   * (Vorgabe aus); der alte Wert wird bewusst nicht übernommen, damit er
+   * auch für bestehende Einstellungen an ist.
    */
-  stackWheel: boolean
+  stackScroll: boolean
   /** Rolle des Titels bei Bild-/Videofällen (meist die Diagnose → Auflösung). */
   practiceTitleRoleMedia: PracticeRole
   /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */

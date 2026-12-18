@@ -176,4 +176,23 @@ describe('Karteikasten beim Laden', () => {
       practiceOnFail: 'back',
     })
   })
+
+  it('Wiederholung nicht gewusster Karten: Vorgabe einmal, ungültig → Vorgabe', () => {
+    expect(normalizeSettings({})).toMatchObject({ practiceRepeat: 'once', practiceRepeatTimes: 3 })
+    expect(normalizeSettings({ practiceRepeat: 'times', practiceRepeatTimes: 5 })).toMatchObject({
+      practiceRepeat: 'times',
+      practiceRepeatTimes: 5,
+    })
+    expect(normalizeSettings({ practiceRepeat: 'oft', practiceRepeatTimes: 1 })).toMatchObject({
+      practiceRepeat: 'once',
+      practiceRepeatTimes: 3,
+    })
+  })
+
+  it('„Stapel durchblättern“ ist an, auch wenn der alte Schalter aus gespeichert war', () => {
+    const s = normalizeSettings({ stackWheel: false })
+    expect(s.stackScroll).toBe(true)
+    expect('stackWheel' in s).toBe(false)
+    expect(normalizeSettings({ stackScroll: false }).stackScroll).toBe(false)
+  })
 })
