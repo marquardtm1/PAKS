@@ -40,7 +40,7 @@ export const CINE_FPS_RANGE = { min: 5, max: 20 } as const
 export const REVEAL_AT_CHOICES = [0.25, 0.5, 0.75] as const
 
 export const DEFAULT_SLIDESHOW_SETTINGS: SlideshowSettings = {
-  slideshowIntervalSec: 10,
+  slideshowIntervalSec: 20,
   slideshowOrder: 'grid',
   slideshowAuto: true,
   slideshowReveal: 'twoPhase',

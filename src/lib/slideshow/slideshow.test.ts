@@ -6,12 +6,15 @@ import { initialShow, planCase, showReducer, type CasePlan, type ShowAction, typ
 import { formatRemaining, progressView, segmentAt } from './progress'
 import { buildOrder, firstShowableSeries, slideshowCases } from './cases'
 
-const cfg = (patch: Partial<SlideshowSettings> = {}): SlideshowSettings => ({ ...D, ...patch })
+// Zeitplan-Tests rechnen mit 10 s je Fall, unabhängig von der Vorgabe.
+const cfg = (patch: Partial<SlideshowSettings> = {}): SlideshowSettings => ({ ...D, slideshowIntervalSec: 10, ...patch })
 const run = (s: ShowState, ...actions: ShowAction[]) => actions.reduce(showReducer, s)
 
 describe('Einstellungen der Diashow', () => {
-  it('Vorgaben für neue Nutzer', () => {
+  it('Vorgaben für neue Nutzer: 20 s je Fall, Aufdecken nach der Hälfte', () => {
     expect(normalizeSlideshowSettings({})).toEqual(D)
+    expect(D.slideshowIntervalSec).toBe(20)
+    expect(planCase(D)).toEqual({ beforeMs: 10_000, afterMs: 10_000 })
   })
   it('übernimmt die alte Wahl: Infos verborgen → zweiphasig, Durchblättern → Aufdecken per Taste', () => {
     const s = normalizeSlideshowSettings({ slideshowMetaHidden: true, slideshowAutoDrill: false, slideshowIntervalSec: 5 })
