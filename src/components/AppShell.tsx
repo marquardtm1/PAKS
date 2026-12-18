@@ -593,7 +593,7 @@ export function AppShell() {
     : -1
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-x-clip">
       <AppToolbar
         onAddCase={() =>
           withAddCase(() => {

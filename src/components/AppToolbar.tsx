@@ -12,7 +12,7 @@ import type { Theme } from '@/lib/types'
 import type { SettingsTab } from './SettingsModal'
 import { StorageMenu } from './toolbar/StorageMenu'
 import { AccountMenu } from './toolbar/AccountMenu'
-import { BetaBadge, FeedbackButton } from './BetaBadge'
+import { BetaBadge, BetaDialog, FeedbackButton } from './BetaBadge'
 import { LockBadge } from './PlanLock'
 import { MenuButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
 import {
@@ -90,10 +90,25 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return width
 }
 
+/** Breite der Kinder eines Flex-Containers samt Außenabständen und Lücken; absolut liegende Teile (offene Menüs, Dialoge) zählen nicht. */
+function childrenWidth(el: HTMLElement): number {
+  const gap = parseFloat(getComputedStyle(el).columnGap) || 0
+  let sum = 0
+  let n = 0
+  for (const child of Array.from(el.children) as HTMLElement[]) {
+    const ccs = getComputedStyle(child)
+    if (ccs.position === 'absolute' || ccs.position === 'fixed' || ccs.display === 'none') continue
+    n++
+    sum +=
+      child.getBoundingClientRect().width + (parseFloat(ccs.marginLeft) || 0) + (parseFloat(ccs.marginRight) || 0)
+  }
+  return sum + gap * Math.max(0, n - 1)
+}
+
 /**
- * Breite, die der Inhalt der Leiste ohne Schrumpfen bräuchte: Summe der
- * Kinder samt Außenabständen und Lücken. Absolut liegende Teile (offene Menüs,
- * Dialoge) zählen nicht; der Platzhalter in der Mitte hat keine eigene Breite.
+ * Breite, die der Inhalt der Leiste ohne Schrumpfen bräuchte: linker Bereich
+ * (Wortmarke und Gruppen, nach seinem Inhalt gemessen, nicht nach seiner
+ * dehnbaren Breite) plus rechter Block, gegenüber der Innenbreite der Leiste.
  */
 function measureToolbar(el: HTMLElement): { content: number; available: number } {
   const cs = getComputedStyle(el)
@@ -104,9 +119,7 @@ function measureToolbar(el: HTMLElement): { content: number; available: number }
     const ccs = getComputedStyle(child)
     if (ccs.position === 'absolute' || ccs.position === 'fixed' || ccs.display === 'none') continue
     n++
-    if (child.dataset.toolbarSpacer !== undefined) continue
-    sum +=
-      child.getBoundingClientRect().width + (parseFloat(ccs.marginLeft) || 0) + (parseFloat(ccs.marginRight) || 0)
+    sum += child.dataset.toolbarFill !== undefined ? childrenWidth(child) : child.getBoundingClientRect().width
   }
   const available = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
   return { content: sum + gap * Math.max(0, n - 1), available }
@@ -135,6 +148,7 @@ function useToolbarLevel(ref: React.RefObject<HTMLElement | null>, contentKey: s
 export function AppToolbar(props: AppToolbarProps) {
   const t = useT()
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [betaOpen, setBetaOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const { snapshot, fileStatus, fileSaveState } = useStore()
   const { plan } = usePlan()
@@ -245,8 +259,58 @@ export function AppToolbar(props: AppToolbarProps) {
     },
   ]
 
-  // Schmal: Pakete und Rückgängig/Wiederherstellen im Menü „⋯“.
-  const overflowItems: MenuEntry[] = [
+  const inbox = props.inboxCount !== null && props.inboxCount > 0 ? props.inboxCount : null
+  const practiceTitle = counts
+    ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh })
+    : t('toolbar.practiceTitle')
+
+  // Schmal: erst Pakete und Rückgängig/Wiederherstellen im Menü „⋯“, dann auch
+  // die Gruppen Lernen und Fälle (lib/toolbarLayout.ts).
+  const overflowItems: MenuEntry[] = []
+  if (layout.casesInOverflow) {
+    overflowItems.push(
+      {
+        kind: 'item',
+        id: 'add',
+        label: t('toolbar.addCaseShort'),
+        title: t('toolbar.addCaseTitle'),
+        icon: <PlusIcon size={15} />,
+        onSelect: props.onAddCase,
+      },
+      {
+        kind: 'item',
+        id: 'import',
+        label: t('toolbar.importShort'),
+        title: t('toolbar.importTitle'),
+        icon: <ImportIcon size={15} />,
+        onSelect: props.onImport,
+      },
+      ...caseItems.map((it) => ({ ...it, id: 'case-' + it.id })),
+      { kind: 'separator', id: 'sep-cases' },
+    )
+  }
+  if (layout.learnInOverflow) {
+    overflowItems.push(
+      {
+        kind: 'item',
+        id: 'practice',
+        label: t('practice.sidebar'),
+        title: practiceTitle,
+        icon: <DotIcon icon={<PracticeIcon size={15} />} dot={hasDue} />,
+        onSelect: props.onPractice,
+      },
+      {
+        kind: 'item',
+        id: 'slideshow',
+        label: t('toolbar.slideshow'),
+        title: t('toolbar.slideshowTitle'),
+        icon: <PlayIcon size={15} />,
+        onSelect: props.onSlideshow,
+      },
+      { kind: 'separator', id: 'sep-learn' },
+    )
+  }
+  overflowItems.push(
     {
       kind: 'item',
       id: 'undo',
@@ -265,7 +329,9 @@ export function AppToolbar(props: AppToolbarProps) {
     },
     { kind: 'separator', id: 'sep-packages' },
     ...packageItems.map((it) => ({ ...it, id: 'pkg-' + it.id })),
-  ]
+  )
+  // Punkt am „⋯“, wenn darin etwas wartet (fällige Karten, Dateien im Eingang).
+  const overflowDot = (layout.learnInOverflow && hasDue) || (layout.casesInOverflow && inbox !== null)
 
   const settingsItems: MenuEntry[] = [
     {
@@ -303,6 +369,17 @@ export function AppToolbar(props: AppToolbarProps) {
       icon: <ScaleIcon size={15} />,
       onSelect: () => props.onOpenSettings('legal'),
     },
+    ...(layout.showBeta
+      ? []
+      : [
+          {
+            kind: 'item' as const,
+            id: 'beta',
+            label: t('beta.title'),
+            title: t('beta.badgeTitle'),
+            onSelect: () => setBetaOpen(true),
+          },
+        ]),
     {
       kind: 'item',
       id: 'about',
@@ -313,105 +390,114 @@ export function AppToolbar(props: AppToolbarProps) {
   ]
 
   const secondary = labels && layout.secondaryLabels
-  const inbox = props.inboxCount !== null && props.inboxCount > 0 ? props.inboxCount : null
 
   return (
     <header
       ref={headerRef}
       aria-label={t('toolbar.label')}
-      className="bg-surface border-border relative z-30 flex h-14 shrink-0 items-end gap-1 border-b px-4 pb-[6px]"
+      className="bg-surface border-border relative z-30 flex h-14 min-w-0 shrink-0 items-end gap-1 border-b px-4 pb-[6px]"
     >
-      {/* Wortmarke: Kurzform groß + Auflösung daneben, alles in einer Zeile. */}
-      <div className="mr-3 flex h-[30px] items-center whitespace-nowrap">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
-            PA<span className="text-text-muted font-semibold">KS</span>
-          </span>
-          {layout.showSubtitle && (
-            <>
-              <span aria-hidden="true" className="border-border h-4 self-center border-l" />
-              <span className="text-text-muted text-[13px] leading-none">{t('header.subtitle')}</span>
-            </>
-          )}
-          <BetaBadge />
+      {/* Linker Bereich: dehnt sich, schrumpft aber nie unter null — so bleibt der
+          rechte Block immer am rechten Rand im Fenster. */}
+      <div data-toolbar-fill="" className="flex min-w-0 flex-1 items-end gap-1">
+        {/* Wortmarke: Kurzform groß + Auflösung daneben, alles in einer Zeile. */}
+        <div className="mr-3 flex h-[30px] shrink-0 items-center whitespace-nowrap">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
+              PA<span className="text-text-muted font-semibold">KS</span>
+            </span>
+            {layout.showSubtitle && (
+              <>
+                <span aria-hidden="true" className="border-border h-4 self-center border-l" />
+                <span className="text-text-muted text-[13px] leading-none">{t('header.subtitle')}</span>
+              </>
+            )}
+            {layout.showBeta && <BetaBadge />}
+          </div>
         </div>
+
+        {!layout.casesInOverflow && (
+          <>
+            <ToolbarGroup heading={t('toolbar.casesMenu')} showHeading={labels}>
+              <ToolbarButton
+                icon={<PlusIcon />}
+                label={t('toolbar.addCaseShort')}
+                showLabel={labels}
+                title={t('toolbar.addCaseTitle')}
+                onClick={props.onAddCase}
+              />
+              <ToolbarButton
+                icon={<ImportIcon />}
+                label={t('toolbar.importShort')}
+                showLabel={secondary}
+                title={t('toolbar.importTitle')}
+                onClick={props.onImport}
+                badge={inbox !== null ? <CountBadge title={t('inbox.sidebarTitle')}>{inbox}</CountBadge> : undefined}
+              />
+              <MenuButton label={t('toolbar.casesMore')} showLabel={false} items={caseItems} />
+            </ToolbarGroup>
+            <GroupDivider />
+          </>
+        )}
+
+        {!layout.learnInOverflow && (
+          <>
+            <ToolbarGroup heading={t('toolbar.learnMenu')} showHeading={labels}>
+              {/* „fällig · neu“ nur im Tooltip; solange Karten fällig sind, ein Punkt am Symbol. */}
+              <ToolbarButton
+                icon={<DotIcon icon={<PracticeIcon />} dot={hasDue} />}
+                label={t('practice.sidebar')}
+                showLabel={labels}
+                title={practiceTitle}
+                onClick={props.onPractice}
+              />
+              <ToolbarButton
+                icon={<PlayIcon />}
+                label={t('toolbar.slideshow')}
+                showLabel={secondary}
+                title={t('toolbar.slideshowTitle')}
+                onClick={props.onSlideshow}
+              />
+            </ToolbarGroup>
+            <GroupDivider />
+          </>
+        )}
+
+        {layout.overflow ? (
+          <MenuButton
+            icon={<DotIcon icon={<MoreIcon />} dot={overflowDot} />}
+            label={t('toolbar.more')}
+            showLabel={false}
+            caret={false}
+            items={overflowItems}
+          />
+        ) : (
+          <>
+            <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} showLabel={labels} items={packageItems} />
+            <GroupDivider />
+            <ToolbarButton
+              icon={<UndoIcon />}
+              label={t('grid.undo')}
+              showLabel={false}
+              title={props.canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
+              disabled={!props.canUndo}
+              onClick={props.onUndo}
+            />
+            <ToolbarButton
+              icon={<RedoIcon />}
+              label={t('grid.redo')}
+              showLabel={false}
+              title={props.canRedo ? t('grid.redoTitle') : t('grid.redoNothing')}
+              disabled={!props.canRedo}
+              onClick={props.onRedo}
+            />
+          </>
+        )}
       </div>
 
-      <ToolbarGroup heading={t('toolbar.casesMenu')} showHeading={labels}>
-        <ToolbarButton
-          icon={<PlusIcon />}
-          label={t('toolbar.addCaseShort')}
-          showLabel={labels}
-          title={t('toolbar.addCaseTitle')}
-          onClick={props.onAddCase}
-        />
-        <ToolbarButton
-          icon={<ImportIcon />}
-          label={t('toolbar.importShort')}
-          showLabel={secondary}
-          title={t('toolbar.importTitle')}
-          onClick={props.onImport}
-          badge={inbox !== null ? <CountBadge title={t('inbox.sidebarTitle')}>{inbox}</CountBadge> : undefined}
-        />
-        <MenuButton label={t('toolbar.casesMore')} showLabel={false} items={caseItems} />
-      </ToolbarGroup>
-
-      <GroupDivider />
-
-      <ToolbarGroup heading={t('toolbar.learnMenu')} showHeading={labels}>
-        {/* „fällig · neu“ nur im Tooltip; solange Karten fällig sind, ein Punkt am Symbol. */}
-        <ToolbarButton
-          icon={<DotIcon icon={<PracticeIcon />} dot={hasDue} />}
-          label={t('practice.sidebar')}
-          showLabel={labels}
-          title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('toolbar.practiceTitle')}
-          onClick={props.onPractice}
-        />
-        <ToolbarButton
-          icon={<PlayIcon />}
-          label={t('toolbar.slideshow')}
-          showLabel={secondary}
-          title={t('toolbar.slideshowTitle')}
-          onClick={props.onSlideshow}
-        />
-      </ToolbarGroup>
-
-      <GroupDivider />
-
-      {layout.overflow ? (
-        <MenuButton
-          icon={<MoreIcon />}
-          label={t('toolbar.more')}
-          showLabel={false}
-          caret={false}
-          items={overflowItems}
-        />
-      ) : (
-        <>
-          <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} showLabel={labels} items={packageItems} />
-          <GroupDivider />
-          <ToolbarButton
-            icon={<UndoIcon />}
-            label={t('grid.undo')}
-            showLabel={false}
-            title={props.canUndo ? t('grid.undoTitle') : t('grid.undoNothing')}
-            disabled={!props.canUndo}
-            onClick={props.onUndo}
-          />
-          <ToolbarButton
-            icon={<RedoIcon />}
-            label={t('grid.redo')}
-            showLabel={false}
-            title={props.canRedo ? t('grid.redoTitle') : t('grid.redoNothing')}
-            disabled={!props.canRedo}
-            onClick={props.onRedo}
-          />
-        </>
-      )}
-
-      <div data-toolbar-spacer="" className="min-w-0 flex-1" />
-
-      <div className="flex items-center gap-1">
+      {/* Rechter Block: immer sichtbar am rechten Rand. Deckend, damit er im
+          Notfall (Fenster schmaler als die letzte Stufe) über dem linken Bereich liegt. */}
+      <div className="bg-surface relative flex shrink-0 items-center gap-1">
         <ToolbarDivider />
         <StorageMenu
           showLabel={layout.storageLabel}
@@ -431,6 +517,7 @@ export function AppToolbar(props: AppToolbarProps) {
       </div>
 
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {betaOpen && <BetaDialog onClose={() => setBetaOpen(false)} />}
     </header>
   )
 }

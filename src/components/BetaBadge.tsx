@@ -7,7 +7,6 @@ import { Modal, ModalButton } from './Modal'
 export function BetaBadge() {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const feedback = feedbackUrl()
   return (
     <>
       <button
@@ -18,30 +17,37 @@ export function BetaBadge() {
       >
         {t('beta.badge')}
       </button>
-      {open && (
-        <Modal
-          title={t('beta.title')}
-          onClose={() => setOpen(false)}
-          maxWidth={460}
-          footer={
-            <>
-              <ModalButton onClick={() => setOpen(false)}>{t('common.close')}</ModalButton>
-              {feedback && (
-                <ModalButton variant="primary" onClick={() => openExternal(feedback)}>
-                  {t('beta.feedback')} ↗
-                </ModalButton>
-              )}
-            </>
-          }
-        >
-          <div className="text-text flex flex-col gap-3 p-5 text-[13px] leading-relaxed">
-            <p>{t('beta.text')}</p>
-            <p>{t('beta.backup')}</p>
-            {feedback && <p className="text-text-muted">{t('beta.feedbackText')}</p>}
-          </div>
-        </Modal>
-      )}
+      {open && <BetaDialog onClose={() => setOpen(false)} />}
     </>
+  )
+}
+
+/** Kurzer Hinweis zur Beta (vom Abzeichen, im schmalen Fenster aus dem Menü ⚙). */
+export function BetaDialog({ onClose }: { onClose: () => void }) {
+  const t = useT()
+  const feedback = feedbackUrl()
+  return (
+    <Modal
+      title={t('beta.title')}
+      onClose={onClose}
+      maxWidth={460}
+      footer={
+        <>
+          <ModalButton onClick={onClose}>{t('common.close')}</ModalButton>
+          {feedback && (
+            <ModalButton variant="primary" onClick={() => openExternal(feedback)}>
+              {t('beta.feedback')} ↗
+            </ModalButton>
+          )}
+        </>
+      }
+    >
+      <div className="text-text flex flex-col gap-3 p-5 text-[13px] leading-relaxed">
+        <p>{t('beta.text')}</p>
+        <p>{t('beta.backup')}</p>
+        {feedback && <p className="text-text-muted">{t('beta.feedbackText')}</p>}
+      </div>
+    </Modal>
   )
 }
 
