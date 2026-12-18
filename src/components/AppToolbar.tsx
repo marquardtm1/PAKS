@@ -140,10 +140,10 @@ export function AppToolbar(props: AppToolbarProps) {
   const { plan } = usePlan()
   const locale = useLocale()
   const counts = props.practiceCounts
+  const hasDue = counts !== null && counts.due > 0
   // Alles, was die Breite der Knöpfe ändert: dann wird die Stufe neu bestimmt.
   const contentKey = [
     locale,
-    counts ? `${counts.due}/${counts.fresh}` : '-',
     props.inboxCount ?? '-',
     fileStatus,
     fileSaveState,
@@ -359,22 +359,13 @@ export function AppToolbar(props: AppToolbarProps) {
       <GroupDivider />
 
       <ToolbarGroup heading={t('toolbar.learnMenu')} showHeading={labels}>
+        {/* „fällig · neu“ nur im Tooltip; solange Karten fällig sind, ein Punkt am Symbol. */}
         <ToolbarButton
-          icon={<PracticeIcon />}
+          icon={<DotIcon icon={<PracticeIcon />} dot={hasDue} />}
           label={t('practice.sidebar')}
           showLabel={labels}
           title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('toolbar.practiceTitle')}
           onClick={props.onPractice}
-          badge={
-            counts ? (
-              <span className="text-text-muted text-[11px] tabular-nums">
-                {t(labels ? 'practice.sidebarCount' : 'toolbar.practiceCountShort', {
-                  due: counts.due,
-                  fresh: counts.fresh,
-                })}
-              </span>
-            ) : undefined
-          }
         />
         <ToolbarButton
           icon={<PlayIcon />}
@@ -479,6 +470,21 @@ function GroupDivider() {
     <div className="flex h-[30px] shrink-0 items-center">
       <ToolbarDivider />
     </div>
+  )
+}
+
+/** Symbol mit kleinem Punkt oben rechts (z. B. „Karten fällig“). */
+function DotIcon({ icon, dot }: { icon: React.ReactNode; dot: boolean }) {
+  return (
+    <span className="relative inline-flex">
+      {icon}
+      {dot && (
+        <span
+          aria-hidden="true"
+          className="bg-accent ring-surface absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2"
+        />
+      )}
+    </span>
   )
 }
 
