@@ -109,7 +109,7 @@ export function PracticeSummary({
                 <span className="text-2xl font-semibold tabular-nums" style={{ color: OUTCOME_COLORS[o.key] }}>
                   {summary.byOutcome[o.key] ?? 0}
                 </span>
-                <span className="text-text-muted text-xs">{t(o.labelKey)}</span>
+                <span className="text-text text-xs">{t(o.labelKey)}</span>
               </div>
             ))}
           </div>

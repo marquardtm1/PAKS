@@ -10,6 +10,7 @@ import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
 import { StackTools } from './StackTools'
 import { TagChip } from './TagChip'
 import { useT } from '@/i18n/useT'
+import { SurfaceThemeContext } from '@/hooks/useReadableText'
 
 /**
  * Diashow — zentraler Lern-Modus, eigener Vollbild-Modus (baut auf der Optik der
@@ -29,7 +30,19 @@ import { useT } from '@/i18n/useT'
  * Schichten, das Mausrad nur mit „Stapel durchblättern“ (S). Die übrige
  * Stapel-Bedienung kommt mit der Überarbeitung der Diashow (#36).
  */
-export function Slideshow({
+/**
+ * Vollbild-Ansicht: immer dunkel (CSS-Klasse theme-dark am Wurzelelement), auch
+ * im hellen Design; Kinder rechnen lesbare Schriftfarben deshalb für Dunkel.
+ */
+export function Slideshow(props: React.ComponentProps<typeof SlideshowView>) {
+  return (
+    <SurfaceThemeContext value="dark">
+      <SlideshowView {...props} />
+    </SurfaceThemeContext>
+  )
+}
+
+function SlideshowView({
   cases,
   tagGroups,
   fieldDefs,
@@ -272,7 +285,7 @@ export function Slideshow({
         const target = e.target as HTMLElement
         if (target.closest('button')) e.preventDefault()
       }}
-      className="fixed inset-0 z-50 flex flex-col bg-black/95"
+      className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95"
     >
       {/* Kopfzeile: Fortschritt links, Titel mittig (nur wenn Metadaten gezeigt),
           Schließen rechts. */}

@@ -33,7 +33,7 @@ import {
 import type { ToolKind } from './AnnotationLayer'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
-import { useReadableText } from '@/hooks/useReadableText'
+import { SurfaceThemeContext, useReadableText } from '@/hooks/useReadableText'
 
 /** Eintrag der Liste „Markierungen“: Form, Schicht, Index (wie das Bild-Badge). */
 interface MarkingEntry {
@@ -61,7 +61,19 @@ interface MarkingEntry {
  * „Stapel durchblättern“ (S) an ist — sonst wechselt es wie gewohnt den Fall.
  * Markierungen hängen an der Schicht.
  */
-export function Lightbox({
+/**
+ * Vollbild-Ansicht: immer dunkel (CSS-Klasse theme-dark am Wurzelelement), auch
+ * im hellen Design; Kinder rechnen lesbare Schriftfarben deshalb für Dunkel.
+ */
+export function Lightbox(props: React.ComponentProps<typeof LightboxView>) {
+  return (
+    <SurfaceThemeContext value="dark">
+      <LightboxView {...props} />
+    </SurfaceThemeContext>
+  )
+}
+
+function LightboxView({
   cases,
   index,
   tagGroups,
@@ -115,7 +127,7 @@ export function Lightbox({
   personalNotes: PersonalNotes
 }) {
   const t = useT()
-  const readable = useReadableText()
+  const readable = useReadableText('dark')
   const c = cases[index]
   // Paket-Fall: Markierungen sind Inhalt → nicht zeichnen, kein „Lösung"-Schalter.
   const packageLocked = c?.origin.kind === 'package'
@@ -681,7 +693,7 @@ export function Lightbox({
   }
 
   return (
-    <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-black/95">
+    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95">
       {/* Kopfzeile: Knopfgruppen links und rechts, Titel genau zentriert
           dazwischen (beide Seitenspalten so breit wie die breitere Gruppe).
           Reicht die Mitte nicht (lib/headerLayout.ts), steht der Titel in einer

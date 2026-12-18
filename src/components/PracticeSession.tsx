@@ -41,7 +41,7 @@ import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { PracticeSummary } from './PracticeSummary'
 import { OUTCOME_COLORS } from '@/lib/practice/outcomeColors'
-import { useReadableText } from '@/hooks/useReadableText'
+import { SurfaceThemeContext, useReadableText } from '@/hooks/useReadableText'
 
 const DAY_MS = 86_400_000
 
@@ -52,7 +52,19 @@ const DAY_MS = 86_400_000
  * beenden) und meldet jede Lernstand-Änderung an den Aufrufer, der sie
  * speichert (ohne globalen Rückgängig-Verlauf).
  */
-export function PracticeSession({
+/**
+ * Vollbild-Ansicht: immer dunkel (CSS-Klasse theme-dark am Wurzelelement), auch
+ * im hellen Design; Kinder rechnen lesbare Schriftfarben deshalb für Dunkel.
+ */
+export function PracticeSession(props: React.ComponentProps<typeof PracticeSessionView>) {
+  return (
+    <SurfaceThemeContext value="dark">
+      <PracticeSessionView {...props} />
+    </SurfaceThemeContext>
+  )
+}
+
+function PracticeSessionView({
   queue,
   config,
   cases,
@@ -165,7 +177,7 @@ export function PracticeSession({
   if (session.phase === 'done') {
     const summary = summarize(session, task, practiceNow())
     return (
-      <div ref={rootRef} className="fixed inset-0 z-50 overflow-y-auto bg-black/95">
+      <div ref={rootRef} className="theme-dark fixed inset-0 z-50 overflow-y-auto bg-black/95">
         <PracticeSummary
           summary={summary}
           task={task}
@@ -193,7 +205,7 @@ export function PracticeSession({
   const currentBox = caseId ? boxOf(learning[caseId], config.boxes) : null
 
   return (
-    <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-black/95">
+    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95">
       {/* Kopfzeile */}
       <div className="relative flex shrink-0 items-center gap-3 px-5 py-3.5">
         <span className="text-text-muted text-xs tabular-nums">
@@ -345,7 +357,7 @@ function CaseView({
   panelOpen: boolean
 }) {
   const t = useT()
-  const readable = useReadableText()
+  const readable = useReadableText('dark')
   const kind = caseKind(c)
   // Serie und Schicht (CaseView ist je Karte neu, kein Zurücksetzen nötig).
   const [series, setSeries] = useState(0)

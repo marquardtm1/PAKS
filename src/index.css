@@ -78,6 +78,35 @@
   --color-tag-bg: #eef2f7;
 }
 
+/*
+ * Vollbild-Ansichten (Großansicht, Diashow, Übung samt Übersicht) liegen immer
+ * auf Schwarz (bg-black/95). Dort gelten auch im hellen Design die Farben des
+ * dunklen — sonst stünde dunkle Schrift auf Schwarz (gemessen 2026-12-18:
+ * 1,2:1). Werte wie im @theme oben; bei Änderungen beide Stellen anpassen.
+ */
+.theme-dark {
+  color-scheme: dark;
+  --color-bg: #0d1117;
+  --color-surface: #161b22;
+  --color-surface-2: #1c2330;
+  --color-border: #2a3444;
+  --color-accent: #2673ab;
+  --color-accent-hover: #2878b2;
+  --color-accent-dim: #1a4f75;
+  --color-accent-text: #5aa9e0;
+  --color-text: #e6edf3;
+  --color-text-muted: #8a9ab0;
+  --color-success: #3fb950;
+  --color-danger: #ff7b72;
+  --color-warning: #b8960a;
+  --color-due: #d18616;
+  --color-note: #d4c97a;
+  --color-note-bg: #1a1a10;
+  --color-note-border: #3a3a18;
+  --color-tag-bg: #1f2d3d;
+  color: var(--color-text);
+}
+
 * {
   box-sizing: border-box;
 }
