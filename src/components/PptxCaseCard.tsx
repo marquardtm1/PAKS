@@ -60,8 +60,9 @@ export function PptxCaseCard({
   return (
     <div
       className={[
-        'border-border bg-surface-2 rounded-[var(--radius-card)] border p-3 transition-opacity',
-        dim ? 'opacity-60' : '',
+        // Abgewählt: gestrichelt und ohne Fläche, nur die Bilder blass (Schrift bleibt lesbar).
+        'border-border rounded-[var(--radius-card)] border p-3',
+        dim ? 'bg-bg border-dashed' : 'bg-surface-2',
       ].join(' ')}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -143,7 +144,7 @@ export function PptxCaseCard({
                   on ? 'border-border' : 'border-danger border-dashed',
                 ].join(' ')}
               >
-                <CroppedThumb thumb={th} crop={crops[im.key]} dim={!on} />
+                <CroppedThumb thumb={th} crop={crops[im.key]} dim={!on || dim} />
                 {!on && <span className="text-danger absolute inset-0 flex items-center justify-center text-xl">✕</span>}
               </button>
             )
@@ -163,7 +164,7 @@ export function PptxCaseCard({
                   on ? 'border-border' : 'border-danger border-dashed',
                 ].join(' ')}
               >
-                {th && <img src={th.url} alt="" className={['h-16 w-auto', on ? '' : 'opacity-30'].join(' ')} />}
+                {th && <img src={th.url} alt="" className={['h-16 w-auto', on && !dim ? '' : 'opacity-30'].join(' ')} />}
                 <span className="absolute inset-0 flex items-center justify-center text-xl text-white">{on ? '▶' : '✕'}</span>
               </button>
             )

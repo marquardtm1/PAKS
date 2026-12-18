@@ -143,7 +143,8 @@ Ordner mit bereits benannten, getaggten Screenshots auf einmal einlesen. Dateina
 - Zweck: Gerätewechsel ohne Cloud; kein Sync-Server nötig
 - Datenschutzhinweis beim Export: „Stelle sicher, dass keine Patientendaten enthalten sind"
 
-### 4. Batch-Import: PDF & PPTX (mehrere Folien auf einmal) — ❌ OFFEN
+### 4. Batch-Import: PDF & PPTX (mehrere Folien auf einmal) — 🟡 PPTX ERLEDIGT (#44), PDF offen
+> **Stand:** Der PPTX-Weg ist durch den PowerPoint-Import #44 ersetzt (ganze Folien mit Text, Notizen, Zuschnitten und Videos statt Rohbildern). Offen: PDF-Import (Weg A).
 Senkt die Migrations-Hürde für Radiologen, die ihre Fälle bereits in PowerPoint sammeln. Beide Wege laufen **vollständig client-side** (kein Backend, Lokal-only bleibt gewahrt).
 
 **Weg A – PDF-Import (Primärweg, empfohlen):**
@@ -456,14 +457,19 @@ Textfälle (Kachel, Großansicht, Übung) in der Darstellung einstellbar machen:
 - **Schriftgröße**, **Schriftfarbe**, **Hintergrund**, **Innenabstand**.
 - Vor dem Bauen klären: global in den Einstellungen (Tab Darstellung) oder je Fall; Zusammenspiel mit Hell/Dunkel (Farben je Modus?); Kachel-Vorschau mit denselben Werten.
 
-### 44. PowerPoint-Import (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach der Diashow #36)
-Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.pptx ist ein ZIP mit XML; kein Backend, Lokal-only bleibt). Erweitert bzw. ersetzt den PPTX-Weg aus #4 (dort nur Rohbilder ohne Text).
-- **Je Folie ein Fall:** Bilder der Folie als **Serien** (`Case.items`); in PowerPoint gesetzte **Zuschnitte übernehmen** (Bild-Ausschnitt der Folie, nicht das ganze eingebettete Original). **Folientitel → Falltitel**, übriger Folientext und **Sprechernotizen in Felder** (Zuordnung im Dialog wählbar). **Eingebettete Videos** als Video-Serien.
-- **Option „Folienpaare als Frage und Antwort“:** Folie mit unkommentiertem Bild + folgende Folie mit Pfeilen und Diagnose ergeben **einen** Fall mit Frage und Lösung (Bild der ersten Folie als Frage, Text/Bild der zweiten als Auflösung; passt zu den Übungs-Rollen der Felder).
-- **Keine Markierungen aus PowerPoint:** in PowerPoint gezeichnete Pfeile und Kreise werden **keine** PAKS-Markierungen (bleiben Teil des Folienbilds bzw. entfallen).
-- **Alte .ppt-Dateien** (Binärformat): nicht lesbar → Hinweis „Bitte in PowerPoint als .pptx speichern“.
-- **Datenschutz:** der **Zuschnitt-Dialog** (`CropEditor`, wie beim Stapel-Import #41) gehört in diesen Import, weil Bilder aus Präsentationen oft noch **PACS-Beschriftungen** (Name, Geburtsdatum, ID) enthalten; Pflicht-Häkchen „enthält keine Patientendaten“; abgelegt wird nur der Ausschnitt.
-- Gemeinsamer Ablauf wie #4: Vorschau aller Folien, ab-/auswählen, Kategorien für den ganzen Import vorbelegen, Fall-Grenze des Tarifs beachten.
+### 44. PowerPoint-Import (.pptx) im Browser — ✅ ERLEDIGT (2026-12-18, Branch `beta`, Nutzertest offen)
+Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.pptx ist ein ZIP mit XML; kein Backend). Ersetzt den PPTX-Weg aus #4. Code: `lib/pptx/` (rein, getestet: `zip`, `read`, `group`, `toCases`, `selection`, `sensitive`, `render`; `thumbs` nur im Browser; `testing.ts` baut Test-Präsentationen, XML in Tests über die Entwicklungs-Abhängigkeit `@xmldom/xmldom`, im Browser `DOMParser`), `PptxImportDialog`, `PptxCaseCard`, `PptxCaseDetail`. Entscheidungen Nutzer 2026-12-18.
+- **Lesen:** Folien in Präsentationsreihenfolge, ausgeblendete erkannt. Titel aus Titel-Platzhalter; übriger Text in Leserichtung (Zeilen von oben, dann links nach rechts), Aufzählungen mit „•“ und Einrückung, Tabellen als „ | “; Foliennummer/Datum/Fußzeile weg. Gruppen, `mc:AlternateContent`. **Sprechernotizen** der Folie. Bilder mit **Zuschnitt, Drehung (auch frei) und Spiegelung aus PowerPoint**; ohne diese bleibt das Original, sonst wird der gezeigte Ausschnitt als PNG abgelegt. Formen, Pfeile, Diagramme, SmartArt, EMF/WMF/TIFF bleiben weg (genannt); **keine Markierungen** aus PowerPoint.
+- **Folien zu Fällen:** „Je Folie ein Fall“ · „Folien mit gleichem Titel zusammenfassen“ (Zusätze wie „(Forts.)“, „2/3“ zählen nicht; „Fall 1: Glioblastom“ + „Fall 1 (Forts.)“ = ein Fall, Teil vor dem Doppelpunkt) · „Folienpaare als Frage und Antwort“ (Titel aus der Antwort, Text der ersten Folie ins Frage-Feld, der zweiten ins Antwort-Feld). In der Liste jede Grenze einzeln „verbinden“/„trennen“. Leere Folien entfallen; Folien ohne Bild als Textfall oder weglassen (wählbar); ausgeblendete abgewählt.
+- **Felder** im Dialog wählbar (Folientext, Notizen, bei Paaren Frage/Antwort; Vorgabe Beschreibung/Notizen bzw. Felder mit Übungs-Rolle). Kategorien für alle, Dateiname als freies Stichwort (wählbar), Datei-Datum.
+- **Vorschau:** Karte je künftigem Fall (Folien, Titel änderbar, Bilder an-/abwählbar, Videos, Textauszug, Hinweise). Bilder auf mehr als der Hälfte der Folien (mind. 3, etwa Logos) sind abgewählt. **„Details …“:** alle Bilder groß, voller Text, **Zuschnitt je Bild** (`CropEditor`, „Rand 10 % weg“, „Für alle Bilder dieser Größe übernehmen (N)“, weil PACS-Beschriftungen meist gleich liegen).
+- **Datenschutz:** Pflicht-Häkchen „Bilder, Folientext und Notizen geprüft: keine Patientendaten“ (`RequiredCheckbox`); Hinweis „möglicher Patientenbezug“ an Fällen, deren Text „geb.“, „Geb.-Datum“, „Geburtsdatum“, „DOB“, „Pat.“ oder „Name:“ enthält oder eine Ziffernfolge ab 6 Stellen (**ein Datum allein nicht**). Originale nur im Speicher; abgelegt wird nur, was importiert wird.
+- **Videos:** eingebettete MP4/MOV/WebM als Video-Serien mit dem PowerPoint-Vorschaubild als Poster, einzeln abwählbar, Hinweis ab 50 MB; verknüpfte Videos und Audio bleiben weg (genannt).
+- **Importieren:** alle Fälle in **einer** Änderung (ein Rückgängig-Schritt), Fortschritt mit Abbrechen; Fall-Grenze des Tarifs wie beim Bilder-Import. **Auch im Gratis-Tarif** (kein Eintrag in `FEATURE_MIN_RANK`).
+- **Einstiege:** .pptx ins Fenster ziehen · „Importieren …“ (Auswahl und Ablegen; .pptx/.ppsx/.pptm) · **Eingang** (#40; danach Rückfrage, ob die Präsentation gelöscht wird, vorgewählt, nicht rückgängig machbar). Mehrere Präsentationen → einzeln ablegen.
+- **Grenzen:** Hinweis ab 200 MB, abgelehnt ab 1 GB (`lib/pptx/limits.ts`). **Alte .ppt/.pps/.pot** und kennwortgeschützte Dateien (beide OLE) → Hinweis „in PowerPoint ohne Kennwort als .pptx speichern“; Vorlagen (.potx) abgelehnt.
+- **Kontrast** im Browser gemessen: Dialog, Einzelansicht und Zuschnitt hell und dunkel ab 5,09:1 (abgewählte Karten gestrichelt statt mit `opacity`).
+- **Offen:** Test mit einer echten, anonymisierten Präsentation (Nutzer legt sie unter `Documents/PAKS-Testdaten` ab).
 
 ### 45. PowerPoint-Export (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach dem Import #44)
 Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJS**; kein Backend). **Plus-Funktion** (neuer Eintrag in `FEATURE_MIN_RANK`, `lib/plan/features.ts`).
@@ -516,7 +522,8 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask` : Übungsart „Befund finden" (Detektion), Quiz #11.
-- **Als Nächstes (nach der Diashow #36):** PowerPoint-Import #44, danach PowerPoint-Export #45.
+- **Auf `beta` (2026-12-18), Nutzertest offen:** PowerPoint-Import #44, Schritte 1–8, je ein Commit (neue Entwicklungs-Abhängigkeit `@xmldom/xmldom`, nur Tests).
+- **Als Nächstes:** PowerPoint-Export #45 (Tarif dort entscheiden).
 
 ## Pakete-Merge-Checkliste — ✅ ERLEDIGT (Pakete seit 2026-12-15 auf master)
 
