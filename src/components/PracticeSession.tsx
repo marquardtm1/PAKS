@@ -14,6 +14,7 @@ import { StackStage, type StackTool } from './StackStage'
 import { StackTools } from './StackTools'
 import { SeriesBar } from './SeriesBar'
 import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
+import { AnnShapeIcon } from './Lightbox'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { dayStart, practiceNow } from '@/lib/practice/clock'
 import { applyAnswer, boxOf, dueAt } from '@/lib/practice/leitner'
@@ -416,17 +417,33 @@ function CaseView({
   )
   const annotations = item?.kind === 'image' || itemIsStack ? frameAnnotations(item, at) : []
   const indices = computeAnnotationIndices(annotations)
-  // Beschriftete Markierungen: bei Stapeln über alle Schichten (mit Schicht, Klick springt hin).
-  const labeled: { a: (typeof annotations)[number]; slice: number; n: number | undefined }[] = []
+  // Markierungen: bei Stapeln über alle Schichten (mit Schicht, Klick springt hin).
+  // Beschriftete mit Text, die übrigen darunter unter „Ohne Beschriftung“.
+  type Entry = { a: (typeof annotations)[number]; slice: number; n: number | undefined }
+  const labeled: Entry[] = []
+  const unlabeled: Entry[] = []
+  const collect = (a: Entry['a'], s: number, n: number | null | undefined) =>
+    (hasLabel(a) ? labeled : unlabeled).push({ a, slice: s, n: n ?? undefined })
   if (itemIsStack) {
     item.slices.forEach((sl, s) => {
       const list = sl.annotations ?? []
       const idx = computeAnnotationIndices(list)
-      for (const a of list) if (hasLabel(a)) labeled.push({ a, slice: s, n: idx.get(a.id) ?? undefined })
+      for (const a of list) collect(a, s, idx.get(a.id))
     })
   } else {
-    for (const a of annotations) if (hasLabel(a)) labeled.push({ a, slice: 0, n: indices.get(a.id) ?? undefined })
+    for (const a of annotations) collect(a, 0, indices.get(a.id))
   }
+  const sliceButton = (s: number) =>
+    itemIsStack && (
+      <button
+        type="button"
+        onClick={() => setSlice(s)}
+        title={t('stack.sliceJump', { n: s + 1 })}
+        className={`shrink-0 text-[11px] tabular-nums ${s === at ? 'text-text' : 'text-text-muted'} hover:underline`}
+      >
+        {t('stack.sliceShort', { n: s + 1 })}
+      </button>
+    )
   const title = c.title.trim()
   const isText = kind === 'text'
 
@@ -444,7 +461,8 @@ function CaseView({
     </>
   )
   const hasQuestionText = (titleRole === 'question' && !!title) || questionFields.length > 0
-  const hasAnswerText = (titleRole === 'answer' && !!title) || answerFields.length > 0 || labeled.length > 0
+  const hasAnswerText =
+    (titleRole === 'answer' && !!title) || answerFields.length > 0 || labeled.length > 0 || unlabeled.length > 0
   // Lösung: Titel (Rolle „Lösung“), Antwortfelder samt eigener Notiz und die
   // beschrifteten Markierungen — alles erst nach dem Aufdecken (die
   // Markierungen im Bild ebenso, annotationsVisible={revealed}).
@@ -467,19 +485,26 @@ function CaseView({
           <ul className="space-y-0.5">
             {labeled.map(({ a, slice: s, n }) => (
               <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: colorHex(a.color) }}>
-                {itemIsStack && (
-                  <button
-                    type="button"
-                    onClick={() => setSlice(s)}
-                    title={t('stack.sliceJump', { n: s + 1 })}
-                    className={`shrink-0 text-[11px] tabular-nums ${s === at ? 'text-text' : 'text-text-muted'} hover:underline`}
-                  >
-                    {t('stack.sliceShort', { n: s + 1 })}
-                  </button>
-                )}
+                {sliceButton(s)}
                 <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
                 <span>{a.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unlabeled.length > 0 && (
+        <div className="mt-3">
+          <div className="text-text-muted mb-1 text-[11px] font-semibold tracking-[0.06em] uppercase">
+            {t('viewer.markingsUnlabeled', { n: unlabeled.length })}
+          </div>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+            {unlabeled.map(({ a, slice: s, n }) => (
+              <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: colorHex(a.color) }}>
+                {sliceButton(s)}
+                <AnnShapeIcon type={a.type} />
+                {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
               </li>
             ))}
           </ul>

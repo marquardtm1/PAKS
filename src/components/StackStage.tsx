@@ -1,6 +1,7 @@
 import { useRef, useState, type Ref } from 'react'
 import type { Annotation, MediaItem } from '@/lib/types'
-import { annotatedSlices, clampSlice, isStack } from '@/lib/caseMedia'
+import { clampSlice, isStack, sliceMarks, type SliceMark } from '@/lib/caseMedia'
+import { colorHex } from '@/lib/annotations'
 import { pixelsPerSlice, sliceFromRatio } from '@/lib/stack/navigation'
 import { useStackUrls } from '@/hooks/useStackUrls'
 import { useT } from '@/i18n/useT'
@@ -56,7 +57,8 @@ export function StackStage({
   const current = clampSlice(item, slice)
   const hashes = slices.map((s) => s.media)
   const src = useStackUrls(hashes, current)
-  const marks = annotatedSlices(item)
+  // Marken nur, wenn Markierungen gezeigt werden (Übung: erst nach dem Aufdecken).
+  const marks = annotationsVisible ? sliceMarks(item) : []
 
   // Ziehen mit „Blättern“: senkrecht, ganzer Stapel ≈ Bühnenhöhe.
   const rootRef = useRef<HTMLDivElement>(null)
@@ -148,7 +150,8 @@ export function StackStage({
 
 /**
  * Senkrechter Schieberegler (oben = erste Schicht) mit Marken an Schichten,
- * die Markierungen haben. Nicht per Tab erreichbar: ↑/↓ blättern ohnehin, ein
+ * die Markierungen haben — in der Farbe der Markierung (mehrere Farben einer
+ * Schicht nebeneinander). Nicht per Tab erreichbar: ↑/↓ blättern ohnehin, ein
  * fokussierter Regler würde sonst doppelt blättern.
  */
 export function StackSlider({
@@ -162,7 +165,7 @@ export function StackSlider({
 }: {
   count: number
   value: number
-  marks: number[]
+  marks: SliceMark[]
   onChange: (slice: number) => void
   compact?: boolean
   className?: string
@@ -206,10 +209,18 @@ export function StackSlider({
       <div ref={trackRef} className="relative h-full w-1 rounded-full bg-white/25">
         {marks.map((m) => (
           <span
-            key={m}
-            className="absolute left-1/2 h-0.5 w-3 -translate-x-1/2 bg-[#d4c97a]"
-            style={{ top: `${ratioOf(m) * 100}%` }}
-          />
+            key={m.slice}
+            className="absolute left-1/2 flex h-[3px] -translate-x-1/2 -translate-y-1/2 gap-px"
+            style={{ top: `${ratioOf(m.slice) * 100}%` }}
+          >
+            {m.colors.map((c) => (
+              <span
+                key={c}
+                className="h-full rounded-[1px] shadow-[0_0_0_1px_rgba(0,0,0,0.55)]"
+                style={{ width: m.colors.length > 1 ? 6 : 12, background: colorHex(c) }}
+              />
+            ))}
+          </span>
         ))}
         <span
           className="bg-accent absolute left-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white/80"

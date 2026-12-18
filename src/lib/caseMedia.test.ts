@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Annotation, MediaItem } from '@/lib/types'
 import {
   annotatedSlices,
+  sliceMarks,
   buildItem,
   buildStack,
   coverSliceIndex,
@@ -138,6 +139,8 @@ describe('Stapel und Serien (#41)', () => {
     expect(frameAnnotations(stack, 1)).toEqual([mark])
     expect(frameAnnotations(stack, 0)).toEqual([])
     expect(annotatedSlices(stack)).toEqual([1])
+    expect(sliceMarks(stack)).toEqual([{ slice: 1, colors: [mark.color] }])
+    expect(sliceMarks(image)).toEqual([])
     expect(hasAnyAnnotations({ items: [image, stack] })).toBe(true)
     expect(hasAnyAnnotations({ items: [image] })).toBe(false)
   })

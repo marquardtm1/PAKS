@@ -733,6 +733,7 @@ export const de = {
   'viewer.edit': 'Bearbeiten',
   'viewer.deleteConfirm': 'Fall wirklich löschen?',
   'viewer.markingsHeading': '✏️ Markierungen',
+  'viewer.markingsUnlabeled': 'Ohne Beschriftung ({n})',
   'viewer.panel': 'Infos',
   'stack.counter': '{n} / {total}',
   'stack.sliderLabel': 'Schicht',

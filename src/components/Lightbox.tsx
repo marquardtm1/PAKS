@@ -34,6 +34,13 @@ import type { ToolKind } from './AnnotationLayer'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
 
+/** Eintrag der Liste „Markierungen“: Form, Schicht, Index (wie das Bild-Badge). */
+interface MarkingEntry {
+  a: Annotation
+  slice: number
+  n: number | null | undefined
+}
+
 /**
  * Vollbild-Ansicht eines Falls (PowerPoint-artig). Öffnet sich beim Klick auf
  * eine Kachel und bleibt im aktuell gefilterten Set: Pfeiltasten ←/→ (und die
@@ -419,21 +426,22 @@ export function Lightbox({
   // → Platzhalter-Zeile, damit jede Form nachträglich beschriftbar bleibt).
   const singleSelectedId = selectedAnnIds.length === 1 ? selectedAnnIds[0] : null
   // Bei Stapeln über alle Schichten (mit Schichtangabe; Klick springt hin).
-  const listEntries: { a: Annotation; slice: number; n: number | null | undefined }[] = []
+  // Alle übrigen (unbeschrifteten) Formen stehen darunter unter „Ohne
+  // Beschriftung“ — mit Form-Symbol und Schicht, damit man sie findet.
+  const listEntries: MarkingEntry[] = []
+  const unlabeledEntries: MarkingEntry[] = []
+  const collect = (a: Annotation, s: number, n: number | null | undefined) => {
+    const inList = hasLabel(a) || a.id === editingAnnId || (s === slice && a.id === singleSelectedId)
+    ;(inList ? listEntries : unlabeledEntries).push({ a, slice: s, n })
+  }
   if (itemIsStack) {
     item.slices.forEach((sl, s) => {
       const list = sl.annotations ?? []
       const idx = computeAnnotationIndices(list)
-      for (const a of list) {
-        if (hasLabel(a) || a.id === editingAnnId || (s === slice && a.id === singleSelectedId))
-          listEntries.push({ a, slice: s, n: idx.get(a.id) })
-      }
+      for (const a of list) collect(a, s, idx.get(a.id))
     })
   } else {
-    for (const a of annotations) {
-      if (hasLabel(a) || a.id === editingAnnId || a.id === singleSelectedId)
-        listEntries.push({ a, slice, n: annIndices.get(a.id) })
-    }
+    for (const a of annotations) collect(a, slice, annIndices.get(a.id))
   }
   // Bild-/Video-Fälle haben das Seitenpanel; Textfälle zeigen alles in der Mitte.
   const panelCase = hasCover || item?.kind === 'video' || itemIsStack
@@ -566,6 +574,108 @@ export function Lightbox({
     // (3) Drag-Ende: nennenswerte Bewegung seit dem Druck → nicht schließen.
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return
     onClose()
+  }
+
+  /** Eine Zeile der Liste „Markierungen“ (beschriftet oder ohne Beschriftung). */
+  const renderMarkingRow = ({ a, slice: s, n }: MarkingEntry) => {
+    const isSelected = s === slice && selectedAnnIds.includes(a.id)
+    const hex = colorHex(a.color)
+    return (
+      <li
+        key={a.id}
+        className={[
+          'flex items-center gap-1.5 rounded px-1 py-0.5 transition-colors',
+          isSelected ? 'bg-surface-2' : '',
+        ].join(' ')}
+      >
+        {/* Stapel: Schicht (Klick springt hin). */}
+        {itemIsStack && (
+          <button
+            type="button"
+            onClick={() => goSlice(s)}
+            title={t('stack.sliceJump', { n: s + 1 })}
+            className={[
+              'hover:bg-surface-2/60 shrink-0 rounded px-1 py-0.5 text-[11px] tabular-nums transition-colors',
+              s === slice ? 'text-text' : 'text-text-muted',
+            ].join(' ')}
+          >
+            {t('stack.sliceShort', { n: s + 1 })}
+          </button>
+        )}
+        {/* Form-Symbol (+ Index): nur im Bild hervorheben. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (s !== slice) goSlice(s)
+            highlightFromList(a.id)
+          }}
+          title={t('annotation.highlightInImage')}
+          className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
+          style={{ color: hex }}
+        >
+          <AnnShapeIcon type={a.type} />
+          {typeof n === 'number' && (
+            <span className="text-[12px] font-bold tabular-nums">{n}</span>
+          )}
+        </button>
+        {/* Text: inline editierbar (Klick startet die Bearbeitung). */}
+        {locked ? (
+          <span
+            className="min-w-0 flex-1 truncate px-1 py-1 text-[15px] leading-snug"
+            style={{ color: hex }}
+          >
+            {a.label}
+          </span>
+        ) : editingAnnId === a.id ? (
+          <input
+            autoFocus
+            value={labelDraft}
+            onChange={(e) => setLabelDraft(e.target.value)}
+            onBlur={finishEdit}
+            onKeyDown={onLabelKeyDown}
+            placeholder={t('annotation.labelPlaceholder')}
+            className="bg-bg border-border focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-[14px] outline-none"
+            style={{ color: hex }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (s !== slice) goSlice(s)
+              startEdit(a.id)
+            }}
+            title={t('annotation.editLabel')}
+            className="hover:bg-surface-2/60 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[15px] leading-snug transition-colors"
+            style={{ color: hex }}
+          >
+            {a.label ? (
+              a.label
+            ) : (
+              <span className="text-text-muted italic">{t('annotation.labelEmpty')}</span>
+            )}
+          </button>
+        )}
+        {/* „Lösung"-Kennzeichen (für spätere Übungsarten wie Befund finden). */}
+        {(!locked || a.solution) && (
+        <button
+          type="button"
+          disabled={locked}
+          onClick={() => toggleSolution(a.id)}
+          aria-pressed={!!a.solution}
+          title={t(a.solution ? 'viewer.solutionOn' : 'viewer.solutionOff')}
+          className={[
+            'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+            a.solution
+              ? 'border-accent text-accent bg-accent/10'
+              : 'border-border text-text-muted opacity-50 hover:opacity-100',
+          ].join(' ')}
+        >
+          <TargetIcon />
+          {t('viewer.solution')}
+        </button>
+        )}
+      </li>
+    )
   }
 
   return (
@@ -895,109 +1005,18 @@ export function Lightbox({
               Index nur, wenn indiziert (≥ 2 gleiche Form+Farbe), wie das Bild-Badge. */}
           {isImageCase && (
             <PanelSection heading={t('viewer.markingsHeading')}>
-              {listEntries.length > 0 ? (
-              <ul className="space-y-1">
-                {listEntries.map(({ a, slice: s, n }) => {
-                  const isSelected = s === slice && selectedAnnIds.includes(a.id)
-                  const hex = colorHex(a.color)
-                  return (
-                    <li
-                      key={a.id}
-                      className={[
-                        'flex items-center gap-1.5 rounded px-1 py-0.5 transition-colors',
-                        isSelected ? 'bg-surface-2' : '',
-                      ].join(' ')}
-                    >
-                      {/* Stapel: Schicht (Klick springt hin). */}
-                      {itemIsStack && (
-                        <button
-                          type="button"
-                          onClick={() => goSlice(s)}
-                          title={t('stack.sliceJump', { n: s + 1 })}
-                          className={[
-                            'hover:bg-surface-2/60 shrink-0 rounded px-1 py-0.5 text-[11px] tabular-nums transition-colors',
-                            s === slice ? 'text-text' : 'text-text-muted',
-                          ].join(' ')}
-                        >
-                          {t('stack.sliceShort', { n: s + 1 })}
-                        </button>
-                      )}
-                      {/* Form-Symbol (+ Index): nur im Bild hervorheben. */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (s !== slice) goSlice(s)
-                          highlightFromList(a.id)
-                        }}
-                        title={t('annotation.highlightInImage')}
-                        className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
-                        style={{ color: hex }}
-                      >
-                        <AnnShapeIcon type={a.type} />
-                        {typeof n === 'number' && (
-                          <span className="text-[12px] font-bold tabular-nums">{n}</span>
-                        )}
-                      </button>
-                      {/* Text: inline editierbar (Klick startet die Bearbeitung). */}
-                      {locked ? (
-                        <span
-                          className="min-w-0 flex-1 truncate px-1 py-1 text-[15px] leading-snug"
-                          style={{ color: hex }}
-                        >
-                          {a.label}
-                        </span>
-                      ) : editingAnnId === a.id ? (
-                        <input
-                          autoFocus
-                          value={labelDraft}
-                          onChange={(e) => setLabelDraft(e.target.value)}
-                          onBlur={finishEdit}
-                          onKeyDown={onLabelKeyDown}
-                          placeholder={t('annotation.labelPlaceholder')}
-                          className="bg-bg border-border focus:border-accent min-w-0 flex-1 rounded border px-2 py-1 text-[14px] outline-none"
-                          style={{ color: hex }}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (s !== slice) goSlice(s)
-                            startEdit(a.id)
-                          }}
-                          title={t('annotation.editLabel')}
-                          className="hover:bg-surface-2/60 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[15px] leading-snug transition-colors"
-                          style={{ color: hex }}
-                        >
-                          {a.label ? (
-                            a.label
-                          ) : (
-                            <span className="text-text-muted italic">{t('annotation.labelEmpty')}</span>
-                          )}
-                        </button>
-                      )}
-                      {/* „Lösung"-Kennzeichen (für spätere Übungsarten wie Befund finden). */}
-                      {(!locked || a.solution) && (
-                      <button
-                        type="button"
-                        disabled={locked}
-                        onClick={() => toggleSolution(a.id)}
-                        aria-pressed={!!a.solution}
-                        title={t(a.solution ? 'viewer.solutionOn' : 'viewer.solutionOff')}
-                        className={[
-                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                          a.solution
-                            ? 'border-accent text-accent bg-accent/10'
-                            : 'border-border text-text-muted opacity-50 hover:opacity-100',
-                        ].join(' ')}
-                      >
-                        <TargetIcon />
-                        {t('viewer.solution')}
-                      </button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
+              {listEntries.length + unlabeledEntries.length > 0 ? (
+              <>
+                {listEntries.length > 0 && <ul className="space-y-1">{listEntries.map(renderMarkingRow)}</ul>}
+                {unlabeledEntries.length > 0 && (
+                  <div className={listEntries.length > 0 ? 'mt-3' : undefined}>
+                    <div className="text-text-muted mb-1 px-1 text-[11px] font-semibold tracking-[0.06em] uppercase">
+                      {t('viewer.markingsUnlabeled', { n: unlabeledEntries.length })}
+                    </div>
+                    <ul className="space-y-0.5">{unlabeledEntries.map(renderMarkingRow)}</ul>
+                  </div>
+                )}
+              </>
               ) : (
                 <p className="text-text-muted text-[13px] leading-relaxed">
                   {locked ? t('viewer.panelNoMarkingsLocked') : t('viewer.panelNoMarkings')}
@@ -1013,7 +1032,8 @@ export function Lightbox({
 }
 
 /** Form-Symbol für die „Markierungen"-Liste (erbt die Farbe über currentColor). */
-function AnnShapeIcon({ type }: { type: Annotation['type'] }) {
+/** Form-Symbol einer Markierung (Pfeil, Kreis, Rechteck) — auch in der Übung. */
+export function AnnShapeIcon({ type }: { type: Annotation['type'] }) {
   if (type === 'arrow') return <ArrowIcon />
   if (type === 'circle') return <CircleIcon />
   return <RectIcon />

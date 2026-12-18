@@ -675,6 +675,7 @@ export const en: Record<MessageKey, string | null> = {
   'viewer.edit': null,
   'viewer.deleteConfirm': null,
   'viewer.markingsHeading': null,
+  'viewer.markingsUnlabeled': null,
   'viewer.panel': null,
   'stack.counter': null,
   'stack.sliderLabel': null,

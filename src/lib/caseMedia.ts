@@ -8,7 +8,7 @@
  * Alle Komponenten fragen Art, Vorschaubild und Markierungen nur über diese
  * Helfer ab — so bleibt das Wissen über Serien und Schichten an einer Stelle.
  */
-import type { Annotation, Case, MediaItem, StackSlice } from '@/lib/types'
+import type { Annotation, AnnotationColor, Case, MediaItem, StackSlice } from '@/lib/types'
 import { uid } from '@/lib/id'
 
 /** Art eines Falls aus Sicht der Oberfläche (nach der ersten Serie). */
@@ -123,6 +123,24 @@ export function annotatedSlices(item: MediaItem | undefined): number[] {
   const out: number[] = []
   item.slices.forEach((s, i) => {
     if ((s.annotations?.length ?? 0) > 0) out.push(i)
+  })
+  return out
+}
+
+/** Marke am Regler: Schicht mit Markierungen und deren Farben (je Farbe einmal, in Reihenfolge). */
+export interface SliceMark {
+  slice: number
+  colors: AnnotationColor[]
+}
+
+/** Schichten mit Markierungen samt Farben — für die Marken am Regler. */
+export function sliceMarks(item: MediaItem | undefined): SliceMark[] {
+  if (!isStack(item)) return []
+  const out: SliceMark[] = []
+  item.slices.forEach((s, i) => {
+    const anns = s.annotations ?? []
+    if (anns.length === 0) return
+    out.push({ slice: i, colors: [...new Set(anns.map((a) => a.color))] })
   })
   return out
 }
