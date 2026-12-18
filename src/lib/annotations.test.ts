@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Annotation } from '@/lib/types'
 import {
+  arrowHeadPoints,
+  contourColor,
   TEXT_SIZES,
   annotationAnchor,
   computeAnnotationIndices,
@@ -51,5 +53,25 @@ describe('Text-Markierung', () => {
 
   it('Anker ist die linke obere Ecke', () => {
     expect(annotationAnchor(text('t', 'A'))).toEqual({ x: 0.2, y: 0.3 })
+  })
+})
+
+describe('Kontur und Pfeilspitze (#46)', () => {
+  it('Kontur dunkel um farbige Markierungen', () => {
+    expect(contourColor('red')).toBe('rgba(0,0,0,0.85)')
+    expect(contourColor('white')).toBe('rgba(0,0,0,0.85)')
+  })
+  it('Pfeilspitze: Spitze 1 Strichstärke über dem Ende, Basis 3 dahinter, Breite 4', () => {
+    const [tip, l, r] = arrowHeadPoints(0, 0, 100, 0, 2)
+    expect(tip).toEqual([102, 0])
+    expect(l).toEqual([94, 4])
+    expect(r).toEqual([94, -4])
+  })
+  it('Pfeilspitze folgt der Richtung', () => {
+    const [tip, l, r] = arrowHeadPoints(0, 0, 0, 10, 1)
+    expect(tip).toEqual([0, 11])
+    expect(l[1]).toBeCloseTo(7)
+    expect(r[1]).toBeCloseTo(7)
+    expect(Math.abs(l[0] - r[0])).toBeCloseTo(4)
   })
 })

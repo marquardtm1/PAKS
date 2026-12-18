@@ -162,6 +162,33 @@ export function computeAnnotationIndices(
   return result
 }
 
+/** Breite der Kontur um Formen auf dem Bildschirm (CSS-px je Seite, #46). */
+export const CONTOUR_PX = 1.5
+
+/**
+ * Konturfarbe einer Markierung (#46): dunkel um helle und bunte Farben, damit
+ * jede Farbe auf hellem wie dunklem Bildgrund sichtbar bleibt.
+ */
+export function contourColor(_c: AnnotationColor): string {
+  return 'rgba(0,0,0,0.85)'
+}
+
+/**
+ * Pfeilspitze als Dreieck in Bild-Einheiten (#46: als Fläche statt SVG-Marker,
+ * damit sie dieselbe Kontur bekommt). Maße wie der frühere Marker: Länge 4 und
+ * Breite 4 Strichstärken, die Spitze ragt eine Strichstärke über den Endpunkt.
+ */
+export function arrowHeadPoints(x1: number, y1: number, x2: number, y2: number, sw: number): [number, number][] {
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1
+  const ux = (x2 - x1) / len
+  const uy = (y2 - y1) / len
+  const tip: [number, number] = [x2 + ux * sw, y2 + uy * sw]
+  const bx = x2 - ux * 3 * sw
+  const by = y2 - uy * 3 * sw
+  // Normale (−uy, ux), halbe Breite 2 Strichstärken.
+  return [tip, [bx - uy * 2 * sw, by + ux * 2 * sw], [bx + uy * 2 * sw, by - ux * 2 * sw]]
+}
+
 /** Lesbare Schriftfarbe AUF der Annotationsfarbe (für die Badge-Ziffer). */
 export function contrastInk(c: AnnotationColor): string {
   return c === 'white' || c === 'yellow' ? '#0d1117' : '#ffffff'

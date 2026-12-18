@@ -6,11 +6,13 @@ import {
   annotationAnchor,
   buildAnnotation,
   clamp01,
+  arrowHeadPoints,
   colorHex,
+  contourColor,
   contrastInk,
   resolveStrokePx,
   resolveTextSize,
-  ANNOTATION_COLORS,
+  CONTOUR_PX,
 } from '@/lib/annotations'
 
 /** Zeichen-Werkzeuge (legen eine Form an). `text` setzt per Klick einen Text. */
@@ -131,8 +133,8 @@ export function AnnotationLayer({
 
   // Ziel-px → SVG-Nutzereinheiten: an die dargestellte Größe anlegen und die
   // Zoomstufe herausrechnen. Eingesetzt ergibt die on-screen-Stärke exakt die
-  // Ziel-px — konstant über native Auflösung UND Zoom. markerUnits="strokeWidth"
-  // skaliert den Pfeilkopf mit → auch er bleibt optisch konstant.
+  // Ziel-px — konstant über native Auflösung UND Zoom. Die Pfeilspitze wird aus
+  // der Strichstärke berechnet → auch sie bleibt optisch konstant.
   const maxNatural = Math.max(naturalW, naturalH)
   const swUser = (px: number) =>
     displayedLong > 0 ? (px * maxNatural) / (displayedLong * (zoomScale || 1)) : 0
@@ -239,23 +241,6 @@ export function AnnotationLayer({
       onPointerUp={onBgPointerUp}
       onPointerCancel={onBgPointerUp}
     >
-      <defs>
-        {ANNOTATION_COLORS.map((c) => (
-          <marker
-            key={c.key}
-            id={`annhead-${c.key}`}
-            markerWidth="4"
-            markerHeight="4"
-            refX="3"
-            refY="2"
-            orient="auto-start-reverse"
-            markerUnits="strokeWidth"
-          >
-            <path d="M0,0 L4,2 L0,4 Z" fill={c.hex} />
-          </marker>
-        ))}
-      </defs>
-
       {/* Verborgen-aber-im-Zeichen-Modus: gedimmt zeigen, damit man weiß, wo schon
           markiert ist, ohne den „verborgen"-Zustand zu verlieren. */}
       <g opacity={!visible && drawMode ? 0.35 : 1}>
@@ -285,6 +270,7 @@ export function AnnotationLayer({
               w={naturalW}
               h={naturalH}
               sw={swUser(resolveStrokePx(a.strokeWidth))}
+              contour={swUser(CONTOUR_PX)}
               selected={selectedIds.includes(a.id)}
               interactive={drawMode}
               onSelect={onSelect}
@@ -320,6 +306,7 @@ export function AnnotationLayer({
           w={naturalW}
           h={naturalH}
           sw={swUser(resolveStrokePx(draftAnn.strokeWidth))}
+          contour={swUser(CONTOUR_PX)}
           selected={false}
           interactive={false}
           onSelect={onSelect}
@@ -366,13 +353,15 @@ function draftToAnnotation(
   }
 }
 
-/** Eine Form (sichtbarer Strich + im Zeichen-Modus eine breite, unsichtbare
- *  Trefferfläche zum Anklicken). Auswahl bekommt einen weißen Halo. */
+/** Eine Form (sichtbarer Strich mit dünner Kontur darunter, #46, + im
+ *  Zeichen-Modus eine breite, unsichtbare Trefferfläche zum Anklicken).
+ *  Auswahl bekommt einen weißen Halo. */
 function Shape({
   ann,
   w,
   h,
   sw,
+  contour,
   selected,
   interactive,
   onSelect,
@@ -381,11 +370,15 @@ function Shape({
   w: number
   h: number
   sw: number
+  /** Konturbreite je Seite (Bild-Einheiten). */
+  contour: number
   selected: boolean
   interactive: boolean
   onSelect: (id: string | null) => void
 }) {
   const hex = colorHex(ann.color)
+  const ink = contourColor(ann.color)
+  const csw = sw + 2 * contour
   const hitProps = interactive
     ? {
         onPointerDown: (e: React.PointerEvent) => {
@@ -407,6 +400,9 @@ function Shape({
     const y1 = ann.y1 * h
     const x2 = ann.x2 * w
     const y2 = ann.y2 * h
+    const head = arrowHeadPoints(x1, y1, x2, y2, sw)
+      .map((p) => p.join(','))
+      .join(' ')
     return (
       <g>
         {selected && (
@@ -421,16 +417,10 @@ function Shape({
             opacity={0.85}
           />
         )}
-        <line
-          x1={x1}
-          y1={y1}
-          x2={x2}
-          y2={y2}
-          stroke={hex}
-          strokeWidth={sw}
-          strokeLinecap="round"
-          markerEnd={`url(#annhead-${ann.color})`}
-        />
+        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={ink} strokeWidth={csw} strokeLinecap="round" />
+        <polygon points={head} fill={ink} stroke={ink} strokeWidth={2 * contour} strokeLinejoin="round" />
+        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={hex} strokeWidth={sw} strokeLinecap="round" />
+        <polygon points={head} fill={hex} />
         {interactive && (
           <line
             x1={x1}
@@ -467,6 +457,7 @@ function Shape({
             opacity={0.85}
           />
         )}
+        <rect x={x} y={y} width={bw} height={bh} fill="none" stroke={ink} strokeWidth={csw} />
         <rect x={x} y={y} width={bw} height={bh} fill="none" stroke={hex} strokeWidth={sw} />
         {interactive && (
           <rect
@@ -503,6 +494,7 @@ function Shape({
           opacity={0.85}
         />
       )}
+      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke={ink} strokeWidth={csw} />
       <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke={hex} strokeWidth={sw} />
       {interactive && (
         <ellipse
@@ -600,7 +592,7 @@ function TextShape({
         fontWeight={600}
         dominantBaseline="hanging"
         fill={colorHex(ann.color)}
-        stroke={TEXT_BACKDROP === 'outline' ? 'rgba(0,0,0,0.85)' : undefined}
+        stroke={TEXT_BACKDROP === 'outline' ? contourColor(ann.color) : undefined}
         strokeWidth={TEXT_BACKDROP === 'outline' ? outline : undefined}
         strokeLinejoin="round"
         paintOrder="stroke"
