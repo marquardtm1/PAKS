@@ -3,9 +3,10 @@ import { shortcutFor } from '@/lib/shortcuts'
 import { saveBackup } from '@/lib/backupActions'
 import { useStore } from '@/store/StoreProvider'
 import { isAnyModalOpen } from './modalStack'
-import { toolbarLayout } from '@/lib/toolbarLayout'
+import { nextToolbarLevel, toolbarLayout } from '@/lib/toolbarLayout'
 import { feedbackUrl, openExternal } from '@/lib/legal'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
+import { usePlan } from '@/store/planContext'
 import { AboutDialog } from './AboutDialog'
 import type { Theme } from '@/lib/types'
 import type { SettingsTab } from './SettingsModal'
@@ -42,7 +43,8 @@ import {
 // geteilter Knopf (häufigster Befehl + ▾) oder ein Menüknopf. Gesperrte
 // Einträge bleiben sichtbar; der Klick öffnet den Sperr-Hinweis.
 // Schmale Fenster: Stufen in lib/toolbarLayout.ts (Auflösung → Wörter →
-// Feedback → Pakete und Rückgängig ins Menü „⋯“); die Leiste bricht nie um.
+// Feedback → Text des Speicherstands → Pakete und Rückgängig ins Menü „⋯“),
+// gemessen statt an festen Breiten; die Leiste bricht nie um.
 
 export interface AppToolbarProps {
   onAddCase: () => void
@@ -73,7 +75,7 @@ export interface AppToolbarProps {
   onFocusSearch: () => void
 }
 
-/** Breite der Leiste, laufend gemessen (Stufen für schmale Fenster). */
+/** Breite der Leiste, laufend gemessen. */
 function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1600 : window.innerWidth))
   useLayoutEffect(() => {
@@ -87,14 +89,70 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return width
 }
 
+/**
+ * Breite, die der Inhalt der Leiste ohne Schrumpfen bräuchte: Summe der
+ * Kinder samt Außenabständen und Lücken. Absolut liegende Teile (offene Menüs,
+ * Dialoge) zählen nicht; der Platzhalter in der Mitte hat keine eigene Breite.
+ */
+function measureToolbar(el: HTMLElement): { content: number; available: number } {
+  const cs = getComputedStyle(el)
+  const gap = parseFloat(cs.columnGap) || 0
+  let sum = 0
+  let n = 0
+  for (const child of Array.from(el.children) as HTMLElement[]) {
+    const ccs = getComputedStyle(child)
+    if (ccs.position === 'absolute' || ccs.position === 'fixed' || ccs.display === 'none') continue
+    n++
+    if (child.dataset.toolbarSpacer !== undefined) continue
+    sum +=
+      child.getBoundingClientRect().width + (parseFloat(ccs.marginLeft) || 0) + (parseFloat(ccs.marginRight) || 0)
+  }
+  const available = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
+  return { content: sum + gap * Math.max(0, n - 1), available }
+}
+
+/**
+ * Stufe der Leiste (lib/toolbarLayout.ts): bei jeder Änderung von Breite oder
+ * Inhalt ab Stufe 0 neu, dann vor dem Zeichnen so lange eine Stufe weiter, bis
+ * der Inhalt passt. Kein Flackern, weil alles im Layout-Effekt passiert.
+ */
+function useToolbarLevel(ref: React.RefObject<HTMLElement | null>, contentKey: string): number {
+  const width = useWidth(ref)
+  const key = `${Math.round(width)}|${contentKey}`
+  const [fit, setFit] = useState({ key: '', level: 0 })
+  const level = fit.key === key ? fit.level : 0
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { content, available } = measureToolbar(el)
+    const next = nextToolbarLevel(level, content, available)
+    if (next !== level || fit.key !== key) setFit({ key, level: next })
+  }, [ref, level, fit.key, key])
+  return level
+}
+
 export function AppToolbar(props: AppToolbarProps) {
   const t = useT()
   const [aboutOpen, setAboutOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
-  const layout = toolbarLayout(useWidth(headerRef))
+  const { snapshot, fileStatus, fileSaveState } = useStore()
+  const { plan } = usePlan()
+  const locale = useLocale()
+  const counts = props.practiceCounts
+  // Alles, was die Breite der Knöpfe ändert: dann wird die Stufe neu bestimmt.
+  const contentKey = [
+    locale,
+    counts ? `${counts.due}/${counts.fresh}` : '-',
+    props.inboxCount ?? '-',
+    fileStatus,
+    fileSaveState,
+    plan.hasAccount,
+    plan.loggedIn,
+    plan.tierKey,
+  ].join('|')
+  const layout = toolbarLayout(useToolbarLevel(headerRef, contentKey))
   const labels = layout.groupLabels
   const feedback = feedbackUrl()
-  const { snapshot } = useStore()
 
   // Tastenkürzel (lib/shortcuts.ts). Einzeltasten nur ohne offenes Overlay
   // und nicht in Eingabefeldern; Strg+S fängt immer das „Seite speichern“ des
@@ -163,7 +221,6 @@ export function AppToolbar(props: AppToolbarProps) {
     },
   )
 
-  const counts = props.practiceCounts
   const learnItems: MenuEntry[] = [
     {
       kind: 'item',
@@ -352,11 +409,11 @@ export function AppToolbar(props: AppToolbarProps) {
         </>
       )}
 
-      <div className="min-w-0 flex-1" />
+      <div data-toolbar-spacer="" className="min-w-0 flex-1" />
 
       <div className="flex items-center gap-1">
         <StorageMenu
-          showLabel={labels}
+          showLabel={layout.storageLabel}
           saveShortcut={t('toolbar.saveShortcut')}
           onOpenDataSettings={() => props.onOpenSettings('data')}
         />
