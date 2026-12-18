@@ -40,6 +40,12 @@ describe('PowerPoint lesen (#44)', () => {
     ])
   })
 
+  it('Foliengröße aus sldSz, sonst 16:9', async () => {
+    expect((await read(makePptx([{ file: 'slide1.xml', tree: title('A') }]))).slideSize).toEqual({ w: 12192000, h: 6858000 })
+    const deck = await read(makePptx([{ file: 'slide1.xml', tree: title('A') }], {}, { slideSize: { w: 9144000, h: 6858000 } }))
+    expect(deck.slideSize).toEqual({ w: 9144000, h: 6858000 })
+  })
+
   it('Text: Aufzählungen, Ebenen, Umbrüche; Fußzeile und Foliennummer entfallen', async () => {
     const deck = await read(
       makePptx([

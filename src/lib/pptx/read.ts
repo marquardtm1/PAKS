@@ -76,6 +76,8 @@ export interface PptxSlide {
 
 export interface PptxDeck {
   slides: PptxSlide[]
+  /** Foliengröße (EMU); Vorgabe 16:9, wenn `sldSz` fehlt. */
+  slideSize: { w: number; h: number }
   /** Entpackte Größe je ZIP-Eintrag. */
   sizes: Map<string, number>
 }
@@ -520,7 +522,9 @@ export async function readPresentation(bytes: Uint8Array, parse: XmlParse = brow
         unsupportedVideos: acc.unsupportedVideos,
       })
     }
-    return { ok: true, deck: { slides, sizes } }
+    const sz = at(main.documentElement, 'sldSz')
+    const slideSize = { w: num(attr(sz, 'cx'), 12192000) || 12192000, h: num(attr(sz, 'cy'), 6858000) || 6858000 }
+    return { ok: true, deck: { slides, sizes, slideSize } }
   } catch {
     return { ok: false, error: 'damaged' }
   }

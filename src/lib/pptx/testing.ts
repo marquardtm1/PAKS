@@ -72,7 +72,7 @@ function relsXml(rels: TestRel[]): string {
 export function makePptx(
   slides: TestSlide[],
   media: Record<string, Uint8Array> = {},
-  opts: { template?: boolean } = {},
+  opts: { template?: boolean; slideSize?: { w: number; h: number } } = {},
 ): Uint8Array {
   const files: Record<string, Uint8Array> = {}
   const mainType = opts.template
@@ -93,7 +93,9 @@ export function makePptx(
   files['ppt/presentation.xml'] = strToU8(
     `<?xml version="1.0"?><p:presentation ${NS}><p:sldIdLst>${slides
       .map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 10}"/>`)
-      .join('')}</p:sldIdLst></p:presentation>`,
+      .join('')}</p:sldIdLst>${
+      opts.slideSize ? `<p:sldSz cx="${opts.slideSize.w}" cy="${opts.slideSize.h}"/>` : ''
+    }</p:presentation>`,
   )
   slides.forEach((s, i) => {
     const rels = [...(s.rels ?? [])]
@@ -110,4 +112,38 @@ export function makePptx(
   })
   Object.assign(files, media)
   return zipSync(files)
+}
+
+/**
+ * Minimales PDF für Tests im Browser: je Seite Format (Punkt), Text und
+ * Hintergrundfarbe (RGB 0..1). Helvetica ist eine Standardschrift (nicht
+ * eingebettet) — reicht für den Text, den pdf.js ausliest.
+ */
+export function makeTestPdf(pages: { w: number; h: number; text: string; rgb?: [number, number, number] }[]): Uint8Array {
+  const objs: string[] = []
+  const add = (s: string) => objs.push(s) // Nummer = Länge
+  add('<< /Type /Catalog /Pages 2 0 R >>')
+  add('') // Pages, später
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  const kids: number[] = []
+  for (const p of pages) {
+    const [r, g, b] = p.rgb ?? [0.2, 0.2, 0.25]
+    const esc = p.text.replace(/[\\()]/g, (c) => '\\' + c)
+    const stream = `${r} ${g} ${b} rg 0 0 ${p.w} ${p.h} re f 1 1 1 rg BT /F1 ${Math.round(p.h / 12)} Tf 30 ${Math.round(p.h * 0.8)} Td (${esc}) Tj ET`
+    add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
+    const content = objs.length
+    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.w} ${p.h}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${content} 0 R >>`)
+    kids.push(objs.length)
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`
+  let out = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objs.forEach((o, i) => {
+    offsets.push(out.length)
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+  })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return strToU8(out)
 }
