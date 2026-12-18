@@ -383,7 +383,8 @@ Gehört zur **Paket-Funktion**. Paket-Fälle sind inhaltlich schreibgeschützt (
 - **Weitergabe:** persönliche Ebene → wie der Lernstand **nicht** Teil von `stripForSharing`-Ausgaben; in Sicherung/Sync-Ordner enthalten.
 - **Anzeige:** in Formular/Großansicht neben den (schreibgeschützten) Paket-Feldern, klar als „eigene Notiz" erkennbar.
 
-### 36. Diashow-Oberfläche überarbeiten + optionaler Timer — ❌ OFFEN
+### 36. Diashow-Oberfläche überarbeiten + optionaler Timer — 🟡 IN ARBEIT (Plan freigegeben 2026-12-18, Branch `beta`)
+> **Plan und Entscheidungen (Nutzer 2026-12-18):** gleiche Bildbühne wie Übung (`CaseViewer`, aus `PracticeSession` herausgelöst), Fall-Infos im Seitenpanel. Start-Dialog wie beim Üben (Umfang Auswahl/Ansicht/Alle; Reihenfolge wie Sammlung/gemischt; automatisch oder nur per Taste; Dauer je Fall; „Erst Bild, dann aufdecken“ oder „Alles sofort“, Aufdecken nach einem Teil der Dauer oder nur per Taste; Restzeit zeigen; Stapel als Film mit Bilder/s, Schleife oder hin und zurück, „Einmal durchlaufen, dann weiter“ oder „Dauer gilt, Film läuft dazu“) — Werte gemerkt, Umfang vorbelegt wie beim Üben. **Fälle:** Bilder, Stapel, eingebettete Videos (einmal stumm, Timer wartet auf das Ende); Textfälle und Pfad-Videos übersprungen („ohne Bild, Stapel oder Video: N, werden übersprungen“). **Phase 1** zeigt Bild und Felder mit Übungs-Rolle „Frage“ (wie die Übung), Titel erst nach dem Aufdecken. Dauer je Fall, Serien von Hand. **Vollbild** beim Start automatisch, F schaltet um. **Ende:** anhalten mit Ende-Bildschirm, keine Endlosschleife. **Enter deckt auf** (auch in der Übung zusätzlich zur Leertaste); Leertaste = Pause/Weiter. **Eingreifen** (↑/↓, Rad, Zoom, Verschieben, Serienwechsel) hält Timer und Film gemeinsam an, Fußleiste „Pausiert“, Leertaste setzt fort, ← / → hebt die Pause auf. **Fortschrittsbalken über die ganze Diashow** wie bei einem Video, ein Abschnitt je Fall; der aktuelle füllt sich und trägt bis zum Aufdecken den Teilstrich; Restzeit rechts daneben; Klick springt, Ziehen blättert; Tooltip nur „Fall 12 / 20“; angesprungener Fall beginnt in Phase 1; bei „Nur per Taste“ nur Position; ausgeblendete Bedienelemente lassen bei „Restzeit zeigen“ eine dünne Linie unten stehen. Bedienelemente blenden sich nach kurzer Zeit ohne Maus aus. Diashow samt Film im Gratis-Tarif. Schritte: (1) Logik `lib/slideshow` · (2) `CaseViewer` · (3) Start-Dialog · (4) neue Diashow · (5) Film · (6) Vollbild/Ausblenden · (7) Kontrast + Doku. Die ursprüngliche Planung unten ist historisch.
 Die Diashow-Oberfläche **gestalterisch überarbeiten**.
 - **Optionaler Timer:** zeigt an, **wie viel Zeit bis zum nächsten Bild** bleibt (z. B. als Restzeit/Fortschrittsanzeige); ein-/ausschaltbar.
 - Zusammenhang: gehört zur Lern-Engine (#5 Shuffle, #6 Karteikasten, #11 Quiz) — bei der Überarbeitung mitdenken.
@@ -472,6 +473,13 @@ Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJ
 `AnnotationColor` additiv um `'black'` erweitern (wie Weiß #20, Blau #23; bestehende Markierungen unberührt), Eintrag in `ANNOTATION_COLORS`.
 - **Kontur hell statt dunkel:** Text-Markierungen haben eine dunkle Kontur (`TEXT_BACKDROP = 'outline'`); bei Schwarz braucht die Kontur eine **helle** Farbe, sonst ist die Markierung auf dunklem Bild unsichtbar. Dasselbe für die **Formen** (Pfeil, Kreis, Rechteck): sie haben heute keine Kontur — für Schwarz eine helle Kontur unter dem Strich ergänzen (Pfeilkopf-Marker eingeschlossen).
 - Mitziehen: Nummern-Abzeichen (`IndexBadge`, `contrastInk` → weiße Ziffer), Farbpunkt in der Werkzeugleiste mit sichtbarem Rand im Dunkelmodus, Schrift in Seitenpanel/Liste über `useReadableText()` (Schwarz auf dunklem Panel aufhellen), Regler-Marken bei Stapeln, Sprachschlüssel `annotation.color.black`.
+
+### 47. Klick auf eine Markierung schaltet Zeichnen ein — ❌ OFFEN (Backlog 2026-12-18)
+Heute muss man erst „Zeichnen“ einschalten, um eine Markierung auszuwählen und zu ändern.
+- **Gewünscht:** überall, wo es „Zeichnen“ gibt (Großansicht), wählt ein **Klick ohne Ziehen** auf eine Markierung diese aus und schaltet Zeichnen ein (Werkzeug „Auswählen“, wie `highlightFromList`).
+- **Mauszeiger** zeigt beim Überfahren, dass die Markierung anklickbar ist.
+- **Nicht** in Übung und Diashow (dort nur Anzeige).
+- Beim Bauen beachten: Ziehen/Verschieben bei Zoom und Blättern bei Stapeln dürfen nicht als Klick zählen (Schwelle wie beim Leerklick der Großansicht); Paket-Fälle und gesperrte eigene Fälle (Fall-Grenze) schalten nicht ein.
 
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
