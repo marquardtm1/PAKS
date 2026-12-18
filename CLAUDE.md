@@ -460,12 +460,13 @@ Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.
 ### 45. PowerPoint-Export (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach dem Import #44)
 Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJS**; kein Backend). **Plus-Funktion** (neuer Eintrag in `FEATURE_MIN_RANK`, `lib/plan/features.ts`).
 - **Auswahl:** markierte Fälle oder aktuelle Ansicht.
-- **Folienaufbau einstellbar:** welche Elemente (Titel, Felder, Kategorien, eigene Notiz) und wohin (Titelzeile, Textfeld neben oder unter dem Bild, Sprechernotizen).
+- **Folienaufbau einstellbar:** welche Elemente (Titel, Felder, Kategorien; eigene Notiz nur nach Wahl, siehe Weitergabe) und wohin (Titelzeile, Textfeld neben oder unter dem Bild, Sprechernotizen).
 - **Markierungen** wählbar als **bearbeitbare PowerPoint-Formen** (Pfeil, Ellipse, Rechteck, Text aus den 0..1-Koordinaten) oder **fest ins Bild eingebrannt**.
 - **Option Frage/Lösung:** zwei Folien je Fall, erst ohne, dann mit Markierungen (Gegenstück zu „Folienpaare als Frage und Antwort“ im Import #44).
 - **Stapel:** Schicht wählen (Vorgabe Vorschau-Schicht `cover`); **Videos einbetten**.
 - **Vorlagen:** eigene Folienvorlagen nur eingeschränkt; schlichtes Standard-Design.
-- **Lizenz:** nur **eigene Fälle**. Paket-Fälle sind ausgenommen (AGB C9.1), außer ein Paket erlaubt die Nutzung in Vorträgen ausdrücklich — dann mit **Quellenangabe** (Paketname, Autor, Lizenz). Setzt eine entsprechende Angabe in `PackageMeta` voraus (vor dem Bauen klären). Private Felder und Lernstand gehen nie mit; ob der Export über `stripForSharing()` läuft, beim Bauen festlegen (eigene Präsentation, aber Weitergabe an Publikum).
+- **Lizenz:** nur **eigene Fälle**. Paket-Fälle sind ausgenommen (AGB C9.1), außer ein Paket erlaubt die Nutzung in Vorträgen ausdrücklich — dann mit **Quellenangabe** (Paketname, Autor, Lizenz). Dafür bekommt das **Paketformat** eine Angabe **„Nutzung in Vorträgen erlaubt“** (`PackageMeta`, additiv; fehlt = nicht erlaubt; im Dialog „Paket erstellen“ wählbar, im Paketverwalter angezeigt).
+- **Weitergabe (Entscheidung Nutzer 2026-12-18):** Der Export läuft **standardmäßig über `stripForSharing()`** (private Felder samt Werten weg, Herkunft neutral, `fileModified` weg). **Private Felder und die eigene Notiz** nur auf **ausdrückliche Wahl** im Export-Dialog, mit Hinweis **„nicht für Vorträge gedacht“**. Der **Lernstand nie**.
 
 ### 46. Schwarz als Markierungsfarbe — ❌ OFFEN (Backlog 2026-12-18)
 `AnnotationColor` additiv um `'black'` erweitern (wie Weiß #20, Blau #23; bestehende Markierungen unberührt), Eintrag in `ANNOTATION_COLORS`.
