@@ -7,7 +7,7 @@ import { StackStage, type StackTool } from './StackStage'
 import { StackTools } from './StackTools'
 import { SeriesBar } from './SeriesBar'
 import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
-import { AnnColorDot, AnnShapeIcon } from './Lightbox'
+import { AnnShapeMark } from './Lightbox'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
 import { withPersonalNote } from '@/lib/fields'
@@ -281,9 +281,9 @@ export function CaseViewer({
           </div>
           <ul className="space-y-0.5">
             {labeled.map(({ a, slice: s, n }) => (
-              <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
+              <li key={a.id} className="flex items-center gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
-                <AnnColorDot color={a.color} />
+                <AnnShapeMark type={a.type} color={a.color} theme="dark" />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
                 <span>{a.label}</span>
               </li>
@@ -300,8 +300,7 @@ export function CaseViewer({
             {unlabeled.map(({ a, slice: s, n }) => (
               <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
-                <AnnColorDot color={a.color} />
-                <AnnShapeIcon type={a.type} />
+                <AnnShapeMark type={a.type} color={a.color} theme="dark" />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
               </li>
             ))}

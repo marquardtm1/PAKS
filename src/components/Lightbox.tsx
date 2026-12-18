@@ -732,8 +732,7 @@ function LightboxView({
           className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
           style={{ color: hex }}
         >
-          <AnnColorDot color={a.color} />
-          <AnnShapeIcon type={a.type} />
+          <AnnShapeMark type={a.type} color={a.color} theme="dark" />
           {typeof n === 'number' && (
             <span className="text-[12px] font-bold tabular-nums">{n}</span>
           )}
@@ -1162,17 +1161,30 @@ function LightboxView({
 /** Form-Symbol für die „Markierungen"-Liste (erbt die Farbe über currentColor). */
 /** Form-Symbol einer Markierung (Pfeil, Kreis, Rechteck) — auch in der Übung. */
 /**
- * Farbpunkt einer Markierung in Listen: echte Farbe mit grauem Ring, damit
- * Schwarz und Weiß auf hellem wie dunklem Grund unterscheidbar bleiben (die
- * Schrift daneben ist für die Lesbarkeit aufgehellt bzw. abgedunkelt).
+ * Form-Symbol einer Markierung in Listen, in der echten Farbe der Markierung
+ * (die Schrift daneben ist für die Lesbarkeit aufgehellt bzw. abgedunkelt).
+ * Schwarz steht im dunklen Design auf einer kleinen weißen Fläche, Weiß im
+ * hellen auf einer dunklen; alle anderen Farben direkt auf dem Grund.
  */
-export function AnnColorDot({ color }: { color: Annotation['color'] }) {
+export function AnnShapeMark({
+  type,
+  color,
+  theme,
+}: {
+  type: Annotation['type']
+  color: Annotation['color']
+  /** Design der Fläche, auf der die Liste steht. */
+  theme: 'light' | 'dark'
+}) {
+  const patch = theme === 'dark' ? (color === 'black' ? '#ffffff' : null) : color === 'white' ? '#24292f' : null
   return (
     <span
       aria-hidden
-      className="inline-block size-2.5 shrink-0 rounded-full"
-      style={{ background: colorHex(color), boxShadow: '0 0 0 1px #8b949e' }}
-    />
+      className={['inline-flex shrink-0 items-center justify-center rounded-[3px]', patch ? 'p-px' : ''].join(' ')}
+      style={{ color: colorHex(color), background: patch ?? undefined }}
+    >
+      <AnnShapeIcon type={type} />
+    </span>
   )
 }
 
