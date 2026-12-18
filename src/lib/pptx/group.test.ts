@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FieldDef } from '@/lib/types'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 import type { PptxImage, PptxSlide } from './read'
-import { frequentImagePaths, groupsFromJoins, initialJoins, isEmptySlide, titleKey } from './group'
+import { frequentImagePaths, groupsFromJoins, initialJoins, isEmptySlide, sameTitle, titleKey } from './group'
 import { buildDraft, buildDrafts, defaultFieldChoice, type FieldChoice } from './toCases'
 import { looksSensitive } from './sensitive'
 
@@ -50,6 +50,14 @@ describe('Folien zusammenfassen (#44)', () => {
     expect(titleKey('Fall 3 (2)')).toBe('fall 3')
     expect(titleKey('Fall 3 2/3')).toBe('fall 3')
     expect(titleKey('Fall 4')).toBe('fall 4')
+  })
+
+  it('gleicher Titel auch mit Zusatz nach dem Doppelpunkt', () => {
+    expect(sameTitle('Fall 1: Glioblastom', 'Fall 1 (Forts.)')).toBe(true)
+    expect(sameTitle('Fall 1 – Glioblastom', 'Fall 1')).toBe(true)
+    expect(sameTitle('Glioblastom: A', 'Glioblastom: B')).toBe(false)
+    expect(sameTitle('Fall 1', 'Fall 10')).toBe(false)
+    expect(sameTitle('', '')).toBe(false)
   })
 
   it('Anfangszustand je Art und Gruppen daraus', () => {

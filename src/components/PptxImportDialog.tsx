@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldDef, TagGroup } from '@/lib/types'
 import { cleanFilename } from '@/lib/image'
-import { orderedFields } from '@/lib/fields'
+import { cleanFieldValues, orderedFields } from '@/lib/fields'
+import { buildItem } from '@/lib/caseMedia'
+import { mediaService } from '@/lib/persistence/mediaService'
+import type { MediaItem } from '@/lib/types'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import { formatBytes } from '@/lib/stack/limits'
 import { readMedia, readPresentation, type PptxDeck, type PptxReadError } from '@/lib/pptx/read'
@@ -12,7 +15,7 @@ import {
   isEmptySlide,
   type GroupMode,
 } from '@/lib/pptx/group'
-import { buildDrafts, defaultFieldChoice, type FieldChoice } from '@/lib/pptx/toCases'
+import { buildDrafts, defaultFieldChoice, type CaseDraft, type FieldChoice } from '@/lib/pptx/toCases'
 import {
   draftAllowed,
   importSummary,
@@ -20,7 +23,8 @@ import {
   isImageOn,
   type TextOnlyMode,
 } from '@/lib/pptx/selection'
-import { makeThumbs, type Thumb } from '@/lib/pptx/thumbs'
+import { imageBlob, makeThumbs, type Thumb } from '@/lib/pptx/thumbs'
+import { canvasToBlob, needsRender, renderImage } from '@/lib/pptx/render'
 import { PPTX_MAX_BYTES, PPTX_WARN_BYTES } from '@/lib/pptx/limits'
 import { useT, useLocale } from '@/i18n/useT'
 import { useReadableText } from '@/hooks/useReadableText'
@@ -192,12 +196,65 @@ export function PptxImportDialog({
     totals.empty && t('pptx.skip.empty', { n: totals.empty }),
   ].filter(Boolean)
 
-  // ── Import (Schritt 4) ───────────────────────────────────────────────────
+  // ── Importieren ──────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<{ n: number; total: number } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const cancelRef = useRef(false)
+
+  /** Ein Fall: Bilder zeichnen bzw. Original übernehmen und ablegen. */
+  const buildCase = async (d: CaseDraft): Promise<NewCaseInput> => {
+    const items: MediaItem[] = []
+    const hashes = new Set<string>()
+    for (const im of d.images) {
+      if (!isImageOn(im.key, im.image.path, imageOverrides, frequent)) continue
+      const bytes = mediaRef.current.get(im.image.path)
+      if (!bytes) continue
+      const original = imageBlob(bytes, im.image.mime)
+      const blob = needsRender(im.image)
+        ? await canvasToBlob((await renderImage(original, im.image)).canvas, 'image/png')
+        : original
+      const stored = await mediaService.put(blob)
+      if (hashes.has(stored.hash)) continue
+      hashes.add(stored.hash)
+      items.push(buildItem({ kind: 'image', media: stored.hash, mime: stored.mime }))
+    }
+    const tags: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(groupValues)) if (v.length) tags[k] = v
+    return {
+      title: (titles[d.key] ?? d.title).trim() || d.title,
+      fields: cleanFieldValues(d.fields),
+      items,
+      groupValues: tags,
+      freeTags: fileTag ? [fileName] : [],
+      fileModified: file.lastModified || undefined,
+    }
+  }
+
   const doImport = async () => {
     if (busy || tooMany || summary.cases === 0) return
+    const chosen = drafts.filter((d) => isDraftSelected(d, caseOverrides, textOnly))
     setBusy(true)
-    onImport({ cases: [] })
+    setFailed(false)
+    cancelRef.current = false
+    try {
+      const cases: NewCaseInput[] = []
+      for (let i = 0; i < chosen.length; i++) {
+        if (cancelRef.current) {
+          setBusy(false)
+          setProgress(null)
+          return
+        }
+        setProgress({ n: i + 1, total: chosen.length })
+        cases.push(await buildCase(chosen[i]))
+      }
+      onImport({ cases })
+      onClose()
+    } catch {
+      setFailed(true)
+      setBusy(false)
+      setProgress(null)
+    }
   }
 
   const dirty = useDraftDirty({ mode, joins, choice, textOnly, groupValues, fileTag, caseOverrides, imageOverrides, titles })
@@ -243,7 +300,7 @@ export function PptxImportDialog({
       maxWidth={920}
       footer={
         <>
-          <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
+          <ModalButton onClick={busy ? () => (cancelRef.current = true) : onClose}>{t('common.cancel')}</ModalButton>
           <ModalButton
             variant="primary"
             muted={!check.checked}
@@ -478,6 +535,12 @@ export function PptxImportDialog({
                 {t('pptx.check')}
               </RequiredCheckbox>
               <p className="text-text-muted text-[12px] leading-relaxed">{t('pptx.checkHint')}</p>
+              {progress && (
+                <p className="text-text text-[13px]" role="status">
+                  {t('pptx.importing', { n: progress.n, total: progress.total })}
+                </p>
+              )}
+              {failed && <p className="text-danger text-[13px]">{t('pptx.failed')}</p>}
             </div>
           </>
         )}

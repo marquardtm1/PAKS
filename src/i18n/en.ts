@@ -515,6 +515,7 @@ export const en: Record<MessageKey, string | null> = {
   'app.dropFilesHere': 'Drop files here',
   'app.dropFilesHint': 'One image or video → new case · several images → import',
   'app.dropRejected': 'Only image and video files can be dropped.',
+  'app.dropPresentationsOneByOne': null,
   'app.dropVideosOneByOne': 'Please drop videos one at a time — the import only accepts images.',
   'app.dropSkippedOne': '1 file skipped — you can drop images and videos, videos one at a time.',
   'app.dropSkippedOther': '{count} files skipped — you can drop images and videos, videos one at a time.',

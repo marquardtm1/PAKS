@@ -12,7 +12,7 @@
 import type { FieldDef } from '@/lib/types'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID, orderedFields } from '@/lib/fields'
 import { practiceRoleOf } from '@/lib/practice/roles'
-import { titleKey, type GroupMode } from './group'
+import { sameTitle, type GroupMode } from './group'
 import type { PptxImage, PptxSlide, PptxVideo } from './read'
 import { looksSensitive } from './sensitive'
 
@@ -109,9 +109,7 @@ export function buildDraft(
   let titleFallback = false
   // Texte je Folie; Titel weiterer Folien, die vom Falltitel abweichen (ohne
   // Fortsetzungs-Zusatz verglichen), als erste Zeile.
-  const caseKey = titleKey(title)
-  const slideText = (s: PptxSlide) =>
-    join([s.title && titleKey(s.title) !== caseKey ? s.title : '', ...s.texts])
+  const slideText = (s: PptxSlide) => join([s.title && !sameTitle(s.title, title) && s.title !== title ? s.title : '', ...s.texts])
   let questionText = question ? slideText(question) : ''
   let mainText = join(answers.map(slideText))
   if (!title) {

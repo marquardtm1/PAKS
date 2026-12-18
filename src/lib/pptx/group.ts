@@ -30,15 +30,29 @@ export function titleKey(title: string): string {
     .trim()
 }
 
+/** Teil vor dem ersten „:“, „ – “ oder „ - “ (sonst der ganze Schlüssel). */
+const headOf = (key: string) => key.split(/:|\s[–—-]\s/u)[0].trim()
+
+/**
+ * Gleicher Titel? Gleiche Schlüssel, oder ein Titel ohne Zusatz entspricht dem
+ * Teil vor dem Doppelpunkt des anderen („Fall 1“ und „Fall 1: Glioblastom“).
+ * Zwei Titel mit verschiedenen Zusätzen („Glioblastom: A“, „Glioblastom: B“)
+ * gelten nicht als gleich.
+ */
+export function sameTitle(a: string, b: string): boolean {
+  const ka = titleKey(a)
+  const kb = titleKey(b)
+  if (!ka || !kb) return false
+  return ka === kb || ka === headOf(kb) || kb === headOf(ka)
+}
+
 /** Anfangszustand der Schalter je Art (Länge n − 1). */
 export function initialJoins(slides: readonly PptxSlide[], mode: GroupMode): boolean[] {
   const joins: boolean[] = []
   for (let i = 0; i < slides.length - 1; i++) {
     if (mode === 'pairs') joins.push(i % 2 === 0)
-    else if (mode === 'sameTitle') {
-      const a = titleKey(slides[i].title)
-      joins.push(!!a && a === titleKey(slides[i + 1].title))
-    } else joins.push(false)
+    else if (mode === 'sameTitle') joins.push(sameTitle(slides[i].title, slides[i + 1].title))
+    else joins.push(false)
   }
   return joins
 }

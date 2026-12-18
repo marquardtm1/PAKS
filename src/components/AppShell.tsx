@@ -38,6 +38,7 @@ import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
+import { PptxImportDialog } from './PptxImportDialog'
 import {
   StackImportDialog,
   type StackImportResult,
@@ -125,6 +126,8 @@ export function AppShell() {
   const [importOpen, setImportOpen] = useState(false)
   // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
   const [importFiles, setImportFiles] = useState<File[]>([])
+  // PowerPoint-Import (#44): gewählte Präsentation.
+  const [pptxFile, setPptxFile] = useState<File | null>(null)
   // Stapel-Import (#41): Dateien aus „Importieren …“ bzw. aus dem Eingang.
   const [stackSource, setStackSource] = useState<StackSource | null>(null)
   const [inboxStack, setInboxStack] = useState<{ jobId: string; source: StackSource } | null>(null)
@@ -389,6 +392,18 @@ export function AppShell() {
   // Formular, mehrere Bilder → Import-Dialog, sonst Hinweis.
   const handleWindowFiles = (files: File[]) => {
     const plan = planFileDrop(files)
+    if (plan.kind === 'legacyPresentation') {
+      notify(t('pptx.error.legacy'), 'warning')
+      return
+    }
+    if (plan.kind === 'presentationsOneByOne') {
+      notify(t('app.dropPresentationsOneByOne'), 'warning')
+      return
+    }
+    if (plan.kind === 'presentation') {
+      withAddCase(() => setPptxFile(plan.file))
+      return
+    }
     if (plan.kind === 'reject') {
       notify(t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'), 'warning')
       return
@@ -903,6 +918,17 @@ export function AppShell() {
             setImportOpen(false)
             setImportFiles([])
           }}
+        />
+      )}
+
+      {pptxFile && (
+        <PptxImportDialog
+          file={pptxFile}
+          fieldDefs={snapshot.fieldDefs}
+          tagGroups={snapshot.tagGroups}
+          remaining={caseLimit.remaining}
+          onImport={(r) => handleBatchImport(r.cases)}
+          onClose={() => setPptxFile(null)}
         />
       )}
 
