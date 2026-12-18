@@ -447,6 +447,15 @@ Textfälle (Kachel, Großansicht, Übung) in der Darstellung einstellbar machen:
 - **Schriftgröße**, **Schriftfarbe**, **Hintergrund**, **Innenabstand**.
 - Vor dem Bauen klären: global in den Einstellungen (Tab Darstellung) oder je Fall; Zusammenspiel mit Hell/Dunkel (Farben je Modus?); Kachel-Vorschau mit denselben Werten.
 
+### 44. PowerPoint-Import (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach der Diashow #36)
+Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.pptx ist ein ZIP mit XML; kein Backend, Lokal-only bleibt). Erweitert bzw. ersetzt den PPTX-Weg aus #4 (dort nur Rohbilder ohne Text).
+- **Je Folie ein Fall:** Bilder der Folie als **Serien** (`Case.items`); in PowerPoint gesetzte **Zuschnitte übernehmen** (Bild-Ausschnitt der Folie, nicht das ganze eingebettete Original). **Folientitel → Falltitel**, übriger Folientext und **Sprechernotizen in Felder** (Zuordnung im Dialog wählbar). **Eingebettete Videos** als Video-Serien.
+- **Option „Folienpaare als Frage und Antwort“:** Folie mit unkommentiertem Bild + folgende Folie mit Pfeilen und Diagnose ergeben **einen** Fall mit Frage und Lösung (Bild der ersten Folie als Frage, Text/Bild der zweiten als Auflösung; passt zu den Übungs-Rollen der Felder).
+- **Keine Markierungen aus PowerPoint:** in PowerPoint gezeichnete Pfeile und Kreise werden **keine** PAKS-Markierungen (bleiben Teil des Folienbilds bzw. entfallen).
+- **Alte .ppt-Dateien** (Binärformat): nicht lesbar → Hinweis „Bitte in PowerPoint als .pptx speichern“.
+- **Datenschutz:** der **Zuschnitt-Dialog** (`CropEditor`, wie beim Stapel-Import #41) gehört in diesen Import, weil Bilder aus Präsentationen oft noch **PACS-Beschriftungen** (Name, Geburtsdatum, ID) enthalten; Pflicht-Häkchen „enthält keine Patientendaten“; abgelegt wird nur der Ausschnitt.
+- Gemeinsamer Ablauf wie #4: Vorschau aller Folien, ab-/auswählen, Kategorien für den ganzen Import vorbelegen, Fall-Grenze des Tarifs beachten.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
@@ -474,6 +483,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask` (Cine-Vorschlag siehe #41): Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
+- **Nach der Diashow (#36):** PowerPoint-Import #44.
 
 ## Pakete-Merge-Checkliste — ✅ ERLEDIGT (Pakete seit 2026-12-15 auf master)
 
