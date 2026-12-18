@@ -144,7 +144,7 @@ Ordner mit bereits benannten, getaggten Screenshots auf einmal einlesen. Dateina
 - Datenschutzhinweis beim Export: „Stelle sicher, dass keine Patientendaten enthalten sind"
 
 ### 4. Batch-Import: PDF & PPTX (mehrere Folien auf einmal) — 🟡 PPTX ERLEDIGT (#44), PDF offen
-> **Stand:** Der PPTX-Weg ist durch den PowerPoint-Import #44 ersetzt (ganze Folien mit Text, Notizen, Zuschnitten und Videos statt Rohbildern). Offen: PDF-Import (Weg A).
+> **Stand:** Der PPTX-Weg ist durch den PowerPoint-Import #44 ersetzt (ganze Folien mit Text, Notizen, Zuschnitten und Videos statt Rohbildern). Offen: PDF-Import (Weg A) für ein PDF allein; pdf.js steckt seit „Folie als Ganzes“ (#44) schon in PAKS, dort nur zusammen mit der .pptx.
 Senkt die Migrations-Hürde für Radiologen, die ihre Fälle bereits in PowerPoint sammeln. Beide Wege laufen **vollständig client-side** (kein Backend, Lokal-only bleibt gewahrt).
 
 **Weg A – PDF-Import (Primärweg, empfohlen):**
@@ -469,7 +469,11 @@ Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.
 - **Einstiege:** .pptx ins Fenster ziehen · „Importieren …“ (Auswahl und Ablegen; .pptx/.ppsx/.pptm) · **Eingang** (#40; danach Rückfrage, ob die Präsentation gelöscht wird, vorgewählt, nicht rückgängig machbar). Mehrere Präsentationen → einzeln ablegen.
 - **Grenzen:** Hinweis ab 200 MB, abgelehnt ab 1 GB (`lib/pptx/limits.ts`). **Alte .ppt/.pps/.pot** und kennwortgeschützte Dateien (beide OLE) → Hinweis „in PowerPoint ohne Kennwort als .pptx speichern“; Vorlagen (.potx) abgelehnt.
 - **Kontrast** im Browser gemessen: Dialog, Einzelansicht und Zuschnitt hell und dunkel ab 5,09:1 (abgewählte Karten gestrichelt statt mit `opacity`).
-- **Offen:** Test mit einer echten, anonymisierten Präsentation (Nutzer legt sie unter `Documents/PAKS-Testdaten` ab).
+- **Folie als Ganzes (2026-12-18, Entscheidungen Nutzer):** Wahl **„Übernehmen als“** Einzelne Bilder (wie oben) · **Bildtafel** · **Ganze Folie (aus einem PDF)**; bei Tafel und Folie Häkchen „Einzelne Bilder als weitere Serien (volle Auflösung)“ (Tafel/Folie ist die erste Serie und die Kachel). Code `lib/pptx/pictures.ts` (Serien je Fall), `board.ts`, `pdfMatch.ts` (rein, getestet), `pdf.ts` (Browser).
+  - **Bildtafel:** die gewählten Bilder einer Folie mit Lage, Größe, Zuschnitt, Drehung, Spiegelung und Stapelreihenfolge aus PowerPoint, nur der Bereich um die Bilder plus kleiner Rand, **schwarzer** Hintergrund, so groß, dass das schärfste Bild in voller Auflösung erscheint, **höchstens 4000 px** an der langen Kante, PNG. Abgewählte Bilder (Logos) fehlen auch auf der Tafel; Folien mit nur einem Bild bekommen das Bild selbst. Ohne Text, Pfeile, Rahmen.
+  - **Ganze Folie:** der Browser kann Folien nicht zeichnen, daher „PDF dazu wählen …“ (Hinweis „Datei → Exportieren → PDF erstellen“). **pdf.js** (`pdfjs-dist`, Apache-2.0) wird erst beim Wählen geladen (eigener Teil des Builds, ~150 KB gz, plus Worker; lokal, ohne CMaps/Schriften aus dem Netz). Zuordnung: Seiten = sichtbare Folien (ausgeblendete fehlen, üblich) oder = alle Folien; sonst **gesperrt mit Grund** (beide Zahlen), ebenso bei anderem Seitenformat (Notizenseiten, Handzettel); fehlender Folientitel im Seitentext → Warnung mit Foliennummern. Folienbild 2000–4000 px nach dem schärfsten Bild, PNG. **Folien ohne Bild** werden zum Bild, ihr Text kommt zusätzlich ins Feld; ausgeblendete Folien ohne Seite behalten ihre Einzelbilder.
+  - Tafel und Folie sind in Karte („Tafel“/„Folie“) und Einzelansicht Bilder wie die anderen: zuschneidbar, „Für alle Bilder dieser Größe“ (Folien gelten alle als gleich groß, z. B. Fußzeile weg). Prüf-Häkchen nennt dann auch die **Folienbilder**. Kontrast hell ab 5,80:1, dunkel ab 6,04:1.
+- **Offen:** Test mit einer echten, anonymisierten Präsentation (Nutzer legt sie unter `Documents/PAKS-Testdaten` ab), auch mit PDF.
 
 ### 45. PowerPoint-Export (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach dem Import #44)
 Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJS**; kein Backend). **Plus-Funktion** (neuer Eintrag in `FEATURE_MIN_RANK`, `lib/plan/features.ts`).
@@ -526,7 +530,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask` : Übungsart „Befund finden" (Detektion), Quiz #11.
-- **Auf `beta` (2026-12-18), Nutzertest offen:** PowerPoint-Import #44, Schritte 1–8, je ein Commit (neue Entwicklungs-Abhängigkeit `@xmldom/xmldom`, nur Tests).
+- **Auf `beta` (2026-12-18), Nutzertest offen:** PowerPoint-Import #44, Schritte 1–8, je ein Commit (neue Entwicklungs-Abhängigkeit `@xmldom/xmldom`, nur Tests); danach „Folie als Ganzes“ (Bildtafel, ganze Folie aus PDF), Schritte 1–5 (neue Abhängigkeit `pdfjs-dist`, nachgeladen).
 - **Als Nächstes:** PowerPoint-Export #45 (Tarif dort entscheiden).
 
 ## Pakete-Merge-Checkliste — ✅ ERLEDIGT (Pakete seit 2026-12-15 auf master)
