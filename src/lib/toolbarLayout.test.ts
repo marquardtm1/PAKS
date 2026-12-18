@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { nextToolbarLevel, TOOLBAR_MAX_LEVEL, toolbarLayout } from './toolbarLayout'
 
+const KEYS = ['showSubtitle', 'secondaryLabels', 'groupLabels', 'feedbackInline', 'storageLabel'] as const
+
 describe('Symbolleiste je Stufe', () => {
   it('Stufe 0: alles sichtbar, nichts im Überlauf', () => {
     expect(toolbarLayout(0)).toEqual({
       showSubtitle: true,
+      secondaryLabels: true,
       groupLabels: true,
       feedbackInline: true,
       storageLabel: true,
@@ -12,21 +15,20 @@ describe('Symbolleiste je Stufe', () => {
     })
   })
 
-  it('Stufen in fester Reihenfolge; der Speicherstand verliert sein Wort erst spät', () => {
-    expect(toolbarLayout(1)).toMatchObject({ showSubtitle: false, groupLabels: true })
-    expect(toolbarLayout(2)).toMatchObject({ groupLabels: false, feedbackInline: true, storageLabel: true })
-    expect(toolbarLayout(3)).toMatchObject({ feedbackInline: false, storageLabel: true })
-    expect(toolbarLayout(4)).toMatchObject({ storageLabel: false, overflow: false })
-    expect(toolbarLayout(5)).toMatchObject({ overflow: true })
+  it('Stufen in der freigegebenen Reihenfolge', () => {
+    expect(toolbarLayout(1)).toMatchObject({ showSubtitle: false, secondaryLabels: true })
+    expect(toolbarLayout(2)).toMatchObject({ secondaryLabels: false, groupLabels: true })
+    expect(toolbarLayout(3)).toMatchObject({ groupLabels: false, feedbackInline: true })
+    expect(toolbarLayout(4)).toMatchObject({ feedbackInline: false, storageLabel: true })
+    expect(toolbarLayout(5)).toMatchObject({ storageLabel: false, overflow: false })
+    expect(toolbarLayout(6)).toMatchObject({ overflow: true })
   })
 
   it('höhere Stufe: nichts taucht wieder auf', () => {
     let prev = toolbarLayout(0)
     for (let level = 1; level <= TOOLBAR_MAX_LEVEL; level++) {
       const cur = toolbarLayout(level)
-      for (const key of ['showSubtitle', 'groupLabels', 'feedbackInline', 'storageLabel'] as const) {
-        if (!prev[key]) expect(cur[key]).toBe(false)
-      }
+      for (const key of KEYS) if (!prev[key]) expect(cur[key]).toBe(false)
       if (prev.overflow) expect(cur.overflow).toBe(true)
       prev = cur
     }

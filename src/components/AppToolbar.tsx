@@ -14,7 +14,7 @@ import { StorageMenu } from './toolbar/StorageMenu'
 import { AccountMenu } from './toolbar/AccountMenu'
 import { BetaBadge, FeedbackButton } from './BetaBadge'
 import { LockBadge } from './PlanLock'
-import { MenuButton, SplitButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
+import { MenuButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
 import {
   DuplicateIcon,
   GearIcon,
@@ -37,14 +37,14 @@ import {
 // =============================================================================
 // Symbolleiste (ersetzt die frühere Kopfzeile)
 // =============================================================================
-// Eine Zeile, wenig Höhe: links die Wortmarke mit Auflösung (Pflicht zur
+// Eine Zeile, fest 56 px hoch: links die Wortmarke mit Auflösung (Pflicht zur
 // Abgrenzung von gleichnamigen Apps) und Beta-Abzeichen, dann die Gruppen
-// Fälle · Lernen · Pakete, rechts Sicherung, Feedback, Konto und ⚙. Jede Gruppe ist ein
-// geteilter Knopf (häufigster Befehl + ▾) oder ein Menüknopf. Gesperrte
-// Einträge bleiben sichtbar; der Klick öffnet den Sperr-Hinweis.
-// Schmale Fenster: Stufen in lib/toolbarLayout.ts (Auflösung → Wörter →
-// Feedback → Text des Speicherstands → Pakete und Rückgängig ins Menü „⋯“),
-// gemessen statt an festen Breiten; die Leiste bricht nie um.
+// Fälle (＋ Fall · Importieren · ▾ Eingang/Duplikate) und Lernen (Üben ·
+// Diashow) mit kleiner Überschrift, das Menü Pakete und Rückgängig; rechts
+// Sicherung, Feedback, Konto und ⚙. Häufige Befehle stehen direkt da, seltene
+// im Menü. Gesperrte Einträge bleiben sichtbar; der Klick öffnet den
+// Sperr-Hinweis. Schmale Fenster: Stufen in lib/toolbarLayout.ts, gemessen
+// statt an festen Breiten; die Leiste bricht nie um und springt nicht.
 
 export interface AppToolbarProps {
   onAddCase: () => void
@@ -195,43 +195,29 @@ export function AppToolbar(props: AppToolbarProps) {
     return () => document.removeEventListener('keydown', onKey)
   }, [enabled])
 
-  const caseItems: MenuEntry[] = [
-    { kind: 'item', id: 'add', label: t('sidebar.addCase'), icon: <PlusIcon size={15} />, shortcut: 'N', onSelect: props.onAddCase },
-    { kind: 'item', id: 'import', label: t('toolbar.import'), icon: <ImportIcon size={15} />, shortcut: 'I', onSelect: props.onImport },
-  ]
+  // ▾ der Gruppe Fälle: nur die selteneren Befehle (Fall und Importieren stehen direkt da).
+  const caseItems: MenuEntry[] = []
   if (props.inboxCount !== null && props.inboxCount > 0) {
-    caseItems.push({
-      kind: 'item',
-      id: 'inbox',
-      label: t('inbox.sidebar'),
-      title: t('inbox.sidebarTitle'),
-      icon: <InboxIcon size={15} />,
-      badge: <CountBadge>{props.inboxCount}</CountBadge>,
-      onSelect: props.onOpenInbox,
-    })
+    caseItems.push(
+      {
+        kind: 'item',
+        id: 'inbox',
+        label: t('inbox.sidebar'),
+        title: t('inbox.sidebarTitle'),
+        icon: <InboxIcon size={15} />,
+        badge: <CountBadge>{props.inboxCount}</CountBadge>,
+        onSelect: props.onOpenInbox,
+      },
+      { kind: 'separator', id: 'sep' },
+    )
   }
-  caseItems.push(
-    { kind: 'separator', id: 'sep' },
-    {
-      kind: 'item',
-      id: 'duplicates',
-      label: t('sidebar.duplicates'),
-      icon: <DuplicateIcon size={15} />,
-      onSelect: props.onFindDuplicates,
-    },
-  )
-
-  const learnItems: MenuEntry[] = [
-    {
-      kind: 'item',
-      id: 'practice',
-      label: t('toolbar.practiceStart'),
-      icon: <PracticeIcon size={15} />,
-      shortcut: 'U',
-      onSelect: props.onPractice,
-    },
-    { kind: 'item', id: 'slideshow', label: t('toolbar.slideshow'), icon: <PlayIcon size={15} />, shortcut: 'D', onSelect: props.onSlideshow },
-  ]
+  caseItems.push({
+    kind: 'item',
+    id: 'duplicates',
+    label: t('sidebar.duplicates'),
+    icon: <DuplicateIcon size={15} />,
+    onSelect: props.onFindDuplicates,
+  })
 
   const packageItems: MenuEntry[] = [
     {
@@ -325,59 +311,77 @@ export function AppToolbar(props: AppToolbarProps) {
     },
   ]
 
+  const secondary = labels && layout.secondaryLabels
+  const inbox = props.inboxCount !== null && props.inboxCount > 0 ? props.inboxCount : null
+
   return (
     <header
       ref={headerRef}
       aria-label={t('toolbar.label')}
-      className="bg-surface border-border relative z-30 flex shrink-0 items-center gap-1 border-b px-4 py-1.5"
+      className="bg-surface border-border relative z-30 flex h-14 shrink-0 items-end gap-1 border-b px-4 pb-[6px]"
     >
       {/* Wortmarke: Kurzform groß + Auflösung daneben, alles in einer Zeile. */}
-      <div className="mr-3 flex items-baseline gap-2.5 whitespace-nowrap">
-        <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
-          PA<span className="text-text-muted font-semibold">KS</span>
-        </span>
-        {layout.showSubtitle && (
-          <>
-            <span aria-hidden="true" className="border-border h-4 self-center border-l" />
-            <span className="text-text-muted text-[13px] leading-none">{t('header.subtitle')}</span>
-          </>
-        )}
-        <BetaBadge />
+      <div className="mr-3 flex h-[30px] items-center whitespace-nowrap">
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
+            PA<span className="text-text-muted font-semibold">KS</span>
+          </span>
+          {layout.showSubtitle && (
+            <>
+              <span aria-hidden="true" className="border-border h-4 self-center border-l" />
+              <span className="text-text-muted text-[13px] leading-none">{t('header.subtitle')}</span>
+            </>
+          )}
+          <BetaBadge />
+        </div>
       </div>
 
-      <SplitButton
-        icon={<PlusIcon />}
-        label={t('toolbar.addCaseShort')}
-        showLabel={labels}
-        title={t('toolbar.addCaseTitle')}
-        onClick={props.onAddCase}
-        badge={
-          props.inboxCount !== null && props.inboxCount > 0 ? (
-            <CountBadge title={t('inbox.sidebarTitle')}>{props.inboxCount}</CountBadge>
-          ) : undefined
-        }
-        menuLabel={t('toolbar.casesMenu')}
-        items={caseItems}
-      />
-      <SplitButton
-        icon={<PracticeIcon />}
-        label={t('practice.sidebar')}
-        showLabel={labels}
-        title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('toolbar.practiceTitle')}
-        onClick={props.onPractice}
-        badge={
-          counts ? (
-            <span className="text-text-muted text-[11px] tabular-nums">
-              {t(labels ? 'practice.sidebarCount' : 'toolbar.practiceCountShort', {
-                due: counts.due,
-                fresh: counts.fresh,
-              })}
-            </span>
-          ) : undefined
-        }
-        menuLabel={t('toolbar.learnMenu')}
-        items={learnItems}
-      />
+      <ToolbarGroup heading={t('toolbar.casesMenu')} showHeading={labels}>
+        <ToolbarButton
+          icon={<PlusIcon />}
+          label={t('toolbar.addCaseShort')}
+          showLabel={labels}
+          title={t('toolbar.addCaseTitle')}
+          onClick={props.onAddCase}
+        />
+        <ToolbarButton
+          icon={<ImportIcon />}
+          label={t('toolbar.importShort')}
+          showLabel={secondary}
+          title={t('toolbar.importTitle')}
+          onClick={props.onImport}
+          badge={inbox !== null ? <CountBadge title={t('inbox.sidebarTitle')}>{inbox}</CountBadge> : undefined}
+        />
+        <MenuButton label={t('toolbar.casesMore')} showLabel={false} items={caseItems} />
+      </ToolbarGroup>
+
+      <ToolbarGroup heading={t('toolbar.learnMenu')} showHeading={labels}>
+        <ToolbarButton
+          icon={<PracticeIcon />}
+          label={t('practice.sidebar')}
+          showLabel={labels}
+          title={counts ? t('practice.sidebarTitle', { due: counts.due, fresh: counts.fresh }) : t('toolbar.practiceTitle')}
+          onClick={props.onPractice}
+          badge={
+            counts ? (
+              <span className="text-text-muted text-[11px] tabular-nums">
+                {t(labels ? 'practice.sidebarCount' : 'toolbar.practiceCountShort', {
+                  due: counts.due,
+                  fresh: counts.fresh,
+                })}
+              </span>
+            ) : undefined
+          }
+        />
+        <ToolbarButton
+          icon={<PlayIcon />}
+          label={t('toolbar.slideshow')}
+          showLabel={secondary}
+          title={t('toolbar.slideshowTitle')}
+          onClick={props.onSlideshow}
+        />
+      </ToolbarGroup>
+
       {layout.overflow ? (
         <MenuButton
           icon={<MoreIcon />}
@@ -389,7 +393,9 @@ export function AppToolbar(props: AppToolbarProps) {
       ) : (
         <>
           <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} showLabel={labels} items={packageItems} />
-          <ToolbarDivider />
+          <div className="flex h-[30px] items-center">
+            <ToolbarDivider />
+          </div>
           <ToolbarButton
             icon={<UndoIcon />}
             label={t('grid.undo')}
@@ -431,6 +437,35 @@ export function AppToolbar(props: AppToolbarProps) {
 
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </header>
+  )
+}
+
+/**
+ * Gruppe der Leiste: kleine Überschrift über den Knöpfen. Ohne Überschrift
+ * (schmales Fenster) bleibt ihr Platz frei, damit die Leiste nicht springt.
+ */
+function ToolbarGroup({
+  heading,
+  showHeading,
+  children,
+}: {
+  heading: string
+  showHeading: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div role="group" aria-label={heading} className="flex shrink-0 flex-col">
+      <span
+        aria-hidden="true"
+        className={[
+          'text-text-muted h-[14px] px-2 text-[10px] leading-[14px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase',
+          showHeading ? '' : 'invisible',
+        ].join(' ')}
+      >
+        {heading}
+      </span>
+      <div className="flex items-center">{children}</div>
+    </div>
   )
 }
 

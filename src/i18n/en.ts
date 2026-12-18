@@ -437,6 +437,10 @@ export const en: Record<MessageKey, string | null> = {
   'toolbar.practiceCountShort': null,
   'toolbar.addCaseTitle': null,
   'toolbar.practiceTitle': null,
+  'toolbar.importShort': null,
+  'toolbar.importTitle': null,
+  'toolbar.slideshowTitle': null,
+  'toolbar.casesMore': null,
   'toolbar.saveShortcut': null,
   'sidebar.searchTitle': null,
 

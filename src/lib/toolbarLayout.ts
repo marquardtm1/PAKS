@@ -1,22 +1,25 @@
 // =============================================================================
 // Symbolleiste: was bei welcher Stufe sichtbar bleibt
 // =============================================================================
-// Die Leiste bleibt immer einzeilig. Passt sie nicht, fällt stufenweise weg:
+// Die Leiste ist immer einzeilig und fest 56 px hoch (Gruppenüberschrift über
+// den Knöpfen; fällt sie weg, bleibt ihr Platz, damit nichts springt). Passt
+// der Inhalt nicht, fällt stufenweise weg (freigegebene Skizze 2026-12-18):
 //   1. die Auflösung der Wortmarke („Personal Archive & Knowledge System“),
-//   2. die Wörter an den Gruppenknöpfen (dann nur Symbole mit Tooltip),
-//   3. der Knopf „Feedback“ (wandert ins Menü ⚙),
-//   4. der Kurztext des Speicherstands („Nur im Browser“, „Synchronisiert“) —
+//   2. die Wörter der selteneren Knöpfe je Gruppe (Importieren, Diashow),
+//   3. alle Gruppenwörter samt Gruppenüberschriften (nur Symbole mit Tooltip),
+//   4. der Knopf „Feedback“ (wandert ins Menü ⚙),
+//   5. der Kurztext des Speicherstands („Nur im Browser“, „Synchronisiert“) —
 //      bewusst spät, weil er sagt, wo die Daten liegen,
-//   5. Pakete sowie Rückgängig/Wiederherstellen (wandern ins Menü „⋯“).
+//   6. Pakete sowie Rückgängig/Wiederherstellen (wandern ins Menü „⋯“).
 // Welche Stufe gilt, misst die Leiste selbst (AppToolbar): sie beginnt bei
 // Stufe 0 und geht so lange eine Stufe weiter, bis der Inhalt hineinpasst.
-// Feste Breiten taugten nicht: Zähler, Kontoknopf und Sprache ändern die
-// Breite, und die Leiste lief über, bevor die nächste Stufe griff.
 
 export interface ToolbarLayout {
   /** Auflösung der Wortmarke neben „PAKS“. */
   showSubtitle: boolean
-  /** Wörter an den Gruppenknöpfen. */
+  /** Wörter der selteneren Knöpfe je Gruppe (Importieren, Diashow). */
+  secondaryLabels: boolean
+  /** Wörter der Gruppenknöpfe und die Gruppenüberschriften. */
   groupLabels: boolean
   /** „Feedback“ als eigener Knopf (sonst im Menü ⚙). */
   feedbackInline: boolean
@@ -27,15 +30,16 @@ export interface ToolbarLayout {
 }
 
 /** Höchste Stufe (alles Wegfallende ist weg). */
-export const TOOLBAR_MAX_LEVEL = 5
+export const TOOLBAR_MAX_LEVEL = 6
 
 export function toolbarLayout(level: number): ToolbarLayout {
   return {
     showSubtitle: level < 1,
-    groupLabels: level < 2,
-    feedbackInline: level < 3,
-    storageLabel: level < 4,
-    overflow: level >= 5,
+    secondaryLabels: level < 2,
+    groupLabels: level < 3,
+    feedbackInline: level < 4,
+    storageLabel: level < 5,
+    overflow: level >= 6,
   }
 }
 

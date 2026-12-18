@@ -469,6 +469,10 @@ export const de = {
   'toolbar.practiceCountShort': '{due} · {fresh}',
   'toolbar.addCaseTitle': 'Fall hinzufügen (N)',
   'toolbar.practiceTitle': 'Üben (U)',
+  'toolbar.importShort': 'Importieren',
+  'toolbar.importTitle': 'Bilder oder Videos importieren … (I)',
+  'toolbar.slideshowTitle': 'Diashow (D)',
+  'toolbar.casesMore': 'Weitere Befehle für Fälle',
   'toolbar.saveShortcut': 'Strg+S',
   'sidebar.searchTitle': 'Suchen (F oder /)',
 
