@@ -457,6 +457,16 @@ Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.
 - **Datenschutz:** der **Zuschnitt-Dialog** (`CropEditor`, wie beim Stapel-Import #41) gehört in diesen Import, weil Bilder aus Präsentationen oft noch **PACS-Beschriftungen** (Name, Geburtsdatum, ID) enthalten; Pflicht-Häkchen „enthält keine Patientendaten“; abgelegt wird nur der Ausschnitt.
 - Gemeinsamer Ablauf wie #4: Vorschau aller Folien, ab-/auswählen, Kategorien für den ganzen Import vorbelegen, Fall-Grenze des Tarifs beachten.
 
+### 45. PowerPoint-Export (.pptx) im Browser — ❌ OFFEN (Backlog 2026-12-18; einplanen nach dem Import #44)
+Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJS**; kein Backend). **Plus-Funktion** (neuer Eintrag in `FEATURE_MIN_RANK`, `lib/plan/features.ts`).
+- **Auswahl:** markierte Fälle oder aktuelle Ansicht.
+- **Folienaufbau einstellbar:** welche Elemente (Titel, Felder, Kategorien, eigene Notiz) und wohin (Titelzeile, Textfeld neben oder unter dem Bild, Sprechernotizen).
+- **Markierungen** wählbar als **bearbeitbare PowerPoint-Formen** (Pfeil, Ellipse, Rechteck, Text aus den 0..1-Koordinaten) oder **fest ins Bild eingebrannt**.
+- **Option Frage/Lösung:** zwei Folien je Fall, erst ohne, dann mit Markierungen (Gegenstück zu „Folienpaare als Frage und Antwort“ im Import #44).
+- **Stapel:** Schicht wählen (Vorgabe Vorschau-Schicht `cover`); **Videos einbetten**.
+- **Vorlagen:** eigene Folienvorlagen nur eingeschränkt; schlichtes Standard-Design.
+- **Lizenz:** nur **eigene Fälle**. Paket-Fälle sind ausgenommen (AGB C9.1), außer ein Paket erlaubt die Nutzung in Vorträgen ausdrücklich — dann mit **Quellenangabe** (Paketname, Autor, Lizenz). Setzt eine entsprechende Angabe in `PackageMeta` voraus (vor dem Bauen klären). Private Felder und Lernstand gehen nie mit; ob der Export über `stripForSharing()` läuft, beim Bauen festlegen (eigene Präsentation, aber Weitergabe an Publikum).
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
@@ -484,7 +494,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Übersetzung:** Umzug der fest kodierten Texte erledigt (seit 2026-12-16 auf master). Datumsformate folgen der Sprache (`intlLocale` in `lib/dates.ts`). Offen: englische Texte in `en.ts` ergänzen. **Bewusst Deutsch:** die Herkunftsvermerke „(ohne Titel)“/„[aus …]“ beim Zusammenführen von Duplikaten (`lib/duplicates.ts`) — sie werden Falldaten, keine Oberfläche (Entscheidung Nutzer, 2026-12-15).
 - **Vor dem Paketverkauf:** #38 (Bindung an das Konto); Basisbibliothek #7 als Paket.
 - **Lern-Engine erweitern** auf Basis von `PracticeTask` (Cine-Vorschlag siehe #41): Übungsart „Befund finden" (Detektion), Quiz #11, Diashow-Überarbeitung #5/#36.
-- **Nach der Diashow (#36):** PowerPoint-Import #44.
+- **Nach der Diashow (#36):** PowerPoint-Import #44, danach PowerPoint-Export #45.
 
 ## Pakete-Merge-Checkliste — ✅ ERLEDIGT (Pakete seit 2026-12-15 auf master)
 
