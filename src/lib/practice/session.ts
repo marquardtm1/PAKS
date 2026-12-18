@@ -215,12 +215,27 @@ export function answer<A>(
   }
 }
 
+/** Gibt es etwas zurückzunehmen (Aufdecken oder eine Antwort)? */
+export function canUndo(s: SessionState): boolean {
+  return isRevealed(s) || s.answers.length > 0
+}
+
+/** Ist die aktuelle Karte aufgedeckt, aber noch nicht bewertet? */
+function isRevealed(s: SessionState): boolean {
+  return s.phase === 'answer' && s.config.reveal === 'immediate'
+}
+
 /**
- * Letzte Antwort zurücknehmen: Lernstand wiederherstellen, ggf. die erneute
- * Einreihung entfernen und zurück zu diesem Fall (in die Auflösung bzw. bei
- * Auflösung „am Ende" in die Frage). Funktioniert auch aus der Übersicht heraus.
+ * Rückgängig in der Sitzung, Schritt für Schritt: ist die aktuelle Karte
+ * aufgedeckt, aber noch nicht bewertet, zuerst das Aufdecken (zurück in die
+ * Frage; die Dauer läuft weiter). Sonst die letzte Antwort: Lernstand
+ * wiederherstellen, ggf. die erneute Einreihung entfernen und zurück zu
+ * diesem Fall (in die Auflösung bzw. bei Auflösung „am Ende" in die Frage) —
+ * das nächste Rückgängig nimmt dann dessen Aufdecken zurück. Funktioniert
+ * auch aus der Übersicht heraus.
  */
 export function undo(s: SessionState): Step {
+  if (isRevealed(s)) return { state: { ...s, phase: 'question' } }
   const last = s.answers.at(-1)
   if (!last) return { state: s }
   const queue = last.requeued ? s.queue.slice(0, -1) : s.queue

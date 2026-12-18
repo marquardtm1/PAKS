@@ -7,6 +7,7 @@ import { dueAt, isDue, type BoxConfig } from './leitner'
 import {
   answer,
   canAnswer,
+  canUndo,
   currentCaseId,
   finish,
   reveal,
@@ -208,8 +209,10 @@ describe('Wiederholung nicht gewusster Karten wählbar', () => {
     d.reveal()
     d.rate(1)
     expect(d.s.phase).toBe('done')
-    d.undo()
-    d.undo()
+    d.undo() // zweite Antwort
+    d.undo() // deren Aufdecken
+    d.undo() // erste Antwort
+    expect(d.s.queue).toEqual(['a'])
     d.reveal()
     d.rate(1)
     expect(d.s.queue).toEqual(['a', 'a'])
@@ -248,6 +251,8 @@ describe('Rückgängig', () => {
     expect(d.s.phase).toBe('answer')
     expect(d.learning.b).toBeUndefined() // war vorher neu → Eintrag entfernt
     expect(d.learning.a).toBe(afterA)
+    d.undo() // Aufdecken von b
+    expect(d.s.phase).toBe('question')
     d.undo()
     expect(currentCaseId(d.s)).toBe('a')
     expect(d.learning.a).toBeUndefined()
@@ -277,7 +282,8 @@ describe('Rückgängig', () => {
     d.undo()
     expect(d.s.phase).toBe('answer')
     expect(d.s.endedAt).toBeUndefined()
-    d.undo()
+    d.undo() // Aufdecken der Wiederholung
+    d.undo() // erste Antwort
     d.rate(2)
     expect(d.learning.a.box).toBe(2)
   })
@@ -293,6 +299,39 @@ describe('Rückgängig', () => {
     expect(step.change!.next!.box).toBe(1) // Fach 2 → zurück in Fach 1
     expect(step.state.answers[0]).toMatchObject({ boxBefore: 2, boxAfter: 1 })
     expect(undo(step.state).change!.next).toBe(first)
+  })
+})
+
+describe('Rückgängig nimmt auch das Aufdecken zurück', () => {
+  it('erst die letzte Bewertung, dann das Aufdecken, dann die Antwort davor', () => {
+    const d = driver(['a', 'b'])
+    expect(canUndo(d.s)).toBe(false)
+    d.reveal()
+    d.rate(2) // a gewusst
+    d.reveal() // b aufgedeckt
+    expect(canUndo(d.s)).toBe(true)
+    d.undo()
+    expect(currentCaseId(d.s)).toBe('b')
+    expect(d.s.phase).toBe('question')
+    expect(d.learning.a).toBeDefined()
+    d.undo() // Bewertung von a
+    expect(currentCaseId(d.s)).toBe('a')
+    expect(d.s.phase).toBe('answer')
+    expect(d.learning.a).toBeUndefined()
+    d.undo() // Aufdecken von a
+    expect(d.s.phase).toBe('question')
+    expect(canUndo(d.s)).toBe(false)
+  })
+
+  it('Aufdecken zurücknehmen lässt die Dauer weiterlaufen', () => {
+    const d = driver(['a'])
+    d.tick(1000)
+    d.reveal()
+    d.undo()
+    d.tick(1000)
+    d.reveal()
+    d.rate(2)
+    expect(d.s.answers[0].durationMs).toBe(2000)
   })
 })
 

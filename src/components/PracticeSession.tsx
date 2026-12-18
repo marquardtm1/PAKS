@@ -28,6 +28,7 @@ import {
   startSession,
   summarize,
   undo,
+  canUndo,
   willRequeue,
   type LearningChange,
   type SessionConfig,
@@ -121,7 +122,7 @@ export function PracticeSession({
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault()
-        if (session.answers.length > 0) doUndo()
+        if (canUndo(session)) doUndo()
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -224,7 +225,7 @@ export function PracticeSession({
           )}
           <HeaderButton
             onClick={doUndo}
-            disabled={session.answers.length === 0}
+            disabled={!canUndo(session)}
             title={t('practice.session.undoTitle')}
           >
             ↶ {t('practice.session.undo')}
