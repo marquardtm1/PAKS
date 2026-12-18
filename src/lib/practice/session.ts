@@ -11,12 +11,13 @@
  * speichert ihn. Die Sitzung merkt sich den vorherigen Lernstand, damit
  * Rückgängig ihn exakt wiederherstellen kann (eigener Verlauf, nicht das
  * globale Strg+Z). Kategorien mit `repeat` (Selbstbewertung: „Nicht gewusst“)
- * hängen den Fall ans Ende der Sitzung, bis er gewusst ist.
+ * hängen den Fall ans Ende der Sitzung — wie oft, bestimmt `config.repeat`
+ * (gar nicht · einmal · n-mal · bis gewusst).
  *
  * Karteikasten: nur der ERSTE Versuch eines Falls im geplanten Üben bestimmt
  * sein Fach; Wiederholungen in derselben Sitzung werden nur protokolliert.
  */
-import type { LearningState, TaskKind } from '@/lib/types'
+import type { LearningState, PracticeRepeat, TaskKind } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import type { PracticeMode } from './queue'
 import { applyAnswer, boxOf, recordFree, type BoxConfig } from './leitner'
@@ -28,6 +29,38 @@ export interface SessionConfig {
   reveal: RevealTiming
   /** Fächer und Regel bei „Nicht gewusst“ (aus den Einstellungen beim Start). */
   boxes: BoxConfig
+  /** Nicht gewusste Karten wiederholen; fehlt = bis gewusst. */
+  repeat?: RepeatPolicy
+}
+
+/** Wiederholung nicht gewusster Karten in der Sitzung. */
+export interface RepeatPolicy {
+  mode: PracticeRepeat
+  /** Anzahl bei `mode: 'times'`. */
+  times: number
+}
+
+/** Wie oft ein Fall nach „Nicht gewusst“ höchstens wieder ans Ende kommt. */
+export function repeatLimit(policy: RepeatPolicy | undefined): number {
+  switch (policy?.mode ?? 'until') {
+    case 'none':
+      return 0
+    case 'once':
+      return 1
+    case 'times':
+      return Math.max(1, policy?.times ?? 1)
+    case 'until':
+      return Infinity
+  }
+}
+
+/**
+ * Käme der aktuelle Fall nach einer Antwort mit Wiederholung (`repeat`) noch
+ * einmal dran? (Für die Beschriftung der Knöpfe.)
+ */
+export function willRequeue(s: SessionState, caseId: string): boolean {
+  const done = s.answers.filter((a) => a.caseId === caseId && a.requeued).length
+  return done < repeatLimit(s.config.repeat)
 }
 
 export type SessionPhase = 'question' | 'answer' | 'done'
@@ -150,7 +183,7 @@ export function answer<A>(
     ? applyAnswer(previous, evaluation.passed, now, cfg, extra)
     : recordFree(previous, evaluation.passed, now, extra)
 
-  const requeued = !!def?.repeat
+  const requeued = !!def?.repeat && willRequeue(s, caseId)
   const queue = requeued ? [...s.queue, caseId] : s.queue
   const record: SessionAnswer = {
     caseId,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Case, FieldDef, LearningState, PracticeOrder, Settings, TaskKind } from '@/lib/types'
+import type { Case, FieldDef, LearningState, PracticeOrder, PracticeRepeat, Settings, TaskKind } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { useCan, useFeatureGate } from '@/store/planContext'
 import { LockBadge } from './PlanLock'
@@ -7,6 +7,8 @@ import { boxStats, dueCounts, type PracticeMode, type SessionSize } from '@/lib/
 import { boxConfigOf } from '@/lib/practice/leitner'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
 import { Modal, ModalButton } from './Modal'
+import { PracticeRepeatSelect } from './PracticeRepeatSelect'
+import type { RepeatPolicy } from '@/lib/practice/session'
 
 /** Was der Start-Dialog an die Sitzung übergibt. */
 export interface PracticeStart {
@@ -15,6 +17,8 @@ export interface PracticeStart {
   size: SessionSize
   newPerSession: number
   order: PracticeOrder
+  /** Wiederholung nicht gewusster Karten (nur diese Sitzung). */
+  repeat: RepeatPolicy
   task: TaskKind
   reveal: RevealTiming
 }
@@ -71,6 +75,8 @@ export function PracticeStartDialog({
   const [allOfThem, setAllOfThem] = useState(false)
   const [newText, setNewText] = useState(String(settings.practiceNewPerSession))
   const [order, setOrder] = useState<PracticeOrder>(settings.practiceOrder)
+  const [repeatMode, setRepeatMode] = useState<PracticeRepeat>(settings.practiceRepeat)
+  const [repeatTimes, setRepeatTimes] = useState(settings.practiceRepeatTimes)
   const [taskKind, setTaskKind] = useState<TaskKind>('selfRating')
   const task = PRACTICE_TASKS[taskKind]!
   const [reveal, setReveal] = useState<RevealTiming>(task.revealTimings[0])
@@ -124,7 +130,16 @@ export function PracticeStartDialog({
             variant="primary"
             disabled={total === 0 || !inputsValid}
             onClick={() =>
-              onStart({ cases: eligible, mode, size, newPerSession, order, task: taskKind, reveal })
+              onStart({
+                cases: eligible,
+                mode,
+                size,
+                newPerSession,
+                order,
+                repeat: { mode: repeatMode, times: repeatTimes },
+                task: taskKind,
+                reveal,
+              })
             }
           >
             {t('practice.start.go', { n: total })}
@@ -210,6 +225,22 @@ export function PracticeStartDialog({
             <option value="sorted">{t('practice.order.sorted')}</option>
             <option value="box">{t('practice.order.box')}</option>
           </select>
+        </Group>
+
+        <Group label={t('practice.start.repeat')}>
+          <label className="text-text flex flex-wrap items-center gap-2">
+            {t('practice.repeat.label')}
+            <PracticeRepeatSelect
+              mode={repeatMode}
+              times={repeatTimes}
+              onChange={(m, n) => {
+                setRepeatMode(m)
+                setRepeatTimes(n)
+              }}
+              selectClass={selectClass}
+            />
+          </label>
+          <p className="text-text-muted text-xs leading-relaxed">{t('practice.start.repeatHint')}</p>
         </Group>
 
         <Group label={t('practice.start.task')}>

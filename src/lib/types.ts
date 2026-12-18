@@ -200,6 +200,13 @@ export type PracticeFailRule = 'first' | 'back'
 export type PracticeOrder = 'mixed' | 'sorted' | 'box'
 
 /**
+ * Wiederholung nicht gewusster Karten in derselben Sitzung: gar nicht · einmal
+ * · n-mal (`practiceRepeatTimes`) · bis gewusst. Das Fach bestimmt immer nur
+ * der erste Versuch.
+ */
+export type PracticeRepeat = 'none' | 'once' | 'times' | 'until'
+
+/**
  * Ergebnis einer Antwort im Verlauf. Seit dem Karteikasten (Leitner) nur noch
  * 1 = nicht gewusst und 3 = gewusst; 2 und 4 stammen aus der früheren
  * SM-2-Selbstbewertung (Wieder · Schwer · Gut · Leicht) und bleiben lesbar.
@@ -426,6 +433,10 @@ export interface Settings {
   practiceSessionSize: number
   /** Höchstens so viele neue Karten pro Sitzung (nur auf freie Plätze). */
   practiceNewPerSession: number
+  /** Nicht gewusste Karten in der Sitzung wiederholen (Vorgabe: einmal). */
+  practiceRepeat: PracticeRepeat
+  /** Wie oft bei `practiceRepeat: 'times'` (2–9). */
+  practiceRepeatTimes: number
   // ── Stapel (#41) ────────────────────────────────────────────────────────────
   /**
    * „Stapel durchblättern“ in Großansicht und Diashow: an = das Mausrad blättert

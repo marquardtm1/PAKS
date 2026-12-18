@@ -42,6 +42,7 @@ import { AccountSettings } from './AccountSettings'
 import { LegalSettings } from './LegalSettings'
 import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
+import { PracticeRepeatSelect } from './PracticeRepeatSelect'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
@@ -1070,6 +1071,18 @@ function PracticeSettings({
       </label>
       <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
         {t('settings.practice.newPerSessionHint')}
+      </p>
+      <label className="text-text flex flex-wrap items-center gap-2 text-[13px]">
+        {t('practice.repeat.label')}
+        <PracticeRepeatSelect
+          mode={settings.practiceRepeat}
+          times={settings.practiceRepeatTimes}
+          onChange={(mode, times) => updateSettings({ practiceRepeat: mode, practiceRepeatTimes: times })}
+          selectClass={selectClass}
+        />
+      </label>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+        {t('settings.practice.repeatHint')}
       </p>
 
       <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.rolesHeading')}</h4>

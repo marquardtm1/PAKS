@@ -28,6 +28,7 @@ import {
   startSession,
   summarize,
   undo,
+  willRequeue,
   type LearningChange,
   type SessionConfig,
   type SessionState,
@@ -277,7 +278,7 @@ export function PracticeSession({
                 box: boxOf(next, config.boxes) ?? 1,
                 when: whenLabel(dueAt(next, config.boxes) ?? undefined) ?? '',
               })
-            } else if (!passed) {
+            } else if (!passed && willRequeue(session, caseId)) {
               target = t('practice.session.againShort')
             }
             return (
@@ -285,7 +286,7 @@ export function PracticeSession({
                 key={o.key}
                 type="button"
                 onClick={() => doRate(passed)}
-                title={o.repeat ? t('practice.session.again') : undefined}
+                title={o.repeat && willRequeue(session, caseId) ? t('practice.session.again') : undefined}
                 className="bg-surface-2 hover:bg-surface-2/70 flex h-[60px] min-w-[170px] flex-col items-center justify-center rounded-[var(--radius-card)] border-2 px-5 transition-colors"
                 style={{ borderColor: OUTCOME_COLORS[o.key] }}
               >

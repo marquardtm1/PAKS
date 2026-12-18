@@ -572,6 +572,7 @@ export function AppShell() {
         task: start.task,
         reveal: start.reveal,
         boxes: boxConfigOf(snapshot.settings),
+        repeat: start.repeat,
       },
       key: Date.now(),
     })

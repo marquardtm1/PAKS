@@ -92,6 +92,8 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceOrder: 'mixed',
   practiceSessionSize: 20,
   practiceNewPerSession: 10,
+  practiceRepeat: 'once',
+  practiceRepeatTimes: 3,
   stackWheel: false,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
@@ -235,6 +237,10 @@ function normalize(data: Record<string, unknown>): Snapshot {
   }
 }
 
+function isPracticeRepeat(raw: unknown): raw is Settings['practiceRepeat'] {
+  return raw === 'none' || raw === 'once' || raw === 'times' || raw === 'until'
+}
+
 /** Zahl im Bereich, sonst die Vorgabe. */
 function intIn(raw: unknown, min: number, max: number, fallback: number): number {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max ? raw : fallback
@@ -257,6 +263,8 @@ export function normalizeSettings(raw: unknown): Settings {
       raw.practiceOrder === 'sorted' || raw.practiceOrder === 'box' ? raw.practiceOrder : 'mixed',
     practiceSessionSize: intIn(raw.practiceSessionSize, 1, 999, DEFAULT_SETTINGS.practiceSessionSize),
     practiceNewPerSession: intIn(newPerSession, 0, 999, DEFAULT_SETTINGS.practiceNewPerSession),
+    practiceRepeat: isPracticeRepeat(raw.practiceRepeat) ? raw.practiceRepeat : DEFAULT_SETTINGS.practiceRepeat,
+    practiceRepeatTimes: intIn(raw.practiceRepeatTimes, 2, 9, DEFAULT_SETTINGS.practiceRepeatTimes),
   }
 }
 

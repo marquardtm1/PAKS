@@ -163,6 +163,59 @@ describe('„Nicht gewusst“ kommt erneut', () => {
   })
 })
 
+describe('Wiederholung nicht gewusster Karten wählbar', () => {
+  const withRepeat = (repeat: SessionConfig['repeat']): SessionConfig => ({ ...DUE, repeat })
+  /** Fall „a“ wird immer wieder nicht gewusst; wie oft kommt er dran? */
+  function attemptsOfA(config: SessionConfig, maxSteps = 20): number {
+    const d = driver(['a'], config)
+    let n = 0
+    while (d.s.phase !== 'done' && n < maxSteps) {
+      d.reveal()
+      d.rate(1)
+      n++
+    }
+    return n
+  }
+
+  it('alle nur einmal: nicht gewusst kommt nicht wieder', () => {
+    expect(attemptsOfA(withRepeat({ mode: 'none', times: 3 }))).toBe(1)
+  })
+  it('einmal wiederholen (Vorgabe): zwei Versuche', () => {
+    expect(attemptsOfA(withRepeat({ mode: 'once', times: 3 }))).toBe(2)
+  })
+  it('n-mal wiederholen: 1 + n Versuche', () => {
+    expect(attemptsOfA(withRepeat({ mode: 'times', times: 3 }))).toBe(4)
+  })
+  it('bis gewusst: kein Ende, solange nicht gewusst (auch ohne Angabe)', () => {
+    expect(attemptsOfA(withRepeat({ mode: 'until', times: 3 }))).toBe(20)
+    expect(attemptsOfA(DUE)).toBe(20)
+  })
+  it('gewusst in der Wiederholung beendet sie; das Fach bestimmt der erste Versuch', () => {
+    const d = driver(['a', 'b'], withRepeat({ mode: 'times', times: 3 }))
+    d.reveal()
+    d.rate(1) // a nicht gewusst → Fach 1
+    d.reveal()
+    d.rate(2) // b
+    d.reveal()
+    d.rate(2) // a gewusst in der Wiederholung
+    expect(d.s.phase).toBe('done')
+    expect(d.learning.a.box).toBe(1)
+  })
+  it('Rückgängig zählt die Wiederholung wieder frei', () => {
+    const d = driver(['a'], withRepeat({ mode: 'once', times: 3 }))
+    d.reveal()
+    d.rate(1)
+    d.reveal()
+    d.rate(1)
+    expect(d.s.phase).toBe('done')
+    d.undo()
+    d.undo()
+    d.reveal()
+    d.rate(1)
+    expect(d.s.queue).toEqual(['a', 'a'])
+  })
+})
+
 describe('Fächer je Modus', () => {
   it('geplantes Üben: neue Karte gewusst → Fach 2, in zwei Tagen fällig', () => {
     const d = driver(['a'])
