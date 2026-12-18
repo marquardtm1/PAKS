@@ -59,6 +59,7 @@ describe('stripForSharing — Pakete', () => {
           mime: 'image/png',
           annotations: [
             { id: 'a1', type: 'circle' as const, color: 'red' as const, x: 0.1, y: 0.1, w: 0.2, h: 0.2, label: 'Befund', solution: true },
+            { id: 't1', type: 'text' as const, color: 'white' as const, x: 0.5, y: 0.6, size: 0.022, label: 'Ödem' },
           ],
         },
         { id: 'r', kind: 'video-ref' as const, path: 'C:\\Users\\ich\\Videos\\fall.mp4' },
@@ -85,7 +86,7 @@ describe('stripForSharing — Pakete', () => {
     expect(JSON.stringify(out)).not.toContain('Users')
   })
 
-  it('Markierungen gehen vollständig mit, inkl. Lösung und Beschriftung', () => {
+  it('Markierungen gehen vollständig mit, inkl. Lösung, Beschriftung und Text', () => {
     const out = stripForSharing({ cases: [own], fieldDefs: [], tagGroups: groups })
     expect(out.cases[0].items[0].annotations).toEqual(own.items[0].annotations)
   })

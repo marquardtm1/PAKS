@@ -26,11 +26,15 @@ import {
   ANNOTATION_COLORS,
   STROKE_WIDTHS,
   DEFAULT_STROKE_PX,
+  TEXT_SIZES,
   colorHex,
   computeAnnotationIndices,
   hasLabel,
+  moveText,
+  resolveTextSize,
 } from '@/lib/annotations'
-import type { ToolKind } from './AnnotationLayer'
+import type { TextEdit, TextEditing, ToolKind } from './AnnotationLayer'
+import { uid } from '@/lib/id'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
 import { SurfaceThemeContext, useReadableText } from '@/hooks/useReadableText'
@@ -190,6 +194,12 @@ function LightboxView({
   const [annColor, setAnnColor] = useState<AnnotationColor>('red')
   // Ziel-Strichstärke (CSS-px) für neu gezeichnete Formen.
   const [annWidth, setAnnWidth] = useState<number>(DEFAULT_STROKE_PX)
+  // Text-Markierung: Schriftgröße für neue Texte und der gerade getippte Text
+  // (Eingabefeld am Ort im Bild). Der Ref schützt vor doppeltem Übernehmen
+  // (Enter und danach Blur beim Verschwinden des Feldes).
+  const [textSize, setTextSize] = useState<number>(TEXT_SIZES[1].size)
+  const [textEdit, setTextEdit] = useState<(TextEdit & { frame: FrameRef; isNew: boolean }) | null>(null)
+  const textEditRef = useRef(textEdit)
   // Mehrfachauswahl: IDs der ausgewählten Formen (gemeinsam löschen/umfärben).
   const [selectedAnnIds, setSelectedAnnIds] = useState<string[]>([])
   // Label-Editor: welche Annotation wird gerade INLINE IN DER LISTE beschriftet
@@ -229,6 +239,8 @@ function LightboxView({
   useEffect(() => {
     setSelectedAnnIds([])
     setEditingAnnId(null)
+    textEditRef.current = null
+    setTextEdit(null)
   }, [index])
   // Auf einen Paket-Fall geblättert → Zeichen-Modus verlassen.
   useEffect(() => {
@@ -508,6 +520,91 @@ function LightboxView({
     }
   }
 
+  // --- Text-Markierung: setzen, tippen, bearbeiten, verschieben -------------
+  const putTextEdit = (next: typeof textEdit) => {
+    textEditRef.current = next
+    setTextEdit(next)
+  }
+  // Getippten Text übernehmen: EINE Mutation (ein Rückgängig-Schritt). Neu und
+  // leer → nichts anlegen; bestehender Text geleert → Markierung entfernen.
+  const commitText = () => {
+    const ed = textEditRef.current
+    if (!ed) return
+    putTextEdit(null)
+    const value = ed.value.trim()
+    const list = frameAnnotations(c.items[ed.frame.series], ed.frame.slice)
+    if (ed.isNew) {
+      if (!value) return
+      const created: Annotation = {
+        id: ed.id,
+        type: 'text',
+        color: ed.color,
+        x: ed.x,
+        y: ed.y,
+        size: ed.size,
+        label: value,
+      }
+      setFrameAnns([...list, created], ed.frame)
+      setSelectedAnnIds([ed.id])
+      return
+    }
+    const old = list.find((a) => a.id === ed.id)
+    if (!old) return
+    if (!value) {
+      setFrameAnns(list.filter((a) => a.id !== ed.id), ed.frame)
+      setSelectedAnnIds([])
+    } else if (value !== old.label) {
+      setFrameAnns(list.map((a) => (a.id === ed.id ? { ...a, label: value } : a)), ed.frame)
+    }
+  }
+  const textEditing: TextEditing = {
+    // Das Eingabefeld nur auf der Schicht zeigen, zu der der Text gehört.
+    edit: textEdit && textEdit.frame.series === series && textEdit.frame.slice === slice ? textEdit : null,
+    onPlace: (p) => {
+      commitText()
+      setSelectedAnnIds([])
+      setEditingAnnId(null)
+      putTextEdit({ id: uid(), x: p.x, y: p.y, size: textSize, color: annColor, value: '', frame: at, isNew: true })
+    },
+    onEdit: (id) => {
+      const a = annotations.find((x) => x.id === id)
+      if (!a || a.type !== 'text') return
+      commitText()
+      setEditingAnnId(null)
+      setSelectedAnnIds([id])
+      putTextEdit({
+        id,
+        x: a.x,
+        y: a.y,
+        size: resolveTextSize(a.size),
+        color: a.color,
+        value: a.label ?? '',
+        frame: at,
+        isNew: false,
+      })
+    },
+    onChange: (value) => {
+      const ed = textEditRef.current
+      if (ed) putTextEdit({ ...ed, value })
+    },
+    onCommit: commitText,
+    onCancel: () => putTextEdit(null),
+    onMove: (id, dx, dy) => setFrameAnns(annotations.map((a) => (a.id === id ? moveText(a, dx, dy) : a))),
+  }
+  // Ausgewählte Texte (für das Menü „Schriftgröße“).
+  const selectedHasText = annotations.some((a) => a.type === 'text' && selectedAnnIds.includes(a.id))
+  // Schriftgröße: gilt für neue Texte und ändert die ausgewählten.
+  const pickTextSize = (size: number) => {
+    setTextSize(size)
+    const ed = textEditRef.current
+    if (ed) putTextEdit({ ...ed, size })
+    if (selectedHasText) {
+      setFrameAnns(
+        annotations.map((a) => (a.type === 'text' && selectedAnnIds.includes(a.id) ? { ...a, size } : a)),
+      )
+    }
+  }
+
   const addAnnotation = (a: Annotation) => {
     setFrameAnns([...annotations, a])
     setSelectedAnnIds([a.id])
@@ -549,6 +646,8 @@ function LightboxView({
   // Farbklick: ausgewählte Form(en) umfärben (sonst nur Farbe fürs nächste Zeichnen).
   const pickColor = (color: AnnotationColor) => {
     setAnnColor(color)
+    const ed = textEditRef.current
+    if (ed) putTextEdit({ ...ed, color })
     if (selectedAnnIds.length > 0) {
       setFrameAnns(annotations.map((a) => (selectedAnnIds.includes(a.id) ? { ...a, color } : a)))
     }
@@ -880,6 +979,7 @@ function LightboxView({
               selectedIds: selectedAnnIds,
               onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
               onCreate: addAnnotation,
+              text: textEditing,
             }}
           />
         ) : hasCover ? (
@@ -900,6 +1000,7 @@ function LightboxView({
               selectedIds: selectedAnnIds,
               onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
               onCreate: addAnnotation,
+              text: textEditing,
             }}
           />
         ) : (
@@ -942,6 +1043,9 @@ function LightboxView({
             onColorChange={pickColor}
             width={annWidth}
             onWidthChange={pickWidth}
+            showTextSize={tool === 'text' || selectedHasText}
+            textSize={textEdit?.size ?? textSize}
+            onTextSizeChange={pickTextSize}
             canDelete={selectedAnnIds.length > 0}
             onDelete={deleteSelected}
             canSelectAll={annotations.length > 0}
@@ -951,6 +1055,7 @@ function LightboxView({
             canRedo={canRedo}
             onRedo={onRedo}
             onExit={() => {
+              commitText()
               setDrawMode(false)
               setSelectedAnnIds([])
             }}
@@ -1050,6 +1155,7 @@ function LightboxView({
 export function AnnShapeIcon({ type }: { type: Annotation['type'] }) {
   if (type === 'arrow') return <ArrowIcon />
   if (type === 'circle') return <CircleIcon />
+  if (type === 'text') return <TextIcon />
   return <RectIcon />
 }
 
@@ -1159,6 +1265,9 @@ function DrawToolbar({
   onColorChange,
   width,
   onWidthChange,
+  showTextSize,
+  textSize,
+  onTextSizeChange,
   canDelete,
   onDelete,
   canSelectAll,
@@ -1176,6 +1285,10 @@ function DrawToolbar({
   /** Aktuelle Strichstärke (CSS-px) für neue Formen. */
   width: number
   onWidthChange: (w: number) => void
+  /** Statt der Strichstärke die Schriftgröße zeigen (Werkzeug Text oder Text ausgewählt). */
+  showTextSize: boolean
+  textSize: number
+  onTextSizeChange: (size: number) => void
   canDelete: boolean
   onDelete: () => void
   canSelectAll: boolean
@@ -1188,7 +1301,7 @@ function DrawToolbar({
 }) {
   const t = useT()
   // Genau ein Aufklapp-Menü offen (oder keins). Öffnen eines schließt das andere.
-  const [openMenu, setOpenMenu] = useState<null | 'tool' | 'color' | 'width'>(null)
+  const [openMenu, setOpenMenu] = useState<null | 'tool' | 'color' | 'width' | 'size'>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Offenes Menü bei Außenklick oder Esc schließen (verdeckt das Bild nicht
@@ -1220,12 +1333,14 @@ function DrawToolbar({
     { key: 'arrow', label: t('annotation.tool.arrow'), icon: <ArrowIcon /> },
     { key: 'circle', label: t('annotation.tool.circle'), icon: <CircleIcon /> },
     { key: 'rect', label: t('annotation.tool.rect'), icon: <RectIcon /> },
+    { key: 'text', label: t('annotation.tool.text'), icon: <TextIcon /> },
   ]
   const currentTool = tools.find((tl) => tl.key === tool) ?? tools[0]
   const currentColor = ANNOTATION_COLORS.find((c) => c.key === color) ?? ANNOTATION_COLORS[0]
   const currentWidth = STROKE_WIDTHS.find((w) => w.px === width) ?? STROKE_WIDTHS[0]
 
-  const toggle = (m: 'tool' | 'color' | 'width') =>
+  const currentSize = TEXT_SIZES.find((s) => s.size === textSize) ?? TEXT_SIZES[1]
+  const toggle = (m: 'tool' | 'color' | 'width' | 'size') =>
     setOpenMenu((prev) => (prev === m ? null : m))
   // Wahl treffen und Menü schließen (ein Klick-zum-Aufklappen + ein Klick-zur-Wahl).
   const choose = (fn: () => void) => {
@@ -1303,8 +1418,34 @@ function DrawToolbar({
         ))}
       </ToolbarMenu>
 
-      {/* Strichstärke: aktuelle Stufe, klappt Dünn/Mittel/Dick auf. Gilt für neue
-          Formen; mit Auswahl ändert sie die ausgewählten. */}
+      {/* Schriftgröße (Werkzeug Text oder Text ausgewählt) statt Strichstärke:
+          gilt für neue Texte; mit Auswahl ändert sie die ausgewählten. */}
+      {showTextSize ? (
+      <ToolbarMenu
+        open={openMenu === 'size'}
+        onToggle={() => toggle('size')}
+        title={t('annotation.textSizeTitle', { name: t(currentSize.labelKey) })}
+        trigger={<SizeGlyph k={currentSize.key} />}
+      >
+        {TEXT_SIZES.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            title={t('annotation.textSizeTitle', { name: t(s.labelKey) })}
+            aria-pressed={currentSize.key === s.key}
+            onClick={() => choose(() => onTextSizeChange(s.size))}
+            className={[
+              'flex h-7 w-7 items-center justify-center rounded border transition-colors',
+              currentSize.key === s.key
+                ? 'bg-accent border-accent text-white'
+                : 'bg-surface-2 border-border text-text hover:border-accent',
+            ].join(' ')}
+          >
+            <SizeGlyph k={s.key} />
+          </button>
+        ))}
+      </ToolbarMenu>
+      ) : (
       <ToolbarMenu
         open={openMenu === 'width'}
         onToggle={() => toggle('width')}
@@ -1329,6 +1470,7 @@ function DrawToolbar({
           </button>
         ))}
       </ToolbarMenu>
+      )}
 
       <span className="bg-border h-5 w-px" />
 
@@ -1440,6 +1582,26 @@ function CursorIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round">
       <path d="M5 3l6.5 16 2.2-6.3L20 10.5 5 3z" />
+    </svg>
+  )
+}
+
+/** „A“ in drei Größen — Symbol der Schriftgröße (erbt die Textfarbe). */
+function SizeGlyph({ k }: { k: 'small' | 'medium' | 'large' }) {
+  const px = k === 'small' ? 10 : k === 'medium' ? 13 : 16
+  return (
+    <span className="block w-4 text-center leading-none font-bold" style={{ fontSize: px }}>
+      A
+    </span>
+  )
+}
+
+function TextIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 6V4h14v2" />
+      <path d="M12 4v16" />
+      <path d="M9 20h6" />
     </svg>
   )
 }

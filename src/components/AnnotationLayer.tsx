@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor } from '@/lib/types'
 import { uid } from '@/lib/id'
+import { useT } from '@/i18n/useT'
 import {
   annotationAnchor,
   buildAnnotation,
@@ -8,11 +9,41 @@ import {
   colorHex,
   contrastInk,
   resolveStrokePx,
+  resolveTextSize,
   ANNOTATION_COLORS,
 } from '@/lib/annotations'
 
-/** Zeichen-Werkzeuge (legen eine Form an). */
-export type AnnotationTool = 'arrow' | 'circle' | 'rect'
+/** Zeichen-Werkzeuge (legen eine Form an). `text` setzt per Klick einen Text. */
+export type AnnotationTool = 'arrow' | 'circle' | 'rect' | 'text'
+
+/** Ein gerade getippter bzw. bearbeiteter Text (Eingabefeld am Ort im Bild). */
+export interface TextEdit {
+  id: string
+  x: number
+  y: number
+  /** Schrifthöhe als Anteil der langen Bildkante. */
+  size: number
+  color: AnnotationColor
+  value: string
+}
+
+/** Bearbeiten von Text-Markierungen (nur Großansicht im Zeichen-Modus). */
+export interface TextEditing {
+  edit: TextEdit | null
+  onPlace: (p: { x: number; y: number }) => void
+  onEdit: (id: string) => void
+  onChange: (value: string) => void
+  onCommit: () => void
+  onCancel: () => void
+  /** Text verschieben (Versatz 0..1, ein Rückgängig-Schritt beim Loslassen). */
+  onMove: (id: string, dx: number, dy: number) => void
+}
+
+/**
+ * Lesbarkeit von Text auf jedem Bildinhalt: dunkle Kontur um die Buchstaben
+ * (`outline`) oder halbtransparenter dunkler Kasten dahinter (`box`).
+ */
+export const TEXT_BACKDROP: 'outline' | 'box' = 'outline'
 
 /**
  * Aktives Werkzeug im Zeichen-Modus: ein Zeichen-Werkzeug ODER 'select'
@@ -56,6 +87,7 @@ export function AnnotationLayer({
   indices,
   onSelect,
   onCreate,
+  text,
   className,
 }: {
   annotations: Annotation[]
@@ -79,11 +111,15 @@ export function AnnotationLayer({
   indices: Map<string, number | null>
   onSelect: (id: string | null) => void
   onCreate: (a: Annotation) => void
+  /** Text setzen, bearbeiten, verschieben (fehlt = Texte nur anzeigen). */
+  text?: TextEditing
   /** Wird auf das <svg> gelegt — vom Aufrufer zum Stapeln über dem Bild genutzt. */
   className?: string
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [draft, setDraft] = useState<{ a: Point; b: Point } | null>(null)
+  // Ziehen einer Text-Markierung: Vorschau-Versatz bis zum Loslassen.
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number } | null>(null)
   // Dargestellte (un-gezoomte) lange Kante in CSS-px — daran wird die
   // px-Ziel-Strichstärke angelegt (auflösungsunabhängig); die Zoomstufe wird
   // separat herausgerechnet.
@@ -120,6 +156,11 @@ export function AnnotationLayer({
     e.preventDefault()
     onSelect(null)
     const p = toNorm(e)
+    if (tool === 'text') {
+      // Klick setzt einen Text (Eingabefeld erscheint an der Stelle).
+      text?.onPlace(p)
+      return
+    }
     setDraft({ a: p, b: p })
     svgRef.current?.setPointerCapture(e.pointerId)
   }
@@ -137,7 +178,7 @@ export function AnnotationLayer({
     }
     // Im Select-Modus wird nie ein Draft begonnen → tool ist hier ein Zeichen-Tool.
     const built =
-      tool === 'select'
+      tool === 'select' || tool === 'text'
         ? null
         : buildAnnotation(tool, color, strokeWidth, uid(), draft.a, draft.b)
     setDraft(null)
@@ -145,7 +186,35 @@ export function AnnotationLayer({
   }
 
   const draftAnn =
-    draft && tool !== 'select' ? draftToAnnotation(draft, tool, color, strokeWidth) : null
+    draft && tool !== 'select' && tool !== 'text'
+      ? draftToAnnotation(draft, tool, color, strokeWidth)
+      : null
+
+  // Text-Markierung ziehen: Versatz in Bild-Anteilen (0..1) über das gemessene Rect.
+  const textDrag = {
+    start: (id: string, e: React.PointerEvent) => {
+      if (!text || e.button !== 0) return
+      e.stopPropagation()
+      onSelect(id)
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      setDrag({ id, x: e.clientX, y: e.clientY, dx: 0, dy: 0 })
+    },
+    move: (e: React.PointerEvent) => {
+      if (!drag) return
+      const r = svgRef.current!.getBoundingClientRect()
+      setDrag({ ...drag, dx: (e.clientX - drag.x) / r.width, dy: (e.clientY - drag.y) / r.height })
+    },
+    end: () => {
+      if (!drag) return
+      setDrag(null)
+      // Kleine Bewegungen sind ein Klick (Auswahl), kein Verschieben.
+      const r = svgRef.current?.getBoundingClientRect()
+      const px = r ? Math.hypot(drag.dx * r.width, drag.dy * r.height) : 0
+      if (px > 3) text?.onMove(drag.id, drag.dx, drag.dy)
+    },
+  }
+  const long = Math.max(naturalW, naturalH)
+  const edit = text?.edit ?? null
 
   return (
     <svg
@@ -159,7 +228,7 @@ export function AnnotationLayer({
         // Select-Modus: Overlay durchlässig → Hintergrund-Gesten (Pan) fallen auf
         // den Stage-Wrapper durch; Form-Trefferflächen re-aktivieren sich selbst.
         pointerEvents: drawMode && !selectMode ? 'auto' : 'none',
-        cursor: selectMode ? 'default' : drawMode ? 'crosshair' : 'default',
+        cursor: selectMode ? 'default' : drawMode ? (tool === 'text' ? 'text' : 'crosshair') : 'default',
         touchAction: 'none',
         // Verborgen-Zustand: ausblenden, aber im Zeichen-Modus gedimmt zeigen
         // (Layer rendert dann weiter, siehe Render-Guard oben).
@@ -190,18 +259,38 @@ export function AnnotationLayer({
       {/* Verborgen-aber-im-Zeichen-Modus: gedimmt zeigen, damit man weiß, wo schon
           markiert ist, ohne den „verborgen"-Zustand zu verlieren. */}
       <g opacity={!visible && drawMode ? 0.35 : 1}>
-        {annotations.map((a) => (
-          <Shape
-            key={a.id}
-            ann={a}
-            w={naturalW}
-            h={naturalH}
-            sw={swUser(resolveStrokePx(a.strokeWidth))}
-            selected={selectedIds.includes(a.id)}
-            interactive={drawMode}
-            onSelect={onSelect}
-          />
-        ))}
+        {annotations.map((a) =>
+          a.type === 'text' ? (
+            // Während der Bearbeitung steht dort das Eingabefeld.
+            edit?.id === a.id ? null : (
+              <TextShape
+                key={a.id}
+                ann={drag?.id === a.id ? { ...a, x: a.x + drag.dx, y: a.y + drag.dy } : a}
+                w={naturalW}
+                h={naturalH}
+                long={long}
+                halo={swUser(1.5)}
+                selected={selectedIds.includes(a.id)}
+                interactive={drawMode && !!text}
+                onPointerDown={(e) => textDrag.start(a.id, e)}
+                onPointerMove={textDrag.move}
+                onPointerUp={textDrag.end}
+                onDoubleClick={() => text?.onEdit(a.id)}
+              />
+            )
+          ) : (
+            <Shape
+              key={a.id}
+              ann={a}
+              w={naturalW}
+              h={naturalH}
+              sw={swUser(resolveStrokePx(a.strokeWidth))}
+              selected={selectedIds.includes(a.id)}
+              interactive={drawMode}
+              onSelect={onSelect}
+            />
+          ),
+        )}
         {/* Nummern-Badges: nur für indizierte (beschriftete) Annotationen — also
             ab der 2. gleichen Form+Farbe. Bildschirm-konstant über swUser. */}
         {annotations.map((a) => {
@@ -220,6 +309,10 @@ export function AnnotationLayer({
           )
         })}
       </g>
+
+      {edit && text && (
+        <TextInput edit={edit} w={naturalW} h={naturalH} long={long} text={text} />
+      )}
 
       {draftAnn && (
         <Shape
@@ -244,7 +337,7 @@ interface Point {
 /** Draft (zwei Rohpunkte) → vorläufige Annotation für die Live-Vorschau. */
 function draftToAnnotation(
   draft: { a: Point; b: Point },
-  tool: AnnotationTool,
+  tool: 'arrow' | 'circle' | 'rect',
   color: AnnotationColor,
   strokeWidth: number,
 ): Annotation {
@@ -306,6 +399,8 @@ function Shape({
       }
     : {}
 
+  // Texte zeichnet TextShape.
+  if (ann.type === 'text') return null
   // Geometrie in Bild-Pixel (uniforme Abbildung, siehe Layer-Kommentar).
   if (ann.type === 'arrow') {
     const x1 = ann.x1 * w
@@ -425,6 +520,176 @@ function Shape({
   )
 }
 
+const TEXT_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+
+/** Schrift-Eigenschaften einer Text-Markierung in Bild-Einheiten (wächst mit dem Bild). */
+function textStyle(size: number, long: number) {
+  const fs = resolveTextSize(size) * long
+  return { fs, pad: fs * 0.22, outline: fs * 0.16 }
+}
+
+/**
+ * Text-Markierung. Lesbar auf jedem Bildinhalt (TEXT_BACKDROP): dunkle Kontur
+ * (paint-order: Kontur unter der Füllung) oder halbtransparenter Kasten. Im
+ * Zeichen-Modus anklickbar (auswählen), ziehbar (verschieben) und per
+ * Doppelklick bearbeitbar.
+ */
+function TextShape({
+  ann,
+  w,
+  h,
+  long,
+  halo,
+  selected,
+  interactive,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onDoubleClick,
+}: {
+  ann: Extract<Annotation, { type: 'text' }>
+  w: number
+  h: number
+  long: number
+  halo: number
+  selected: boolean
+  interactive: boolean
+  onPointerDown: (e: React.PointerEvent) => void
+  onPointerMove: (e: React.PointerEvent) => void
+  onPointerUp: (e: React.PointerEvent) => void
+  onDoubleClick: () => void
+}) {
+  const textRef = useRef<SVGTextElement>(null)
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null)
+  const { fs, pad, outline } = textStyle(ann.size ?? 0, long)
+  const label = ann.label ?? ''
+  // Maße des Textes (für Kasten, Auswahl-Rahmen und Trefferfläche).
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el) return
+    const b = el.getBBox()
+    setBox((prev) => (prev && prev.w === b.width && prev.h === b.height ? prev : { w: b.width, h: b.height }))
+  }, [label, fs])
+  const x = ann.x * w
+  const y = ann.y * h
+  const bw = (box?.w ?? 0) + pad * 2
+  const bh = (box?.h ?? fs * 1.2) + pad * 2
+  const rect = { x: x - pad, y: y - pad, width: bw, height: bh }
+  return (
+    <g>
+      {TEXT_BACKDROP === 'box' && box && (
+        <rect {...rect} rx={pad} fill="rgba(0,0,0,0.6)" style={{ pointerEvents: 'none' }} />
+      )}
+      {selected && box && (
+        <rect
+          {...rect}
+          rx={pad}
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth={halo}
+          strokeDasharray={`${halo * 3} ${halo * 2}`}
+          opacity={0.9}
+          style={{ pointerEvents: 'none' }}
+        />
+      )}
+      <text
+        ref={textRef}
+        x={x}
+        y={y}
+        fontSize={fs}
+        fontWeight={600}
+        dominantBaseline="hanging"
+        fill={colorHex(ann.color)}
+        stroke={TEXT_BACKDROP === 'outline' ? 'rgba(0,0,0,0.85)' : undefined}
+        strokeWidth={TEXT_BACKDROP === 'outline' ? outline : undefined}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+        style={{ fontFamily: TEXT_FONT, pointerEvents: 'none', whiteSpace: 'pre' }}
+      >
+        {label}
+      </text>
+      {interactive && (
+        <rect
+          {...rect}
+          fill="transparent"
+          style={{ cursor: 'move', pointerEvents: 'visiblePainted' }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            onDoubleClick()
+          }}
+        />
+      )}
+    </g>
+  )
+}
+
+/**
+ * Eingabefeld für einen Text direkt im Bild (gleiche Größe und Farbe wie der
+ * fertige Text). Enter oder Klick daneben übernimmt, Esc verwirft.
+ */
+function TextInput({
+  edit,
+  w,
+  h,
+  long,
+  text,
+}: {
+  edit: TextEdit
+  w: number
+  h: number
+  long: number
+  text: TextEditing
+}) {
+  const t = useT()
+  const { fs, pad } = textStyle(edit.size, long)
+  const x = edit.x * w
+  const y = edit.y * h
+  // Breite: bis zum rechten Bildrand, mindestens einige Zeichen.
+  const width = Math.max(w - x + pad, fs * 6)
+  return (
+    <foreignObject x={x - pad} y={y - pad} width={width} height={fs * 1.2 + pad * 2} style={{ overflow: 'visible' }}>
+      <input
+        autoFocus
+        value={edit.value}
+        placeholder={t('annotation.textPlaceholder')}
+        onChange={(e) => text.onChange(e.target.value)}
+        onBlur={text.onCommit}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          // Tasten beim Tippen behalten (kein Löschen der Auswahl, kein Blättern).
+          e.stopPropagation()
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            text.onCommit()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            text.onCancel()
+          }
+        }}
+        size={Math.max(edit.value.length, 6) + 1}
+        style={{
+          font: `600 ${fs}px ${TEXT_FONT}`,
+          lineHeight: 1.2,
+          color: colorHex(edit.color),
+          background: 'rgba(0,0,0,0.6)',
+          border: 'none',
+          outline: `${Math.max(fs * 0.06, 1)}px dashed rgba(255,255,255,0.8)`,
+          borderRadius: pad,
+          padding: pad,
+          margin: 0,
+          maxWidth: width,
+          boxSizing: 'border-box',
+        }}
+      />
+    </foreignObject>
+  )
+}
+
 /**
  * Kleine Nummern-Markierung neben einer indizierten Annotation. Gefüllte Scheibe
  * in der Annotationsfarbe (dünner dunkler Ring für Lesbarkeit auf jedem Grund) +
@@ -456,7 +721,7 @@ function IndexBadge({
     const len = Math.hypot(dx, dy) || 1
     cx += (dx / len) * r * 1.6
     cy += (dy / len) * r * 1.6
-  } else {
+  } else if (ann.type !== 'text') {
     // Obere rechte Ecke nach außen (rechts/oben).
     cx += r
     cy -= r

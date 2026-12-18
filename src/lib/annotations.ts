@@ -47,6 +47,32 @@ export const STROKE_WIDTHS: {
   { key: 'thick', px: 5, labelKey: 'annotation.width.thick' },
 ]
 
+/**
+ * Schriftgrößen der Text-Markierung als Anteil der LANGEN Bildkante — bezogen
+ * aufs Bild, damit der Text beim Zoomen mitwächst und auf jedem Bild gleich
+ * groß im Verhältnis zum Befund wirkt.
+ */
+export const TEXT_SIZES: {
+  key: 'small' | 'medium' | 'large'
+  size: number
+  labelKey: MessageKey
+}[] = [
+  { key: 'small', size: 0.022, labelKey: 'annotation.textSize.small' },
+  { key: 'medium', size: 0.035, labelKey: 'annotation.textSize.medium' },
+  { key: 'large', size: 0.055, labelKey: 'annotation.textSize.large' },
+]
+
+/** Schriftgröße einer Text-Markierung (fehlt = mittel). */
+export function resolveTextSize(size?: number): number {
+  return size && size > 0 ? size : TEXT_SIZES[1].size
+}
+
+/** Text-Markierung verschieben, innerhalb des Bildes. Andere Formen bleiben unverändert. */
+export function moveText(a: Annotation, dx: number, dy: number): Annotation {
+  if (a.type !== 'text') return a
+  return { ...a, x: clamp01(a.x + dx), y: clamp01(a.y + dy) }
+}
+
 /** Default-Strichstärke (CSS-px) für NEUE Annotationen (dünn). */
 export const DEFAULT_STROKE_PX = STROKE_WIDTHS[0].px
 
@@ -101,6 +127,7 @@ export function hasLabel(a: Annotation): boolean {
  */
 export function annotationAnchor(a: Annotation): { x: number; y: number } {
   if (a.type === 'arrow') return { x: a.x1, y: a.y1 }
+  if (a.type === 'text') return { x: a.x, y: a.y }
   return { x: a.x + a.w, y: a.y }
 }
 
@@ -109,20 +136,25 @@ export function annotationAnchor(a: Annotation): { x: number; y: number } {
  * Beschriftete Annotationen werden nach Form+Farbe (`type:color`) in Array-/
  * Erstellreihenfolge gruppiert: kommt eine Kombination nur einmal vor → `null`
  * (kein Index, im Bild keine Nummer); ab zwei → fortlaufend `1,2,3 …`.
- * Unbeschriftete erscheinen NICHT in der Map.
+ * Unbeschriftete erscheinen NICHT in der Map. Text-Markierungen bekommen nie
+ * einen Index (ihr Text steht schon im Bild).
  */
 export function computeAnnotationIndices(
   annotations: Annotation[],
 ): Map<string, number | null> {
   const groups = new Map<string, Annotation[]>()
+  const result = new Map<string, number | null>()
   for (const a of annotations) {
     if (!hasLabel(a)) continue
+    if (a.type === 'text') {
+      result.set(a.id, null)
+      continue
+    }
     const key = `${a.type}:${a.color}`
     const list = groups.get(key)
     if (list) list.push(a)
     else groups.set(key, [a])
   }
-  const result = new Map<string, number | null>()
   for (const list of groups.values()) {
     if (list.length <= 1) result.set(list[0].id, null)
     else list.forEach((a, i) => result.set(a.id, i + 1))
@@ -144,7 +176,7 @@ export const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
  * Gibt null zurück, wenn die Geste zu winzig war (versehentlicher Klick).
  */
 export function buildAnnotation(
-  type: Annotation['type'],
+  type: 'arrow' | 'circle' | 'rect',
   color: AnnotationColor,
   strokeWidth: number,
   id: string,

@@ -355,6 +355,17 @@ export type Annotation =
       w: number
       h: number
     })
+  /**
+   * Text im Bild: linke obere Ecke an `x,y`; der Text selbst ist `label`,
+   * `size` die Schrifthöhe als Anteil der langen Bildkante (wächst beim Zoomen
+   * mit, fehlt = mittel). Additiv — ältere Stände bleiben gültig.
+   */
+  | (AnnotationBase & {
+      type: 'text'
+      x: number
+      y: number
+      size?: number
+    })
 
 export type Theme = 'dark' | 'light'
 

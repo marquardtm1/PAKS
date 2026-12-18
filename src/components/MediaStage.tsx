@@ -8,7 +8,7 @@ import {
   type Ref,
 } from 'react'
 import type { Annotation, AnnotationColor } from '@/lib/types'
-import { AnnotationLayer, type ToolKind } from './AnnotationLayer'
+import { AnnotationLayer, type TextEditing, type ToolKind } from './AnnotationLayer'
 
 // Zoom-Grenzen + Schritt pro Rad-Rasterung (nicht endlos rein/raus).
 const MAX_ZOOM = 4
@@ -33,6 +33,8 @@ export interface MediaStageEditing {
   selectedIds: string[]
   onSelect: (id: string | null) => void
   onCreate: (a: Annotation) => void
+  /** Text-Markierungen setzen, bearbeiten, verschieben. */
+  text?: TextEditing
 }
 
 /**
@@ -257,6 +259,7 @@ export function MediaStage({
           indices={indices}
           onSelect={editing?.onSelect ?? noop}
           onCreate={editing?.onCreate ?? noop}
+          text={editing?.text}
         />
       )}
     </div>
