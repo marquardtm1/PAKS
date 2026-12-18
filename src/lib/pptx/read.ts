@@ -40,6 +40,8 @@ export interface PptxImage {
   flipH: boolean
   flipV: boolean
   box: PptxBox
+  /** Stapelreihenfolge auf der Folie (0 = ganz unten); für die Bildtafel. */
+  z?: number
 }
 
 export interface PptxVideo {
@@ -381,7 +383,7 @@ function readPicture(pic: Element, tf: Transform, ctx: SlideContext, acc: Collec
     return
   }
   const img = readImage(pic, tf, ctx, acc)
-  if (img) acc.images.push(img)
+  if (img) acc.images.push({ ...img, z: acc.images.length })
 }
 
 function walkTree(container: Element, tf: Transform, ctx: SlideContext, acc: Collected) {
