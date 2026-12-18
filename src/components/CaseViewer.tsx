@@ -29,6 +29,24 @@ import { useReadableText } from '@/hooks/useReadableText'
  * in der Übung wechselt das Rad nie den Fall; Bild↑/Bild↓ wechselt die Serie.
  * Markierungen (je Schicht) erst nach dem Aufdecken.
  */
+/** Was die Diashow anders macht als die Übung. */
+export interface SlideshowViewerOptions {
+  /** Erste zeigbare Serie (Textserien und Pfad-Videos überspringen). */
+  initialSeries: number
+  /** Rad blättert bei Stapeln die Schichten („Stapel durchblättern“), sonst wechselt es den Fall. */
+  wheelSlices: boolean
+  /** Schalter „Stapel durchblättern“ (S) oben rechts; nur wenn die Diashow Stapel enthält. */
+  wheelToggle?: { on: boolean; onToggle: () => void }
+  /** Rad wechselt den Fall (−1 zurück, 1 weiter). */
+  onWheelCase: (dir: number) => void
+  /** Selbst eingegriffen (Blättern, Rad, Serienwechsel, Ziehen) → Timer und Film halten an. */
+  onInteract: () => void
+  /** Länge des eingebetteten Videos, sobald bekannt. */
+  onVideoMs: (ms: number) => void
+  /** Zusätzliche Fall-Infos nach dem Aufdecken (Kategorien), vor den Feldern. */
+  answerExtra?: React.ReactNode
+}
+
 export function CaseViewer({
   c,
   revealed,
@@ -38,6 +56,7 @@ export function CaseViewer({
   stageRef,
   stageKey,
   panelOpen,
+  slideshow,
 }: {
   c: Case
   revealed: boolean
@@ -48,22 +67,24 @@ export function CaseViewer({
   stageKey: string
   /** Seitenpanel (Frage/Lösung) eingeblendet? */
   panelOpen: boolean
+  /** Diashow (#36): Abweichungen von der Übung. Fehlt = Übung. */
+  slideshow?: SlideshowViewerOptions
 }) {
   const t = useT()
   const readable = useReadableText('dark')
   const kind = caseKind(c)
   // Serie und Schicht (CaseViewer ist je Fall neu, kein Zurücksetzen nötig).
-  const [series, setSeries] = useState(0)
+  const [series, setSeries] = useState(slideshow?.initialSeries ?? 0)
   const item = c.items[Math.min(series, Math.max(0, c.items.length - 1))]
   const itemIsStack = isStack(item)
-  const [slice, setSlice] = useState(() => coverSliceIndex(c.items[0]))
+  const [slice, setSlice] = useState(() => coverSliceIndex(c.items[slideshow?.initialSeries ?? 0]))
   const count = sliceCount(item)
   const at = Math.min(slice, Math.max(0, count - 1))
   const [stackTool, setStackTool] = useState<StackTool>('scroll')
   const viewRef = useRef<HTMLDivElement>(null)
   const stepper = useRef(new WheelStepper())
-  const nav = useRef({ itemIsStack, count, series, items: c.items.length })
-  nav.current = { itemIsStack, count, series, items: c.items.length }
+  const nav = useRef({ itemIsStack, count, series, items: c.items.length, slideshow })
+  nav.current = { itemIsStack, count, series, items: c.items.length, slideshow }
   const goSeries = (next: number) => {
     if (next < 0 || next >= c.items.length) return
     setSeries(next)
@@ -81,12 +102,14 @@ export function CaseViewer({
       if (k?.kind === 'series') {
         if (n.items > 1) {
           e.preventDefault()
+          n.slideshow?.onInteract()
           goSeriesRef.current(n.series + k.delta)
         }
         return
       }
       if (k && n.itemIsStack) {
         e.preventDefault()
+        n.slideshow?.onInteract()
         setSlice((s) => applySliceNav(k, Math.min(s, n.count - 1), n.count))
         return
       }
@@ -99,17 +122,48 @@ export function CaseViewer({
     document.addEventListener('keydown', onKey)
     const root = viewRef.current
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey || !nav.current.itemIsStack) return
+      if (e.ctrlKey || e.metaKey) return
       if ((e.target as HTMLElement).closest('[data-scrollable]')) return
+      const n = nav.current
+      // Diashow: das Rad blättert Schichten nur mit „Stapel durchblättern“, sonst den Fall.
+      const slices = n.itemIsStack && (!n.slideshow || n.slideshow.wheelSlices)
+      if (!slices && !n.slideshow) return
       e.preventDefault()
       const steps = stepper.current.push(e.deltaY, e.deltaMode)
-      const total = nav.current.count
-      if (steps) setSlice((s) => Math.min(total - 1, Math.max(0, Math.min(s, total - 1) + steps)))
+      if (!steps) return
+      if (!slices) {
+        n.slideshow?.onWheelCase(Math.sign(steps))
+        return
+      }
+      n.slideshow?.onInteract()
+      const total = n.count
+      setSlice((s) => Math.min(total - 1, Math.max(0, Math.min(s, total - 1) + steps)))
+    }
+    // Diashow: Ziehen im Bild (Verschieben, Blättern, Regler, Serienleiste) zählt als Eingreifen.
+    let down: { x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY }
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!down || !e.buttons) return
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+        down = null
+        nav.current.slideshow?.onInteract()
+      }
+    }
+    const onUp = () => {
+      down = null
     }
     root?.addEventListener('wheel', onWheel, { passive: false })
+    root?.addEventListener('pointerdown', onDown)
+    root?.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
     return () => {
       document.removeEventListener('keydown', onKey)
       root?.removeEventListener('wheel', onWheel)
+      root?.removeEventListener('pointerdown', onDown)
+      root?.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
     }
   }, [])
 
@@ -117,7 +171,8 @@ export function CaseViewer({
     item?.kind === 'image' ? item.media : item?.kind === 'video' || item?.kind === 'video-ref' ? item.poster : undefined
   const coverUrl = useMediaUrl(stageHash)
   const videoUrl = useMediaUrl(item?.kind === 'video' ? item.media : undefined)
-  const titleRole = titleRoleOf(c, settings)
+  // Diashow: der Titel erscheint erst nach dem Aufdecken.
+  const titleRole = slideshow ? 'answer' : titleRoleOf(c, settings)
   const questionFields = fieldsWithRole(c, fieldDefs, 'question')
   const answerFields = withPersonalNote(
     fieldsWithRole(c, fieldDefs, 'answer'),
@@ -171,7 +226,11 @@ export function CaseViewer({
   )
   const hasQuestionText = (titleRole === 'question' && !!title) || questionFields.length > 0
   const hasAnswerText =
-    (titleRole === 'answer' && !!title) || answerFields.length > 0 || labeled.length > 0 || unlabeled.length > 0
+    (titleRole === 'answer' && !!title) ||
+    !!slideshow?.answerExtra ||
+    answerFields.length > 0 ||
+    labeled.length > 0 ||
+    unlabeled.length > 0
   // Lösung: Titel (Rolle „Lösung“), Antwortfelder samt eigener Notiz und die
   // beschrifteten Markierungen — alles erst nach dem Aufdecken (die
   // Markierungen im Bild ebenso, annotationsVisible={revealed}).
@@ -180,6 +239,7 @@ export function CaseViewer({
       {titleRole === 'answer' && title && (
         <h2 className={`mb-2 font-semibold text-white ${isText ? 'text-2xl' : 'text-lg'}`}>{title}</h2>
       )}
+      {slideshow?.answerExtra}
       {answerFields.length > 0 && (
         <FieldTextList
           entries={answerFields}
@@ -251,9 +311,13 @@ export function CaseViewer({
             className="absolute top-3 bottom-3 left-3 z-10 w-[5rem]"
           />
         )}
-        {itemIsStack && (
+        {(itemIsStack || slideshow?.wheelToggle) && (
           <div className="absolute top-3 right-3 z-10">
-            <StackTools tool={stackTool} onTool={setStackTool} />
+            <StackTools
+              tool={itemIsStack ? stackTool : undefined}
+              onTool={setStackTool}
+              wheel={slideshow?.wheelToggle}
+            />
           </div>
         )}
         {itemIsStack ? (
@@ -287,6 +351,13 @@ export function CaseViewer({
             <video
               src={videoUrl ?? undefined}
               poster={coverUrl ?? undefined}
+              // Diashow: einmal stumm abspielen; die Länge bestimmt die Dauer mit.
+              autoPlay={!!slideshow}
+              muted={!!slideshow}
+              onLoadedMetadata={(e) => {
+                const d = e.currentTarget.duration
+                if (Number.isFinite(d)) slideshow?.onVideoMs(Math.round(d * 1000))
+              }}
               controls
               controlsList="nodownload"
               className="max-h-full max-w-full bg-black object-contain"
@@ -313,7 +384,9 @@ export function CaseViewer({
               {revealed ? (
                 answerContent
               ) : (
-                <p className="text-text-muted text-[13px] italic">{t('practice.session.panelAnswerHidden')}</p>
+                <p className="text-text-muted text-[13px] italic">
+                  {slideshow ? t('slideshow.panelHidden') : t('practice.session.panelAnswerHidden')}
+                </p>
               )}
             </PanelSection>
           )}

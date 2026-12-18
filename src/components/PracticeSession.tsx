@@ -131,7 +131,8 @@ function PracticeSessionView({
         return
       }
       if (session.phase === 'done') return
-      if (e.key === ' ' || e.code === 'Space') {
+      // Leertaste oder Enter deckt auf (Enter wie in der Diashow, #36).
+      if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
         e.preventDefault()
         ;(document.activeElement as HTMLElement | null)?.blur?.()
         doReveal()

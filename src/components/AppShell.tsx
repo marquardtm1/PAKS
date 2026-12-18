@@ -964,6 +964,7 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          personalNotes={snapshot.personalNotes}
           updateSettings={updateSettings}
           onClose={() => setSlideshowCases(null)}
         />
