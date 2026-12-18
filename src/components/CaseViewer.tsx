@@ -6,7 +6,7 @@ import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
 import { StackStage, type StackTool } from './StackStage'
 import { StackTools } from './StackTools'
 import { SeriesBar } from './SeriesBar'
-import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
+import { colorHex, computeAnnotationIndices, hasLabel, swatchEdge } from '@/lib/annotations'
 import { AnnShapeIcon } from './Lightbox'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
@@ -272,7 +272,13 @@ export function CaseViewer({
             {labeled.map(({ a, slice: s, n }) => (
               <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
-                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{
+                    background: colorHex(a.color),
+                    boxShadow: swatchEdge(a.color) ? `0 0 0 1px ${swatchEdge(a.color)}` : undefined,
+                  }}
+                />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
                 <span>{a.label}</span>
               </li>

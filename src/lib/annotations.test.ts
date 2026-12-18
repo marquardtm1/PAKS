@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Annotation } from '@/lib/types'
 import {
   arrowHeadPoints,
+  colorHex,
   contourColor,
+  contrastInk,
+  swatchEdge,
   TEXT_SIZES,
   annotationAnchor,
   computeAnnotationIndices,
@@ -60,6 +63,13 @@ describe('Kontur und Pfeilspitze (#46)', () => {
   it('Kontur dunkel um farbige Markierungen', () => {
     expect(contourColor('red')).toBe('rgba(0,0,0,0.85)')
     expect(contourColor('white')).toBe('rgba(0,0,0,0.85)')
+  })
+  it('Schwarz: helle Kontur, heller Rand, weiße Ziffer', () => {
+    expect(contourColor('black')).toBe('rgba(255,255,255,0.9)')
+    expect(swatchEdge('black')).toBeDefined()
+    expect(swatchEdge('red')).toBeUndefined()
+    expect(contrastInk('black')).toBe('#ffffff')
+    expect(colorHex('black')).toBe('#000000')
   })
   it('Pfeilspitze: Spitze 1 Strichstärke über dem Ende, Basis 3 dahinter, Breite 4', () => {
     const [tip, l, r] = arrowHeadPoints(0, 0, 100, 0, 2)

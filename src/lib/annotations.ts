@@ -21,6 +21,7 @@ export const ANNOTATION_COLORS: {
   { key: 'green', hex: '#22c55e', labelKey: 'annotation.color.green' },
   { key: 'blue', hex: '#3b82f6', labelKey: 'annotation.color.blue' },
   { key: 'white', hex: '#ffffff', labelKey: 'annotation.color.white' },
+  { key: 'black', hex: '#000000', labelKey: 'annotation.color.black' },
 ]
 
 /** Hex-Wert einer Annotations-Farbe (Fallback Rot). */
@@ -166,11 +167,19 @@ export function computeAnnotationIndices(
 export const CONTOUR_PX = 1.5
 
 /**
- * Konturfarbe einer Markierung (#46): dunkel um helle und bunte Farben, damit
- * jede Farbe auf hellem wie dunklem Bildgrund sichtbar bleibt.
+ * Konturfarbe einer Markierung (#46): dunkel um helle und bunte Farben, hell
+ * um Schwarz — so bleibt jede Farbe auf hellem wie dunklem Bildgrund sichtbar.
  */
-export function contourColor(_c: AnnotationColor): string {
-  return 'rgba(0,0,0,0.85)'
+export function contourColor(c: AnnotationColor): string {
+  return c === 'black' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.85)'
+}
+
+/**
+ * Heller Rand für Farbpunkte, Regler-Marken und Nummern-Abzeichen auf dunklem
+ * Grund — nur bei Schwarz nötig (sonst undefined = üblicher Rand).
+ */
+export function swatchEdge(c: AnnotationColor): string | undefined {
+  return c === 'black' ? 'rgba(255,255,255,0.7)' : undefined
 }
 
 /**

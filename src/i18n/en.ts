@@ -816,6 +816,7 @@ export const en: Record<MessageKey, string | null> = {
   'annotation.color.green': null,
   'annotation.color.blue': null,
   'annotation.color.white': null,
+  'annotation.color.black': 'Black',
   'annotation.colorTitle': null,
   'annotation.width.thin': null,
   'annotation.width.medium': null,

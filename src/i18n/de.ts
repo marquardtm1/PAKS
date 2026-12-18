@@ -874,6 +874,7 @@ export const de = {
   'annotation.color.green': 'Grün',
   'annotation.color.blue': 'Blau',
   'annotation.color.white': 'Weiß',
+  'annotation.color.black': 'Schwarz',
   'annotation.colorTitle': 'Farbe: {name}',
   'annotation.width.thin': 'Dünn',
   'annotation.width.medium': 'Mittel',

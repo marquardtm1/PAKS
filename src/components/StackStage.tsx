@@ -1,7 +1,7 @@
 import { useRef, useState, type Ref } from 'react'
 import type { Annotation, MediaItem } from '@/lib/types'
 import { clampSlice, isStack, sliceMarks, type SliceMark } from '@/lib/caseMedia'
-import { colorHex } from '@/lib/annotations'
+import { colorHex, swatchEdge } from '@/lib/annotations'
 import { pixelsPerSlice, sliceFromRatio } from '@/lib/stack/navigation'
 import { useStackUrls } from '@/hooks/useStackUrls'
 import { useT } from '@/i18n/useT'
@@ -217,7 +217,11 @@ export function StackSlider({
               <span
                 key={c}
                 className="h-full rounded-[1px] shadow-[0_0_0_1px_rgba(0,0,0,0.55)]"
-                style={{ width: m.colors.length > 1 ? 6 : 12, background: colorHex(c) }}
+                style={{
+                  width: m.colors.length > 1 ? 6 : 12,
+                  background: colorHex(c),
+                  boxShadow: swatchEdge(c) ? `0 0 0 1px ${swatchEdge(c)}` : undefined,
+                }}
               />
             ))}
           </span>

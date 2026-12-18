@@ -10,6 +10,7 @@ import {
   colorHex,
   contourColor,
   contrastInk,
+  swatchEdge,
   resolveStrokePx,
   resolveTextSize,
   CONTOUR_PX,
@@ -725,7 +726,7 @@ function IndexBadge({
         cy={cy}
         r={r}
         fill={colorHex(ann.color)}
-        stroke="#0d1117"
+        stroke={swatchEdge(ann.color) ?? '#0d1117'}
         strokeWidth={r * 0.16}
       />
       <text

@@ -24,6 +24,7 @@ import { SeriesBar } from './SeriesBar'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   ANNOTATION_COLORS,
+  swatchEdge,
   STROKE_WIDTHS,
   DEFAULT_STROKE_PX,
   TEXT_SIZES,
@@ -1393,7 +1394,7 @@ function DrawToolbar({
         trigger={
           <span
             className="border-border h-4 w-4 rounded-full border"
-            style={{ background: currentColor.hex }}
+            style={{ background: currentColor.hex, borderColor: swatchEdge(currentColor.key) }}
           />
         }
       >
@@ -1413,7 +1414,7 @@ function DrawToolbar({
                 ? 'ring-accent scale-110 ring-2 ring-offset-2 ring-offset-[color:var(--color-surface)]'
                 : 'hover:scale-105',
             ].join(' ')}
-            style={{ background: c.hex }}
+            style={{ background: c.hex, borderColor: swatchEdge(c.key) }}
           />
         ))}
       </ToolbarMenu>

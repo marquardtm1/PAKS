@@ -306,7 +306,7 @@ export interface Case {
 /** Feste Annotations-Farben (für unterschiedliche Bildkontraste). 'white' als
  *  Kontrastfarbe auf dunklen Bildbereichen, 'blue' als kräftige Kontrastfarbe auf
  *  hellen/grauen Flächen. Additiv — bestehende Annotationen bleiben gültig. */
-export type AnnotationColor = 'red' | 'yellow' | 'green' | 'white' | 'blue'
+export type AnnotationColor = 'red' | 'yellow' | 'green' | 'white' | 'blue' | 'black'
 
 interface AnnotationBase {
   id: string
