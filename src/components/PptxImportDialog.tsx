@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldDef, TagGroup } from '@/lib/types'
 import { cleanFilename } from '@/lib/image'
 import { cleanFieldValues, orderedFields } from '@/lib/fields'
@@ -7,7 +7,9 @@ import { mediaService } from '@/lib/persistence/mediaService'
 import type { MediaItem } from '@/lib/types'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import { formatBytes } from '@/lib/stack/limits'
-import { readMedia, readPresentation, readingOrder, type PptxBox, type PptxDeck, type PptxReadError } from '@/lib/pptx/read'
+import { readMedia, readPresentation, type PptxDeck, type PptxImage, type PptxReadError } from '@/lib/pptx/read'
+import { picturesOf, pictureCounts, type Picture, type TakeAs } from '@/lib/pptx/pictures'
+import { boardImage, boardInputs, boardPng } from '@/lib/pptx/board'
 import {
   frequentImagePaths,
   groupsFromJoins,
@@ -15,7 +17,7 @@ import {
   isEmptySlide,
   type GroupMode,
 } from '@/lib/pptx/group'
-import { buildDrafts, defaultFieldChoice, type CaseDraft, type DraftImage, type DraftVideo, type FieldChoice } from '@/lib/pptx/toCases'
+import { buildDrafts, defaultFieldChoice, type CaseDraft, type DraftImage, type FieldChoice } from '@/lib/pptx/toCases'
 import {
   draftAllowed,
   importSummary,
@@ -32,8 +34,8 @@ import { useRequiredCheck } from '@/hooks/useRequiredCheck'
 import { useDraftDirty } from '@/hooks/useDraftDirty'
 import { Modal, ModalButton } from './Modal'
 import { RequiredCheckbox } from './RequiredCheckbox'
-import { PptxCaseCard } from './PptxCaseCard'
-import { PptxCaseDetail } from './PptxCaseDetail'
+import { PptxCaseCard, type WholePicture } from './PptxCaseCard'
+import { PptxCaseDetail, type DetailPicture } from './PptxCaseDetail'
 import type { CropRect } from '@/lib/stack/crop'
 import type { NewCaseInput } from './CaseFormModal'
 
@@ -41,6 +43,9 @@ type LoadState =
   | { phase: 'reading' }
   | { phase: 'error'; error: PptxReadError | 'tooLarge' | 'empty' }
   | { phase: 'ready'; deck: PptxDeck }
+
+/** Vorschaugröße einer Bildtafel (lange Kante). */
+const BOARD_THUMB = 480
 
 const labelClass = 'text-text-muted mb-1.5 block text-xs font-semibold uppercase tracking-[0.06em]'
 const selectClass =
@@ -91,6 +96,7 @@ export function PptxImportDialog({
   const mediaRef = useRef<Map<string, Uint8Array>>(new Map())
   const [thumbs, setThumbs] = useState<Record<string, Thumb>>({})
   const [thumbProgress, setThumbProgress] = useState<{ done: number; total: number } | null>(null)
+  const [mediaReady, setMediaReady] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -122,6 +128,7 @@ export function PptxImportDialog({
       ])
       mediaRef.current = await readMedia(bytes, images.map((i) => i.path))
       if (cancelled) return
+      setMediaReady(true)
       let done = 0
       setThumbProgress({ done, total: images.length })
       await makeThumbs(
@@ -162,6 +169,9 @@ export function PptxImportDialog({
   /** Eigener Zuschnitt je Bild („Folie:Index“), Anteile des gezeigten Bildes. */
   const [crops, setCrops] = useState<Record<string, CropRect>>({})
   const [detailKey, setDetailKey] = useState<string | null>(null)
+  /** Übernehmen als: einzelne Bilder, Bildtafel oder ganze Folie. */
+  const [takeAs, setTakeAs] = useState<TakeAs>('images')
+  const [extraSeries, setExtraSeries] = useState(false)
 
   const changeMode = (m: GroupMode) => {
     setMode(m)
@@ -183,6 +193,69 @@ export function PptxImportDialog({
     [slides, groups, mode, choice, fileName, locale],
   )
   const summary = importSummary(drafts, caseOverrides, imageOverrides, frequent, textOnly)
+
+  // ── Serien je Fall (Tafel, Einzelbilder, Videos) ─────────────────────────
+  const picsOf = useCallback(
+    (d: CaseDraft) =>
+      picturesOf(
+        d,
+        takeAs,
+        extraSeries,
+        (im) => isImageOn(im.key, im.image.path, imageOverrides, frequent),
+        (v) => isImageOn(v.key, v.video.path, imageOverrides, frequent),
+      ),
+    [takeAs, extraSeries, imageOverrides, frequent],
+  )
+  const pictureImages = drafts
+    .filter((d) => isDraftSelected(d, caseOverrides, textOnly))
+    .reduce((n, d) => n + pictureCounts(picsOf(d)).images, 0)
+  const blobOf = useCallback((image: PptxImage) => {
+    const b = mediaRef.current.get(image.path)
+    return b ? imageBlob(b, image.mime) : undefined
+  }, [])
+  type BoardPicture = Extract<Picture, { kind: 'board' }>
+  // Vorschau einer Tafel hängt an den gewählten Bildern der Folie.
+  const boardSig = (p: BoardPicture) => `${p.key}|${p.images.map((i) => i.key).join(',')}`
+  const [boardThumbs, setBoardThumbs] = useState<Record<string, Thumb>>({})
+  const boardUrls = useRef<string[]>([])
+  useEffect(() => () => boardUrls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  const boardsWanted = useMemo(
+    () =>
+      takeAs === 'board' ? drafts.flatMap((d) => picsOf(d).filter((p): p is BoardPicture => p.kind === 'board')) : [],
+    [takeAs, drafts, picsOf],
+  )
+  useEffect(() => {
+    if (!mediaReady) return
+    const missing = boardsWanted.filter((p) => !boardThumbs[boardSig(p)])
+    if (missing.length === 0) return
+    let cancelled = false
+    void (async () => {
+      for (const p of missing) {
+        if (cancelled) return
+        const inputs = await boardInputs(p.images.map((x) => x.image), blobOf)
+        const r = await boardImage(inputs, blobOf, { maxSize: BOARD_THUMB })
+        if (!r || cancelled) continue
+        const url = URL.createObjectURL(await canvasToBlob(r.canvas, 'image/jpeg', 0.85))
+        boardUrls.current.push(url)
+        const sig = boardSig(p)
+        setBoardThumbs((prev) => ({ ...prev, [sig]: { url, width: r.fullWidth, height: r.fullHeight } }))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // boardThumbs nur lesen: neue Vorschauen lösen keinen erneuten Lauf aus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardsWanted, mediaReady, blobOf])
+
+  /** Vorschau (volle Größe in width/height) eines Bildes der Serienliste. */
+  const thumbOfPicture = (p: Picture): Thumb | undefined =>
+    p.kind === 'image' ? thumbs[thumbKey(p.image.image)] : p.kind === 'board' ? boardThumbs[boardSig(p)] : undefined
+  /** Tafeln bzw. Folien eines Falls für die Karte. */
+  const wholesOf = (d: CaseDraft): WholePicture[] =>
+    picsOf(d).flatMap((p) =>
+      p.kind === 'board' ? [{ key: p.key, slide: p.slide, thumb: thumbOfPicture(p), badge: t('pptx.boardBadge') }] : [],
+    )
   const tooMany = remaining !== null && summary.cases > remaining
 
   // ── Gesamthinweise ───────────────────────────────────────────────────────
@@ -224,26 +297,24 @@ export function PptxImportDialog({
     return mediaService.put(blob)
   }
 
-  /** Ein Fall: Bilder und Videos je Folie in Leserichtung ablegen (Serien). */
+  /** Ein Fall: Tafeln bzw. Folien, Bilder und Videos als Serien ablegen. */
   const buildCase = async (d: CaseDraft): Promise<NewCaseInput> => {
     const items: MediaItem[] = []
     const hashes = new Set<string>()
-    type Entry = { box: PptxBox; image?: DraftImage; video?: DraftVideo }
-    const entries = d.slides.flatMap((n) =>
-      readingOrder<Entry>([
-        ...d.images.filter((x) => x.slide === n).map((image) => ({ box: image.image.box, image })),
-        ...d.videos.filter((x) => x.slide === n).map((video) => ({ box: video.video.box, video })),
-      ]),
-    )
-    for (const { image: im, video: v } of entries) {
-      if (im) {
-        if (!isImageOn(im.key, im.image.path, imageOverrides, frequent)) continue
-        const stored = await storeImage(im.image, crops[im.key])
+    for (const p of picsOf(d)) {
+      if (p.kind === 'image' || p.kind === 'board') {
+        const stored =
+          p.kind === 'image'
+            ? await storeImage(p.image.image, crops[p.key])
+            : await (async () => {
+                const blob = await boardPng(await boardInputs(p.images.map((x) => x.image), blobOf), blobOf, crops[p.key])
+                return blob ? mediaService.put(blob) : null
+              })()
         if (!stored || hashes.has(stored.hash)) continue
         hashes.add(stored.hash)
         items.push(buildItem({ kind: 'image', media: stored.hash, mime: stored.mime }))
-      } else if (v && bytesRef.current) {
-        if (!isImageOn(v.key, v.video.path, imageOverrides, frequent)) continue
+      } else if (p.kind === 'video' && bytesRef.current) {
+        const v = p.video
         // Videos erst jetzt entpacken (können groß sein).
         const data = (await readMedia(bytesRef.current, [v.video.path])).get(v.video.path)
         if (!data) continue
@@ -292,17 +363,80 @@ export function PptxImportDialog({
     }
   }
 
-  const dirty = useDraftDirty({ mode, joins, choice, textOnly, groupValues, fileTag, caseOverrides, imageOverrides, titles, crops })
+  const dirty = useDraftDirty({
+    mode,
+    joins,
+    choice,
+    textOnly,
+    groupValues,
+    fileTag,
+    caseOverrides,
+    imageOverrides,
+    titles,
+    crops,
+    takeAs,
+    extraSeries,
+  })
 
-  // Bilder gleicher Größe (nach Zuschnitt aus PowerPoint und Drehung), für
-  // „Für alle Bilder dieser Größe“: PACS-Beschriftungen stehen meist gleich.
-  const allImages = useMemo(() => drafts.flatMap((d) => d.images), [drafts])
-  const sizeOf = (im: { image: Parameters<typeof thumbKey>[0] }) => {
-    const th = thumbs[thumbKey(im.image)]
-    return th ? `${th.width}x${th.height}` : null
+  // Bilder gleicher Größe (nach Zuschnitt aus PowerPoint und Drehung; auch
+  // Tafeln), für „Für alle Bilder dieser Größe“: PACS-Beschriftungen und
+  // Fußzeilen stehen meist an derselben Stelle.
+  const sizeByKey = new Map<string, string>()
+  for (const d of drafts) {
+    for (const im of d.images) {
+      const th = thumbs[thumbKey(im.image)]
+      if (th) sizeByKey.set(im.key, `${th.width}x${th.height}`)
+    }
+    for (const p of picsOf(d)) {
+      const th = p.kind === 'board' ? thumbOfPicture(p) : undefined
+      if (th) sizeByKey.set(p.key, `${th.width}x${th.height}`)
+    }
   }
-  const sameSizeImages = (size: string | null) => (size ? allImages.filter((x) => sizeOf(x) === size) : [])
+  const sameSizeKeys = (key: string) => {
+    const size = sizeByKey.get(key)
+    return size ? [...sizeByKey].filter(([, s]) => s === size).map(([k]) => k) : [key]
+  }
   const detail = detailKey ? drafts.find((d) => d.key === detailKey) : undefined
+
+  /** Bilder der Einzelansicht: je Folie Tafel bzw. Folie, dann die Einzelbilder. */
+  const detailPictures = (d: CaseDraft): DetailPicture[] => {
+    const pics = picsOf(d)
+    const stored = new Set(pics.map((p) => p.key))
+    const out: DetailPicture[] = []
+    for (const n of d.slides) {
+      const whole = pics.find((p) => p.slide === n && p.kind === 'board') as BoardPicture | undefined
+      if (whole) {
+        out.push({
+          key: whole.key,
+          slide: n,
+          heading: t('pptx.boardHeading', { n }),
+          thumb: thumbOfPicture(whole),
+          cropable: true,
+          load: async (maxSize) => {
+            const r = await boardImage(await boardInputs(whole.images.map((x) => x.image), blobOf), blobOf, { maxSize })
+            return r ? { blob: await canvasToBlob(r.canvas, 'image/jpeg', 0.9), width: r.fullWidth, height: r.fullHeight } : null
+          },
+        })
+      }
+      for (const im of d.images.filter((x) => x.slide === n)) {
+        const on = isImageOn(im.key, im.image.path, imageOverrides, frequent)
+        out.push({
+          key: im.key,
+          slide: n,
+          thumb: thumbs[thumbKey(im.image)],
+          toggle: { on, label: whole && !extraSeries ? t('pptx.onBoard') : t('pptx.imageTake') },
+          cropable: stored.has(im.key),
+          load: async (maxSize) => {
+            const blob = blobOf(im.image)
+            if (!blob) return null
+            const r = await renderImage(blob, im.image, { maxSize })
+            return { blob: await canvasToBlob(r.canvas, 'image/jpeg', 0.9), width: r.fullWidth, height: r.fullHeight }
+          },
+        })
+      }
+    }
+    return out
+  }
   // Gewählte Videos ab 50 MB (Hinweis wie im Fall-Formular).
   const bigVideos = drafts
     .filter((d) => isDraftSelected(d, caseOverrides, textOnly))
@@ -336,7 +470,7 @@ export function PptxImportDialog({
     '→',
     t(summary.cases === 1 ? 'pptx.countCasesOne' : 'pptx.countCasesOther', { n: summary.cases }),
     '·',
-    t(summary.images === 1 ? 'pptx.countImagesOne' : 'pptx.countImagesOther', { n: summary.images }),
+    t(pictureImages === 1 ? 'pptx.countImagesOne' : 'pptx.countImagesOther', { n: pictureImages }),
     ...(summary.videos > 0
       ? ['·', t(summary.videos === 1 ? 'pptx.countVideosOne' : 'pptx.countVideosOther', { n: summary.videos })]
       : []),
@@ -388,18 +522,18 @@ export function PptxImportDialog({
             fieldDefs={fieldDefs}
             notesFieldId={choice.notesField}
             thumbs={thumbs}
-            media={mediaRef.current}
+            pictures={detailPictures(detail)}
             crops={crops}
-            sameSizeCount={(im) => sameSizeImages(sizeOf(im)).length}
+            sameSizeCount={(key) => sameSizeKeys(key).length}
             imageOn={(key, path) => isImageOn(key, path, imageOverrides, frequent)}
             onTitle={(v) => setTitles({ ...titles, [detail.key]: v })}
             onToggleImage={(key, on) => setImageOverrides({ ...imageOverrides, [key]: on })}
-            onCrop={(im, rect, all) => {
-              const targets = all ? sameSizeImages(sizeOf(im)) : [im]
+            onCrop={(key, rect, all) => {
+              const targets = all ? sameSizeKeys(key) : [key]
               const next = { ...crops }
-              for (const x of targets) {
-                if (rect) next[x.key] = rect
-                else delete next[x.key]
+              for (const k of targets) {
+                if (rect) next[k] = rect
+                else delete next[k]
               }
               setCrops(next)
             }}
@@ -476,6 +610,42 @@ export function PptxImportDialog({
                       <p className="text-text-muted text-[12px] leading-snug">
                         {t('pptx.questionRoleHint', { name: fieldName(choice.questionField) })}
                       </p>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <span className={labelClass}>{t('pptx.takeAs')}</span>
+                  <div className="flex flex-col gap-1.5 text-[13px]">
+                    {(
+                      [
+                        ['images', t('pptx.takeImages'), null],
+                        ['board', t('pptx.takeBoard'), t('pptx.takeBoardHint')],
+                      ] as const
+                    ).map(([m, label, hint]) => (
+                      <label key={m} className="text-text flex cursor-pointer items-start gap-2">
+                        <input
+                          type="radio"
+                          name="pptx-take"
+                          className="mt-1"
+                          checked={takeAs === m}
+                          onChange={() => setTakeAs(m)}
+                        />
+                        <span>
+                          {label}
+                          {hint && takeAs === m && <span className="text-text-muted block text-[12px]">{hint}</span>}
+                        </span>
+                      </label>
+                    ))}
+                    {takeAs !== 'images' && (
+                      <label className="text-text flex cursor-pointer items-start gap-2">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={extraSeries}
+                          onChange={(e) => setExtraSeries(e.target.checked)}
+                        />
+                        {t('pptx.extraSeries')}
+                      </label>
                     )}
                   </div>
                 </div>
@@ -570,6 +740,7 @@ export function PptxImportDialog({
                       imageOn={(key, path) => isImageOn(key, path, imageOverrides, frequent)}
                       thumbs={thumbs}
                       crops={crops}
+                      wholes={wholesOf(d)}
                       notesFieldId={choice.notesField}
                       pairs={mode === 'pairs'}
                       onSelect={(on) => setCaseOverrides({ ...caseOverrides, [d.key]: on })}

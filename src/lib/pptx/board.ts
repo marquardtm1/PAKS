@@ -9,6 +9,7 @@
  */
 import type { PptxBox, PptxImage } from './read'
 import { canvasToBlob, geometryOf, renderImage } from './render'
+import { isFullRect, toPixelRect, type CropRect } from '@/lib/stack/crop'
 
 /** Höchstens so groß wird die Tafel (lange Kante, Pixel), wie die Folie aus dem PDF. */
 export const BOARD_MAX = 4000
@@ -134,11 +135,49 @@ export async function renderBoard(
   return canvas
 }
 
+/** Pixelgrößen der Originale holen (nur im Speicher dekodiert). */
+export async function boardInputs(
+  images: readonly PptxImage[],
+  blobOf: (image: PptxImage) => Blob | undefined,
+): Promise<BoardInput[]> {
+  const out: BoardInput[] = []
+  for (const image of images) {
+    const blob = blobOf(image)
+    if (!blob) continue
+    const size = await naturalSize(blob)
+    out.push({ image, naturalWidth: size.width, naturalHeight: size.height })
+  }
+  return out
+}
+
+/**
+ * Tafel wie importiert: volle Größe bzw. verkleinert (`maxSize`, Vorschau),
+ * optional mit eigenem Zuschnitt. `fullWidth`/`fullHeight` = Größe der
+ * importierten Tafel (vor eigenem Zuschnitt).
+ */
+export async function boardImage(
+  inputs: readonly BoardInput[],
+  blobOf: (image: PptxImage) => Blob | undefined,
+  opts: { maxSize?: number; userCrop?: CropRect } = {},
+): Promise<{ canvas: AnyCanvas; fullWidth: number; fullHeight: number } | null> {
+  const full = planBoard(inputs)
+  if (!full) return null
+  const canvas = await renderBoard(inputs, blobOf, Math.min(BOARD_MAX, opts.maxSize ?? BOARD_MAX))
+  if (!canvas) return null
+  if (!opts.userCrop || isFullRect(opts.userCrop)) return { canvas, fullWidth: full.width, fullHeight: full.height }
+  const px = toPixelRect(opts.userCrop, canvas.width, canvas.height)
+  const out = makeCanvas(px.w, px.h)
+  const ctx = out.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+  ctx.drawImage(canvas as CanvasImageSource, px.x, px.y, px.w, px.h, 0, 0, px.w, px.h)
+  return { canvas: out, fullWidth: full.width, fullHeight: full.height }
+}
+
 /** Tafel als PNG (für den Import). */
 export async function boardPng(
-  items: readonly BoardInput[],
+  inputs: readonly BoardInput[],
   blobOf: (image: PptxImage) => Blob | undefined,
+  userCrop?: CropRect,
 ): Promise<Blob | null> {
-  const canvas = await renderBoard(items, blobOf)
-  return canvas ? canvasToBlob(canvas, 'image/png') : null
+  const r = await boardImage(inputs, blobOf, { userCrop })
+  return r ? canvasToBlob(r.canvas, 'image/png') : null
 }

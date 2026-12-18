@@ -47,8 +47,13 @@ export const textBox = (paras: string[], opts: { ph?: string; at?: [number, numb
 
 export const run = (t: string) => `<a:r><a:t>${t}</a:t></a:r>`
 
-export const pic = (rid: string, x: number, y: number, extra: { crop?: string; xfrmAttrs?: string } = {}) =>
-  `<p:pic><p:nvPicPr><p:cNvPr id="4" name="P"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/>${extra.crop ?? ''}<a:stretch/></p:blipFill><p:spPr>${xfrm(x, y, 100, 100, extra.xfrmAttrs ?? '')}</p:spPr></p:pic>`
+export const pic = (
+  rid: string,
+  x: number,
+  y: number,
+  extra: { crop?: string; xfrmAttrs?: string; w?: number; h?: number } = {},
+) =>
+  `<p:pic><p:nvPicPr><p:cNvPr id="4" name="P"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/>${extra.crop ?? ''}<a:stretch/></p:blipFill><p:spPr>${xfrm(x, y, extra.w ?? 100, extra.h ?? 100, extra.xfrmAttrs ?? '')}</p:spPr></p:pic>`
 
 function relsXml(rels: TestRel[]): string {
   const typeUrl = (t: TestRel['type']) =>

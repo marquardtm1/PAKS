@@ -5,6 +5,15 @@ import { thumbKey } from '@/lib/pptx/thumbs'
 import type { CropRect } from '@/lib/stack/crop'
 import { CroppedThumb } from './PptxCaseDetail'
 
+/** Ein Bild aus der ganzen Folie (Bildtafel oder Folie aus dem PDF). */
+export interface WholePicture {
+  key: string
+  slide: number
+  thumb?: Thumb
+  /** Kurzbezeichnung, z. B. „Tafel“. */
+  badge: string
+}
+
 /**
  * Ein künftiger Fall in der Vorschau des PowerPoint-Imports (#44): Auswahl,
  * Folien, Titel, Bilder (Klick nimmt ein Bild heraus bzw. wieder auf), Anfang
@@ -27,6 +36,8 @@ export function PptxCaseCard({
   onToggleImage,
   onSplitAfter,
   onDetails,
+  wholes = [],
+  showImages = true,
 }: {
   draft: CaseDraft
   title: string
@@ -45,6 +56,10 @@ export function PptxCaseCard({
   onSplitAfter: (slideNumber: number) => void
   /** Einzelansicht öffnen (fehlt = kein Knopf). */
   onDetails?: () => void
+  /** Bildtafeln bzw. ganze Folien dieses Falls (stehen vorn). */
+  wholes?: WholePicture[]
+  /** Einzelbilder zeigen (bei „ganze Folie“ ohne weitere Serien nicht). */
+  showImages?: boolean
 }) {
   const t = useT()
   const first = draft.slides[0]
@@ -127,9 +142,19 @@ export function PptxCaseCard({
         className="bg-bg border-border text-text focus:border-accent mt-2 w-full rounded-[3px] border px-2 py-1 text-[13px] outline-none"
       />
 
-      {(draft.images.length > 0 || draft.videos.length > 0) && (
+      {(wholes.length > 0 || (showImages && draft.images.length > 0) || draft.videos.length > 0) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {draft.images.map((im) => {
+          {wholes.map((w) => (
+            <span
+              key={w.key}
+              title={w.badge}
+              className="border-accent relative flex h-16 min-w-16 items-center justify-center overflow-hidden rounded-[3px] border bg-black"
+            >
+              <CroppedThumb thumb={w.thumb} crop={crops[w.key]} dim={dim} />
+              <span className="bg-surface text-text absolute bottom-0 left-0 rounded-tr-[3px] px-1 text-[10px]">{w.badge}</span>
+            </span>
+          ))}
+          {showImages && draft.images.map((im) => {
             const on = imageOn(im.key, im.image.path)
             const th = thumbs[thumbKey(im.image)]
             return (

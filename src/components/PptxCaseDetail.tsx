@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FieldDef } from '@/lib/types'
 import { FULL_RECT, PROPOSED_CROP, isFullRect, type CropRect } from '@/lib/stack/crop'
-import type { CaseDraft, DraftImage } from '@/lib/pptx/toCases'
-import { thumbKey, imageBlob, type Thumb } from '@/lib/pptx/thumbs'
-import { canvasToBlob, renderImage } from '@/lib/pptx/render'
+import type { CaseDraft } from '@/lib/pptx/toCases'
+import { thumbKey, type Thumb } from '@/lib/pptx/thumbs'
 import { useLocale, useT } from '@/i18n/useT'
 import { formatBytes } from '@/lib/stack/limits'
 import { VIDEO_WARN_BYTES } from '@/lib/pptx/limits'
@@ -46,6 +45,21 @@ export function CroppedThumb({
   )
 }
 
+/** Ein Bild in der Einzelansicht: Einzelbild, Bildtafel oder ganze Folie. */
+export interface DetailPicture {
+  key: string
+  slide: number
+  /** Überschrift, z. B. „Bildtafel · Folie 3“; fehlt bei Einzelbildern. */
+  heading?: string
+  thumb?: Thumb
+  /** Auswahl mit Beschriftung; fehlt = immer dabei (Tafel, Folie). */
+  toggle?: { on: boolean; label: string }
+  /** Wird als eigene Serie abgelegt → zuschneidbar. */
+  cropable: boolean
+  /** Bild wie importiert, verkleinert auf `maxSize`, zum Zuschneiden. */
+  load: (maxSize: number) => Promise<{ blob: Blob; width: number; height: number } | null>
+}
+
 /**
  * Einzelansicht eines künftigen Falls im PowerPoint-Import (#44): alle Bilder
  * groß, einzeln abwählbar und zuschneidbar (auch für alle Bilder gleicher
@@ -57,7 +71,7 @@ export function PptxCaseDetail({
   fieldDefs,
   notesFieldId,
   thumbs,
-  media,
+  pictures,
   crops,
   sameSizeCount,
   imageOn,
@@ -71,16 +85,16 @@ export function PptxCaseDetail({
   fieldDefs: FieldDef[]
   notesFieldId: string | null
   thumbs: Record<string, Thumb>
-  /** Bytes der Folienbilder (Pfad im ZIP → Bytes), nur im Speicher. */
-  media: Map<string, Uint8Array>
+  /** Bilder des Falls in Reihenfolge (Tafeln bzw. Folien, Einzelbilder). */
+  pictures: DetailPicture[]
   crops: Record<string, CropRect>
-  /** Wie viele Bilder der Präsentation dieselbe Größe haben wie dieses. */
-  sameSizeCount: (im: DraftImage) => number
+  /** Wie viele Bilder der Präsentation dieselbe Größe haben wie dieses (Schlüssel). */
+  sameSizeCount: (key: string) => number
   imageOn: (key: string, path: string) => boolean
   onTitle: (title: string) => void
   onToggleImage: (key: string, on: boolean) => void
   /** Zuschnitt setzen (null = ganzes Bild); `allSameSize` = für alle Bilder dieser Größe. */
-  onCrop: (im: DraftImage, rect: CropRect | null, allSameSize: boolean) => void
+  onCrop: (key: string, rect: CropRect | null, allSameSize: boolean) => void
   onBack: () => void
 }) {
   const t = useT()
@@ -116,22 +130,22 @@ export function PptxCaseDetail({
         />
       </label>
 
-      {draft.images.length > 0 && (
+      {pictures.length > 0 && (
         <div className="flex flex-col gap-3">
-          {draft.images.map((im) => {
-            const on = imageOn(im.key, im.image.path)
-            const thumb = thumbs[thumbKey(im.image)]
-            const crop = crops[im.key]
+          {pictures.map((p) => {
+            const on = p.toggle?.on ?? true
+            const thumb = p.thumb
+            const crop = p.cropable ? crops[p.key] : undefined
             return (
-              <div key={im.key} className="border-border bg-surface-2 rounded-[var(--radius-card)] border p-3">
-                {editing === im.key ? (
+              <div key={p.key} className="border-border bg-surface-2 rounded-[var(--radius-card)] border p-3">
+                {p.heading && <p className="text-text mb-2 text-[13px] font-semibold">{p.heading}</p>}
+                {editing === p.key ? (
                   <CropPanel
-                    im={im}
-                    media={media}
+                    load={p.load}
                     initial={crop ?? PROPOSED_CROP}
-                    sameSize={sameSizeCount(im)}
+                    sameSize={sameSizeCount(p.key)}
                     onApply={(rect, all) => {
-                      onCrop(im, isFullRect(rect) ? null : rect, all)
+                      onCrop(p.key, isFullRect(rect) ? null : rect, all)
                       setEditing(null)
                     }}
                     onCancel={() => setEditing(null)}
@@ -142,21 +156,23 @@ export function PptxCaseDetail({
                       <CroppedThumb thumb={thumb} crop={crop} className="max-h-48" dim={!on} />
                     </span>
                     <div className="flex flex-col gap-2 text-[13px]">
-                      <label className="text-text flex cursor-pointer items-center gap-2">
-                        <input type="checkbox" checked={on} onChange={(e) => onToggleImage(im.key, e.target.checked)} />
-                        {t('pptx.imageTake')}
-                      </label>
+                      {p.toggle && (
+                        <label className="text-text flex cursor-pointer items-center gap-2">
+                          <input type="checkbox" checked={on} onChange={(e) => onToggleImage(p.key, e.target.checked)} />
+                          {p.toggle.label}
+                        </label>
+                      )}
                       {thumb && (
                         <span className="text-text-muted text-[12px]">
-                          {t('pptx.imageSize', { w: thumb.width, h: thumb.height })} · {t('pptx.slideOne', { n: im.slide })}
+                          {t('pptx.imageSize', { w: thumb.width, h: thumb.height })} · {t('pptx.slideOne', { n: p.slide })}
                         </span>
                       )}
                       {crop && <span className="text-text-muted text-[12px]">{t('pptx.cropped')}</span>}
-                      <span className="flex gap-1.5">
+                      {p.cropable && <span className="flex gap-1.5">
                         <button
                           type="button"
                           disabled={!on}
-                          onClick={() => setEditing(im.key)}
+                          onClick={() => setEditing(p.key)}
                           className="bg-surface border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] disabled:opacity-50"
                         >
                           {t('pptx.cropButton')}
@@ -164,13 +180,13 @@ export function PptxCaseDetail({
                         {crop && (
                           <button
                             type="button"
-                            onClick={() => onCrop(im, null, false)}
+                            onClick={() => onCrop(p.key, null, false)}
                             className="bg-surface border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
                           >
                             {t('pptx.cropRemove')}
                           </button>
                         )}
-                      </span>
+                      </span>}
                     </div>
                   </div>
                 )}
@@ -223,17 +239,15 @@ export function PptxCaseDetail({
   )
 }
 
-/** Zuschneiden eines Folienbilds (gezeigt wie importiert: mit PowerPoint-Zuschnitt und Drehung). */
+/** Zuschneiden eines Bildes, gezeigt wie importiert (mit Zuschnitt und Drehung aus PowerPoint). */
 function CropPanel({
-  im,
-  media,
+  load,
   initial,
   sameSize,
   onApply,
   onCancel,
 }: {
-  im: DraftImage
-  media: Map<string, Uint8Array>
+  load: DetailPicture['load']
   initial: CropRect
   sameSize: number
   onApply: (rect: CropRect, allSameSize: boolean) => void
@@ -247,20 +261,17 @@ function CropPanel({
   useEffect(() => {
     let alive = true
     let url: string | null = null
-    const bytes = media.get(im.image.path)
-    if (!bytes) return
     void (async () => {
-      const r = await renderImage(imageBlob(bytes, im.image.mime), im.image, { maxSize: EDIT_SIZE })
-      const blob = await canvasToBlob(r.canvas, 'image/jpeg', 0.9)
-      if (!alive) return
-      url = URL.createObjectURL(blob)
-      setView({ url, w: r.fullWidth, h: r.fullHeight })
+      const r = await load(EDIT_SIZE)
+      if (!alive || !r) return
+      url = URL.createObjectURL(r.blob)
+      setView({ url, w: r.width, h: r.height })
     })()
     return () => {
       alive = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [im, media])
+  }, [load])
 
   const button =
     'bg-surface border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]'
