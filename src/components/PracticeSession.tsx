@@ -274,23 +274,26 @@ export function PracticeSession({
           task.outcomes.map((o) => {
             const passed = o.key === 'passed'
             const key = passed ? 2 : 1
-            // Ziel: Fach nach der Antwort und wann die Karte wiederkommt.
-            let target: string | null = null
+            // Ziel (Fach nach der Antwort, wann die Karte wiederkommt) nur im Tooltip;
+            // das aktuelle Fach steht in der Kopfzeile.
+            const requeue = o.repeat && willRequeue(session, caseId)
+            const tips: string[] = []
             if (setsBox) {
               const next = applyAnswer(learning[caseId], passed, practiceNow(), config.boxes)
-              target = t('practice.session.target', {
-                box: boxOf(next, config.boxes) ?? 1,
-                when: whenLabel(dueAt(next, config.boxes) ?? undefined) ?? '',
-              })
-            } else if (!passed && willRequeue(session, caseId)) {
-              target = t('practice.session.againShort')
+              tips.push(
+                t('practice.session.target', {
+                  box: boxOf(next, config.boxes) ?? 1,
+                  when: whenLabel(dueAt(next, config.boxes) ?? undefined) ?? '',
+                }),
+              )
             }
+            if (requeue) tips.push(t('practice.session.again'))
             return (
               <button
                 key={o.key}
                 type="button"
                 onClick={() => doRate(passed)}
-                title={o.repeat && willRequeue(session, caseId) ? t('practice.session.again') : undefined}
+                title={tips.length > 0 ? tips.join(' · ') : undefined}
                 className="bg-surface-2 hover:bg-surface-2/70 flex h-[60px] min-w-[170px] flex-col items-center justify-center rounded-[var(--radius-card)] border-2 px-5 transition-colors"
                 style={{ borderColor: OUTCOME_COLORS[o.key] }}
               >
@@ -298,7 +301,6 @@ export function PracticeSession({
                   <span className="text-text-muted mr-1.5 text-[11px]">{key}</span>
                   {t(o.labelKey)}
                 </span>
-                {target && <span className="text-text-muted text-[11px]">{target}</span>}
               </button>
             )
           })

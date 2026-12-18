@@ -164,7 +164,6 @@ export const en: Record<MessageKey, string | null> = {
   'practice.grade.passed': null,
   'practice.boxNew': null,
   'practice.session.target': null,
-  'practice.session.againShort': null,
   'practice.role.question': null,
   'practice.role.answer': null,
   'practice.role.none': null,

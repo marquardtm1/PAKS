@@ -196,7 +196,6 @@ export const de = {
   'practice.grade.passed': 'Gewusst',
   'practice.boxNew': 'Neu',
   'practice.session.target': '→ Fach {box} · {when}',
-  'practice.session.againShort': 'kommt in der Sitzung wieder',
   'practice.role.question': 'Frage',
   'practice.role.answer': 'Auflösung',
   'practice.role.none': 'Nicht zeigen',
