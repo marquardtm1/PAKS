@@ -1,0 +1,324 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Case, FieldDef, Settings } from '@/lib/types'
+import { useT } from '@/i18n/useT'
+import { caseKind, coverSliceIndex, frameAnnotations, isStack, sliceCount, videoPathOf } from '@/lib/caseMedia'
+import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
+import { StackStage, type StackTool } from './StackStage'
+import { StackTools } from './StackTools'
+import { SeriesBar } from './SeriesBar'
+import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
+import { AnnShapeIcon } from './Lightbox'
+import { useMediaUrl } from '@/hooks/useMediaUrl'
+import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
+import { withPersonalNote } from '@/lib/fields'
+import { FieldTextList } from './FieldTexts'
+import { CaseSidePanel, PanelSection } from './CaseSidePanel'
+import { MediaStage, type MediaStageHandle } from './MediaStage'
+import { useReadableText } from '@/hooks/useReadableText'
+
+/*
+ * Gemeinsame Bildbühne von Übung und Diashow (#36): Serienleiste, Stapel mit
+ * Blättern, Bild mit Zoom, Video; Frage und Lösung im Seitenpanel (#34).
+ * Vor dem Aufdecken nur Bild und Frage-Felder (Übungs-Rollen), danach
+ * Markierungen, Antwortfelder samt eigener Notiz.
+ */
+
+/**
+ * Ein Fall: Bild/Video/Text als Frage, nach dem Aufdecken die Auflösung.
+ * Stapel (#41): Mausrad und ↑/↓ (Pos1/Ende) blättern die Schichten direkt —
+ * in der Übung wechselt das Rad nie den Fall; Bild↑/Bild↓ wechselt die Serie.
+ * Markierungen (je Schicht) erst nach dem Aufdecken.
+ */
+export function CaseViewer({
+  c,
+  revealed,
+  fieldDefs,
+  settings,
+  personalNote,
+  stageRef,
+  stageKey,
+  panelOpen,
+}: {
+  c: Case
+  revealed: boolean
+  fieldDefs: FieldDef[]
+  settings: Settings
+  personalNote?: string
+  stageRef: React.RefObject<MediaStageHandle | null>
+  stageKey: string
+  /** Seitenpanel (Frage/Lösung) eingeblendet? */
+  panelOpen: boolean
+}) {
+  const t = useT()
+  const readable = useReadableText('dark')
+  const kind = caseKind(c)
+  // Serie und Schicht (CaseViewer ist je Fall neu, kein Zurücksetzen nötig).
+  const [series, setSeries] = useState(0)
+  const item = c.items[Math.min(series, Math.max(0, c.items.length - 1))]
+  const itemIsStack = isStack(item)
+  const [slice, setSlice] = useState(() => coverSliceIndex(c.items[0]))
+  const count = sliceCount(item)
+  const at = Math.min(slice, Math.max(0, count - 1))
+  const [stackTool, setStackTool] = useState<StackTool>('scroll')
+  const viewRef = useRef<HTMLDivElement>(null)
+  const stepper = useRef(new WheelStepper())
+  const nav = useRef({ itemIsStack, count, series, items: c.items.length })
+  nav.current = { itemIsStack, count, series, items: c.items.length }
+  const goSeries = (next: number) => {
+    if (next < 0 || next >= c.items.length) return
+    setSeries(next)
+    setSlice(coverSliceIndex(c.items[next]))
+  }
+  const goSeriesRef = useRef(goSeries)
+  goSeriesRef.current = goSeries
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      const n = nav.current
+      const k = stackKey(e)
+      if (k?.kind === 'series') {
+        if (n.items > 1) {
+          e.preventDefault()
+          goSeriesRef.current(n.series + k.delta)
+        }
+        return
+      }
+      if (k && n.itemIsStack) {
+        e.preventDefault()
+        setSlice((s) => applySliceNav(k, Math.min(s, n.count - 1), n.count))
+        return
+      }
+      const key = e.key.toLowerCase()
+      if ((key === 'b' || key === 'v') && n.itemIsStack && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        setStackTool(key === 'b' ? 'scroll' : 'pan')
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    const root = viewRef.current
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || !nav.current.itemIsStack) return
+      if ((e.target as HTMLElement).closest('[data-scrollable]')) return
+      e.preventDefault()
+      const steps = stepper.current.push(e.deltaY, e.deltaMode)
+      const total = nav.current.count
+      if (steps) setSlice((s) => Math.min(total - 1, Math.max(0, Math.min(s, total - 1) + steps)))
+    }
+    root?.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      root?.removeEventListener('wheel', onWheel)
+    }
+  }, [])
+
+  const stageHash =
+    item?.kind === 'image' ? item.media : item?.kind === 'video' || item?.kind === 'video-ref' ? item.poster : undefined
+  const coverUrl = useMediaUrl(stageHash)
+  const videoUrl = useMediaUrl(item?.kind === 'video' ? item.media : undefined)
+  const titleRole = titleRoleOf(c, settings)
+  const questionFields = fieldsWithRole(c, fieldDefs, 'question')
+  const answerFields = withPersonalNote(
+    fieldsWithRole(c, fieldDefs, 'answer'),
+    personalNote,
+    t('caseForm.personalNote'),
+  )
+  const annotations = item?.kind === 'image' || itemIsStack ? frameAnnotations(item, at) : []
+  const indices = computeAnnotationIndices(annotations)
+  // Markierungen: bei Stapeln über alle Schichten (mit Schicht, Klick springt hin).
+  // Beschriftete mit Text, die übrigen darunter unter „Ohne Beschriftung“.
+  type Entry = { a: (typeof annotations)[number]; slice: number; n: number | undefined }
+  const labeled: Entry[] = []
+  const unlabeled: Entry[] = []
+  const collect = (a: Entry['a'], s: number, n: number | null | undefined) =>
+    (hasLabel(a) ? labeled : unlabeled).push({ a, slice: s, n: n ?? undefined })
+  if (itemIsStack) {
+    item.slices.forEach((sl, s) => {
+      const list = sl.annotations ?? []
+      const idx = computeAnnotationIndices(list)
+      for (const a of list) collect(a, s, idx.get(a.id))
+    })
+  } else {
+    for (const a of annotations) collect(a, 0, indices.get(a.id))
+  }
+  const sliceButton = (s: number) =>
+    itemIsStack && (
+      <button
+        type="button"
+        onClick={() => setSlice(s)}
+        title={t('stack.sliceJump', { n: s + 1 })}
+        className={`shrink-0 text-[11px] tabular-nums ${s === at ? 'text-text' : 'text-text-muted'} hover:underline`}
+      >
+        {t('stack.sliceShort', { n: s + 1 })}
+      </button>
+    )
+  const title = c.title.trim()
+  const isText = kind === 'text'
+
+  const question = (
+    <>
+      {titleRole === 'question' && title && (
+        <h2 className={`font-semibold text-white ${isText ? 'text-2xl' : 'text-lg'}`}>{title}</h2>
+      )}
+      {questionFields.length > 0 && (
+        <FieldTextList
+          entries={questionFields}
+          textClassName={`${isText ? 'text-[18px]' : 'text-[15px]'} leading-relaxed text-white`}
+        />
+      )}
+    </>
+  )
+  const hasQuestionText = (titleRole === 'question' && !!title) || questionFields.length > 0
+  const hasAnswerText =
+    (titleRole === 'answer' && !!title) || answerFields.length > 0 || labeled.length > 0 || unlabeled.length > 0
+  // Lösung: Titel (Rolle „Lösung“), Antwortfelder samt eigener Notiz und die
+  // beschrifteten Markierungen — alles erst nach dem Aufdecken (die
+  // Markierungen im Bild ebenso, annotationsVisible={revealed}).
+  const answerContent = (
+    <>
+      {titleRole === 'answer' && title && (
+        <h2 className={`mb-2 font-semibold text-white ${isText ? 'text-2xl' : 'text-lg'}`}>{title}</h2>
+      )}
+      {answerFields.length > 0 && (
+        <FieldTextList
+          entries={answerFields}
+          textClassName={`${isText ? 'text-[17px]' : 'text-[15px]'} leading-relaxed text-white`}
+        />
+      )}
+      {labeled.length > 0 && (
+        <div className="mt-3">
+          <div className="text-text-muted mb-1 text-[11px] font-semibold tracking-[0.06em] uppercase">
+            {t('practice.session.markings')}
+          </div>
+          <ul className="space-y-0.5">
+            {labeled.map(({ a, slice: s, n }) => (
+              <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
+                {sliceButton(s)}
+                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
+                {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
+                <span>{a.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unlabeled.length > 0 && (
+        <div className="mt-3">
+          <div className="text-text-muted mb-1 text-[11px] font-semibold tracking-[0.06em] uppercase">
+            {t('viewer.markingsUnlabeled', { n: unlabeled.length })}
+          </div>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+            {unlabeled.map(({ a, slice: s, n }) => (
+              <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: readable(colorHex(a.color)) }}>
+                {sliceButton(s)}
+                <AnnShapeIcon type={a.type} />
+                {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+  const answerBlock = revealed && hasAnswerText && (
+    <div className={hasQuestionText ? 'border-border/50 mt-3 border-t pt-3' : ''}>{answerContent}</div>
+  )
+
+  if (isText) {
+    return (
+      <div data-scrollable className="flex min-h-0 flex-1 justify-center overflow-y-auto px-6 py-6">
+        <div className="my-auto w-full max-w-[720px]">
+          {question}
+          {answerBlock}
+        </div>
+      </div>
+    )
+  }
+
+  // Bild-/Video-Fall: Frage und Lösung im Seitenpanel rechts (#34). Ob es das
+  // Panel gibt, hängt nur davon ab, ob der Fall überhaupt Frage- oder
+  // Lösungstext hat — nicht vom Aufdecken; so bleibt die Bildgröße stehen.
+  const hasPanelText = hasQuestionText || hasAnswerText
+  return (
+    <div ref={viewRef} className="relative flex min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        {c.items.length > 1 && (
+          <SeriesBar
+            items={c.items}
+            active={series}
+            onSelect={goSeries}
+            className="absolute top-3 bottom-3 left-3 z-10 w-[5rem]"
+          />
+        )}
+        {itemIsStack && (
+          <div className="absolute top-3 right-3 z-10">
+            <StackTools tool={stackTool} onTool={setStackTool} />
+          </div>
+        )}
+        {itemIsStack ? (
+          <StackStage
+            ref={stageRef}
+            item={item}
+            slice={at}
+            onSliceChange={setSlice}
+            tool={stackTool}
+            alt=""
+            resetKey={`${stageKey}:${item.id}`}
+            annotations={annotations}
+            annotationsVisible={revealed}
+            indices={indices}
+            className={`absolute inset-y-0 ${c.items.length > 1 ? 'left-[6.5rem]' : 'left-6'} right-16`}
+            sliderClassName="top-[8%] right-4 bottom-[12%]"
+          />
+        ) : item?.kind === 'image' ? (
+          <MediaStage
+            ref={stageRef}
+            src={coverUrl}
+            alt=""
+            resetKey={`${stageKey}:${item.id}`}
+            annotations={annotations}
+            annotationsVisible={revealed}
+            indices={indices}
+            className={`absolute inset-y-0 ${c.items.length > 1 ? 'left-[6.5rem]' : 'left-6'} right-6`}
+          />
+        ) : item?.kind === 'video' ? (
+          <div className="absolute inset-0 flex items-center justify-center px-6">
+            <video
+              src={videoUrl ?? undefined}
+              poster={coverUrl ?? undefined}
+              controls
+              controlsList="nodownload"
+              className="max-h-full max-w-full bg-black object-contain"
+            />
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6">
+            {coverUrl && <img src={coverUrl} alt="" className="max-h-[85%] max-w-full object-contain" draggable={false} />}
+            <span className="text-text-muted text-xs">
+              {t('practice.session.noMedia', { path: videoPathOf(c) ?? '' })}
+            </span>
+          </div>
+        )}
+      </div>
+      {hasPanelText && panelOpen && (
+        <CaseSidePanel label={t('viewer.panelLabel')}>
+          {hasQuestionText && (
+            <PanelSection heading={t('practice.session.question')}>
+              <div className="flex flex-col gap-2">{question}</div>
+            </PanelSection>
+          )}
+          {hasAnswerText && (
+            <PanelSection heading={t('practice.session.answer')}>
+              {revealed ? (
+                answerContent
+              ) : (
+                <p className="text-text-muted text-[13px] italic">{t('practice.session.panelAnswerHidden')}</p>
+              )}
+            </PanelSection>
+          )}
+        </CaseSidePanel>
+      )}
+    </div>
+  )
+}
