@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCase } from '@/lib/case'
 import { DEFAULT_SLIDESHOW_SETTINGS as D, normalizeSlideshowSettings, type SlideshowSettings } from './settings'
-import { cineFrame, cinePassFrames, cinePassMs } from './cine'
+import { cineFrame, cinePassFrames, cinePassMs, cineResumeMs } from './cine'
 import { initialShow, planCase, showReducer, type CasePlan, type ShowAction, type ShowState } from './timeline'
 import { formatRemaining, progressView, segmentAt } from './progress'
 import { buildOrder, firstShowableSeries, slideshowCases } from './cases'
@@ -64,6 +64,9 @@ describe('Film eines Stapels', () => {
     expect(bounce).toEqual([0, 1, 2, 1, 0, 1, 2])
   })
   it('ohne Wiederholung bleibt der Film am Ende des Durchlaufs stehen', () => {
+    expect(cineResumeMs(450, 4, 5, 10, 'bounce')).toBe(450)
+    expect(cineFrame(cineResumeMs(450, 1, 5, 10, 'loop'), 5, 10, 'loop', true)).toBe(1)
+    expect(cineFrame(cineResumeMs(0, 3, 5, 20, 'bounce'), 5, 20, 'bounce', true)).toBe(3)
     expect(cineFrame(10_000, 4, 10, 'loop', false)).toBe(3)
     expect(cineFrame(10_000, 4, 10, 'bounce', false)).toBe(0)
   })

@@ -15,6 +15,8 @@ import { FieldTextList } from './FieldTexts'
 import { CaseSidePanel, PanelSection } from './CaseSidePanel'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { useReadableText } from '@/hooks/useReadableText'
+import { useCine } from '@/hooks/useCine'
+import type { CineMode } from '@/lib/slideshow/settings'
 
 /*
  * Gemeinsame Bildbühne von Übung und Diashow (#36): Serienleiste, Stapel mit
@@ -45,6 +47,8 @@ export interface SlideshowViewerOptions {
   onVideoMs: (ms: number) => void
   /** Zusätzliche Fall-Infos nach dem Aufdecken (Kategorien), vor den Feldern. */
   answerExtra?: React.ReactNode
+  /** Stapel als Film: an/aus, Geschwindigkeit, Art; läuft nur, solange nicht angehalten. */
+  cine?: { on: boolean; fps: number; mode: CineMode; running: boolean }
 }
 
 export function CaseViewer({
@@ -90,6 +94,17 @@ export function CaseViewer({
     setSeries(next)
     setSlice(coverSliceIndex(c.items[next]))
   }
+  // Film (Diashow): gilt für die gezeigte Serie, wenn sie ein Stapel ist.
+  const cine = slideshow?.cine
+  useCine({
+    running: !!cine?.on && cine.running && itemIsStack,
+    count,
+    fps: cine?.fps ?? 10,
+    mode: cine?.mode ?? 'loop',
+    current: at,
+    onFrame: setSlice,
+    resetKey: series,
+  })
   const goSeriesRef = useRef(goSeries)
   goSeriesRef.current = goSeries
 

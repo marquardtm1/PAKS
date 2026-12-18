@@ -3,7 +3,7 @@ import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
 import type { PersonalNotes } from '@/lib/filter'
 import { useT } from '@/i18n/useT'
 import { caseChips } from '@/lib/tags'
-import { isStack } from '@/lib/caseMedia'
+import { isStack, sliceCount } from '@/lib/caseMedia'
 import { TagChip } from './TagChip'
 import { CaseViewer, type SlideshowViewerOptions } from './CaseViewer'
 import { PanelIcon } from './CaseSidePanel'
@@ -12,6 +12,8 @@ import { SurfaceThemeContext } from '@/hooks/useReadableText'
 import { buildOrder, firstShowableSeries } from '@/lib/slideshow/cases'
 import { initialShow, planCase, showReducer, type CasePlan } from '@/lib/slideshow/timeline'
 import { formatRemaining, progressView, segmentAt } from '@/lib/slideshow/progress'
+import { cinePassMs } from '@/lib/slideshow/cine'
+import { CINE_FPS_RANGE } from '@/lib/slideshow/settings'
 
 /** Zeitgeber der Diashow (ms); der Balken gleitet per CSS dazwischen. */
 const TICK_MS = 100
@@ -25,9 +27,10 @@ const TICK_MS = 100
  *
  * Tasten: Leertaste Pause/Weiter · Enter aufdecken · ← / → Fall (hebt eine
  * Pause auf) · ↑/↓ Pos1/Ende Schichten · Bild↑/↓ Serie · Rad: mit „Stapel
- * durchblättern“ (S) Schichten, sonst Fall · I Infos · Strg+Rad Zoom · B/V
- * Werkzeug · Esc beenden. Wer selbst eingreift (Blättern, Rad, Zoom,
- * Verschieben, Serienwechsel), hält den Timer an.
+ * durchblättern“ (S) Schichten, sonst Fall · C Film an/aus · + / −
+ * Geschwindigkeit · I Infos · Strg+Rad Zoom · B/V Werkzeug · Esc beenden.
+ * Wer selbst eingreift (Blättern, Rad, Zoom, Verschieben, Serienwechsel),
+ * hält Timer und Film gemeinsam an.
  */
 export function Slideshow(props: React.ComponentProps<typeof SlideshowView>) {
   return (
@@ -70,9 +73,24 @@ function SlideshowView({
   const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<MediaStageHandle>(null)
 
+  // Film (Stapel): an/aus (C) und Geschwindigkeit (+/−) gemerkt wie im Start-Dialog.
+  const [cineOn, setCineOn] = useState(cfg.slideshowCine)
+  const [fps, setFps] = useState(cfg.slideshowCineFps)
+
   const pos = state.pos
   const c = cases[order[pos] ?? 0]
-  const plan: CasePlan = useMemo(() => planCase(cfg, { videoMs: videoMs[pos] ?? 0 }), [cfg, videoMs, pos])
+  const firstItem = c ? c.items[Math.max(0, firstShowableSeries(c))] : undefined
+  const stackCount = isStack(firstItem) ? sliceCount(firstItem) : 0
+  // Läuft hier ein Film? (Stapel der ersten Serie mit mehr als einer Schicht)
+  const filmHere = cineOn && stackCount > 1
+  const stackPassMs =
+    filmHere && cfg.slideshowStackTiming === 'onePass' ? cinePassMs(stackCount, fps, cfg.slideshowCineMode) : 0
+  const plan: CasePlan = useMemo(
+    () => planCase(cfg, { videoMs: videoMs[pos] ?? 0, stackPassMs }),
+    [cfg, videoMs, pos, stackPassMs],
+  )
+  // Anhalten ergibt nur Sinn, wenn etwas läuft: Timer oder Film.
+  const canPause = auto || filmHere
   const view = progressView(state, plan, auto)
   const anyStack = useMemo(() => cases.some((x) => x.items.some(isStack)), [cases])
   const stackScroll = settings.stackScroll
@@ -94,9 +112,24 @@ function SlideshowView({
     return () => window.clearInterval(id)
   }, [running])
 
+  const canPauseRef = useRef(canPause)
+  canPauseRef.current = canPause
   const interact = useCallback(() => {
-    if (auto) dispatch({ type: 'interact' })
-  }, [auto])
+    if (canPauseRef.current) dispatch({ type: 'interact' })
+  }, [])
+  const toggleCine = useCallback(() => {
+    setCineOn(!cineOn)
+    updateSettings({ slideshowCine: !cineOn })
+  }, [cineOn, updateSettings])
+  const changeFps = useCallback(
+    (delta: number) => {
+      const next = Math.min(CINE_FPS_RANGE.max, Math.max(CINE_FPS_RANGE.min, fps + delta))
+      if (next === fps) return
+      setFps(next)
+      updateSettings({ slideshowCineFps: next })
+    },
+    [fps, updateSettings],
+  )
   const toggleStackScroll = useCallback(
     () => updateSettings({ stackScroll: !stackScroll }),
     [updateSettings, stackScroll],
@@ -128,7 +161,7 @@ function SlideshowView({
         e.preventDefault()
         // Nicht den zuletzt geklickten Knopf erneut auslösen.
         el?.blur?.()
-        if (auto) dispatch({ type: 'togglePause' })
+        if (canPause) dispatch({ type: 'togglePause' })
       } else if (e.key === 'Enter') {
         e.preventDefault()
         el?.blur?.()
@@ -142,6 +175,12 @@ function SlideshowView({
       } else if (key === 's' && anyStack) {
         e.preventDefault()
         toggleStackScroll()
+      } else if (key === 'c' && anyStack) {
+        e.preventDefault()
+        toggleCine()
+      } else if ((e.key === '+' || e.key === '-' || e.key === '=') && anyStack) {
+        e.preventDefault()
+        changeFps(e.key === '-' ? -1 : 1)
       } else if (key === 'i') {
         e.preventDefault()
         setPanelOpen((v) => !v)
@@ -149,7 +188,7 @@ function SlideshowView({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [state.finished, auto, n, anyStack, onClose, toggleStackScroll])
+  }, [state.finished, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps])
 
   // Strg/Cmd+Rad zoomt ins Bild (wie in der Übung) und zählt als Eingreifen.
   useEffect(() => {
@@ -173,6 +212,7 @@ function SlideshowView({
       onWheelCase: (dir) => dispatch({ type: dir > 0 ? 'next' : 'prev' }),
       onInteract: interact,
       onVideoMs: (ms) => setVideoMs((m) => (m[pos] === ms ? m : { ...m, [pos]: ms })),
+      cine: { on: cineOn, fps, mode: cfg.slideshowCineMode, running: !state.paused },
       // Kategorien erst nach dem Aufdecken, vor den Feldern.
       answerExtra:
         chips.length > 0 ? (
@@ -183,7 +223,7 @@ function SlideshowView({
           </div>
         ) : undefined,
     }
-  }, [c, tagGroups, stackScroll, anyStack, toggleStackScroll, interact, pos])
+  }, [c, tagGroups, stackScroll, anyStack, toggleStackScroll, interact, pos, cineOn, fps, cfg, state.paused])
 
   if (state.finished || !c) {
     return (
@@ -214,6 +254,26 @@ function SlideshowView({
         <span className="text-text-muted text-xs tabular-nums">
           {t('slideshow.position', { pos: pos + 1, total: n })}
         </span>
+        {stackCount > 1 && (
+          <div className="flex items-center gap-1" title={t('slideshow.filmTitle')}>
+            <HeaderButton onClick={toggleCine} pressed={cineOn} title={t('slideshow.filmToggleTitle')}>
+              {cineOn ? t('slideshow.filmOn') : t('slideshow.filmOff')}
+            </HeaderButton>
+            {cineOn && (
+              <>
+                <HeaderButton onClick={() => changeFps(-1)} title={t('slideshow.slowerTitle')}>
+                  −
+                </HeaderButton>
+                <span className="text-text w-[6.5rem] text-center text-xs tabular-nums">
+                  {t('slideshow.fps', { n: fps })}
+                </span>
+                <HeaderButton onClick={() => changeFps(1)} title={t('slideshow.fasterTitle')}>
+                  +
+                </HeaderButton>
+              </>
+            )}
+          </div>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <HeaderButton
             onClick={() => setPanelOpen((v) => !v)}
@@ -261,7 +321,7 @@ function SlideshowView({
           ) : null}
         </div>
         <div className="flex items-center gap-3">
-          {auto && (
+          {canPause && (
             <button
               type="button"
               onClick={() => dispatch({ type: 'togglePause' })}

@@ -29,3 +29,14 @@ export function cineFrame(elapsedMs: number, count: number, fps: number, mode: C
   const k = step % period
   return k < count ? k : period - k
 }
+
+/**
+ * Filmzeit beim Fortsetzen: zeigt der Stapel noch die Schicht des Films,
+ * läuft er unverändert weiter (Richtung bei „hin und zurück“ bleibt); wurde
+ * inzwischen von Hand geblättert, geht es ab der gezeigten Schicht vorwärts.
+ */
+export function cineResumeMs(elapsedMs: number, current: number, count: number, fps: number, mode: CineMode): number {
+  if (cineFrame(elapsedMs, count, fps, mode, true) === current) return elapsedMs
+  // Mitte des Bildes, damit Rundung nicht eine Schicht zurückspringt.
+  return ((current + 0.5) * 1000) / Math.max(1, fps)
+}
