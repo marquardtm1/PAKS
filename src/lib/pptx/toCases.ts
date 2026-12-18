@@ -79,7 +79,7 @@ export function defaultFieldChoice(defs: readonly FieldDef[]): FieldChoice {
 const join = (parts: readonly string[]) => parts.map((p) => p.trim()).filter(Boolean).join('\n\n')
 
 /** Bild-Signatur innerhalb eines Falls: gleiches Bild mit gleichem Zuschnitt. */
-const signature = (i: PptxImage) =>
+export const imageSignature = (i: Pick<PptxImage, 'path' | 'crop' | 'quarterTurns' | 'flipH' | 'flipV'>) =>
   `${i.path}|${i.crop ? [i.crop.l, i.crop.t, i.crop.r, i.crop.b].join(',') : ''}|${i.quarterTurns}|${i.flipH}|${i.flipV}`
 
 /** Erste Zeile eines Texts als Titel (ohne Aufzählungszeichen); Rest bleibt Text. */
@@ -139,7 +139,7 @@ export function buildDraft(
   const images: DraftImage[] = []
   for (const s of slides) {
     s.images.forEach((image, i) => {
-      const sig = signature(image)
+      const sig = imageSignature(image)
       if (seen.has(sig)) return
       seen.add(sig)
       images.push({ key: `${s.number}:${i}`, slide: s.number, image })
