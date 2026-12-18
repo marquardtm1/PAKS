@@ -20,7 +20,11 @@ export interface PixelRect {
 
 export const FULL_RECT: CropRect = { x: 0, y: 0, w: 1, h: 1 }
 
-/** Vorgeschlagener Ausschnitt: Rand weg, wo PACS-Overlays meist stehen. */
+/**
+ * Vorgeschlagener Ausschnitt (Knopf „Rand 10 % weg“, auch Anfangswert): an
+ * jeder Seite 10 % weg, die Mitte 80 % × 80 % bleibt. Fest, ohne Bildanalyse —
+ * PACS-Beschriftungen (Name, Datum, Klinik) stehen meist am Rand.
+ */
 export const PROPOSED_CROP: CropRect = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
 
 /** Kleinste Ausschnittgröße (relativ), damit kein versehentlicher Punkt entsteht. */

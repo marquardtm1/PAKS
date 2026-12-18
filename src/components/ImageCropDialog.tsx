@@ -95,9 +95,10 @@ export function ImageCropDialog({
           <button
             type="button"
             onClick={() => setRect(PROPOSED_CROP)}
+            title={t('stackImport.marginCropTitle')}
             className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
           >
-            {t('stackImport.resetCrop')}
+            {t('stackImport.marginCrop')}
           </button>
           <button
             type="button"

@@ -547,9 +547,10 @@ export function StackImportDialog({
                           setRect(PROPOSED_CROP)
                           check.setChecked(false)
                         }}
+                        title={t('stackImport.marginCropTitle')}
                         className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
                       >
-                        {t('stackImport.resetCrop')}
+                        {t('stackImport.marginCrop')}
                       </button>
                     </div>
                     <p className="text-text-muted mt-1.5 text-[12px] leading-relaxed">
