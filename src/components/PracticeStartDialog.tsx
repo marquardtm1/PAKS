@@ -7,6 +7,7 @@ import { boxStats, dueCounts, type PracticeMode, type SessionSize } from '@/lib/
 import { boxConfigOf } from '@/lib/practice/leitner'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
 import { Modal, ModalButton } from './Modal'
+import { Group, Radio } from './DialogControls'
 import { PracticeRepeatSelect } from './PracticeRepeatSelect'
 import { GearIcon } from './toolbar/icons'
 import type { RepeatPolicy } from '@/lib/practice/session'
@@ -366,43 +367,5 @@ export function BoxTable({
         })}
       </div>
     </div>
-  )
-}
-
-function Group({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-1.5">
-      <legend className="text-text mb-1.5 text-xs font-semibold tracking-[0.08em] uppercase">{label}</legend>
-      {children}
-    </fieldset>
-  )
-}
-
-function Radio({
-  checked,
-  onChange,
-  disabled = false,
-  hint,
-  children,
-}: {
-  checked: boolean
-  onChange: () => void
-  disabled?: boolean
-  hint?: string
-  children: React.ReactNode
-}) {
-  return (
-    <label
-      className={[
-        'flex items-start gap-2',
-        disabled ? 'cursor-default opacity-40' : 'cursor-pointer',
-      ].join(' ')}
-    >
-      <input type="radio" className="mt-0.5" checked={checked} disabled={disabled} onChange={onChange} />
-      <span className="flex flex-col">
-        <span className="text-text">{children}</span>
-        {hint && checked && <span className="text-text-muted text-xs leading-relaxed">{hint}</span>}
-      </span>
-    </label>
   )
 }

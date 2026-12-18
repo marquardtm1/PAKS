@@ -5,6 +5,7 @@ import { cineFrame, cinePassFrames, cinePassMs } from './cine'
 import { initialShow, planCase, showReducer, type CasePlan, type ShowAction, type ShowState } from './timeline'
 import { formatRemaining, progressView, segmentAt } from './progress'
 import { buildOrder, firstShowableSeries, slideshowCases } from './cases'
+import { normalizeSettings } from '@/lib/persistence/format'
 
 // Zeitplan-Tests rechnen mit 10 s je Fall, unabhängig von der Vorgabe.
 const cfg = (patch: Partial<SlideshowSettings> = {}): SlideshowSettings => ({ ...D, slideshowIntervalSec: 10, ...patch })
@@ -22,6 +23,12 @@ describe('Einstellungen der Diashow', () => {
     expect(s.slideshowRevealAt).toBe('manual')
     expect(s.slideshowIntervalSec).toBe(5)
     expect(normalizeSlideshowSettings({ slideshowMetaHidden: false }).slideshowReveal).toBe('immediate')
+  })
+  it('gespeicherte Einstellungen: alte Schlüssel übernommen und entfernt', () => {
+    const s = normalizeSettings({ slideshowMetaHidden: true, slideshowAutoDrill: true, slideshowIntervalSec: 8, theme: 'dark' })
+    expect(s).toMatchObject({ slideshowReveal: 'twoPhase', slideshowRevealAt: 0.5, slideshowIntervalSec: 8, theme: 'dark' })
+    expect('slideshowMetaHidden' in s).toBe(false)
+    expect('slideshowAutoDrill' in s).toBe(false)
   })
   it('neue Werte gehen vor; Bereiche werden eingehalten', () => {
     const s = normalizeSlideshowSettings({

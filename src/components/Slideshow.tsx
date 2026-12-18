@@ -63,11 +63,11 @@ function SlideshowView({
   // Persistierte Modus-Wahl liegt in den Settings; Änderungen schreiben direkt
   // durch (gemerkt fürs nächste Mal).
   const orderMode = settings.slideshowOrder
-  const metaMode: 'visible' | 'hidden' = settings.slideshowMetaHidden
+  const metaMode: 'visible' | 'hidden' = settings.slideshowReveal === 'twoPhase'
     ? 'hidden'
     : 'visible'
   const intervalSec = settings.slideshowIntervalSec
-  const autoDrill = settings.slideshowAutoDrill
+  const autoDrill = settings.slideshowRevealAt !== 'manual'
 
   // order = Permutation der Indizes (grid = Identität, shuffle = Mischung). pos =
   // Position darin. So gilt „jeder Fall einmal vor Wiederholung" automatisch.
@@ -76,7 +76,7 @@ function SlideshowView({
   const [revealed, setRevealed] = useState(false)
   // Immer pausiert starten (auch nach einem früheren Auto-Lauf + Esc): die Show
   // soll beim Öffnen nie mitten im Lauf sein.
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState(settings.slideshowAuto)
   // true, sobald das Set einmal komplett durchgesehen ist (Ende erreicht) →
   // anhalten statt endlos loopen.
   const [finished, setFinished] = useState(false)
@@ -170,7 +170,7 @@ function SlideshowView({
   }
   useEffect(() => {
     if (!playing) return
-    const ms = Math.max(2, Math.min(30, intervalSec)) * 1000
+    const ms = intervalSec * 1000
     const id = setInterval(() => tickRef.current(), ms)
     return () => clearInterval(id)
   }, [playing, intervalSec])
@@ -262,7 +262,7 @@ function SlideshowView({
 
   const toggleMeta = () => {
     const nextHidden = metaMode === 'visible'
-    updateSettings({ slideshowMetaHidden: nextHidden })
+    updateSettings({ slideshowReveal: nextHidden ? 'twoPhase' : 'immediate' })
     // Beim Wechsel in 'hidden' das aktuelle Bild wieder verbergen.
     if (nextHidden) setRevealed(false)
   }
@@ -424,7 +424,7 @@ function SlideshowView({
         metaHidden={metaMode === 'hidden'}
         onToggleMeta={toggleMeta}
         autoDrill={autoDrill}
-        onAutoDrillChange={(d) => updateSettings({ slideshowAutoDrill: d })}
+        onAutoDrillChange={(d) => updateSettings({ slideshowRevealAt: d ? 0.5 : 'manual' })}
       />
     </div>
   )
@@ -482,7 +482,7 @@ function ControlBar({
               }}
               className="bg-bg border-border text-text focus:border-accent rounded-[var(--radius-card)] border px-1.5 py-1 outline-none"
             >
-              {[2, 3, 5, 8, 10, 15, 20, 30].map((s) => (
+              {[...new Set([3, 5, 8, 10, 15, 20, 30, 60, intervalSec])].sort((a, b) => a - b).map((s) => (
                 <option key={s} value={s}>
                   {t('slideshow.intervalOption', { n: s })}
                 </option>

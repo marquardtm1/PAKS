@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { createCase } from '@/lib/case'
-import { coverHash, isTextCase, isVideoCase, withFrameAnnotations } from '@/lib/caseMedia'
+import { isTextCase, isVideoCase, withFrameAnnotations } from '@/lib/caseMedia'
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
@@ -23,6 +23,8 @@ import { CaseGrid, type ViewMode } from './CaseGrid'
 import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
+import { SlideshowStartDialog } from './SlideshowStartDialog'
+import type { SlideshowSettings } from '@/lib/slideshow/settings'
 import { PracticeSession } from './PracticeSession'
 import { PackageCreateDialog } from './PackageCreateDialog'
 import { PackageInstallDialog, type PackageInstallIntent } from './PackageInstallDialog'
@@ -129,6 +131,7 @@ export function AppShell() {
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
+  const [slideshowSetupOpen, setSlideshowSetupOpen] = useState(false)
   // Übungsmodus: Start-Dialog offen · laufende Sitzung (key erzwingt Neustart,
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
@@ -252,7 +255,7 @@ export function AppShell() {
     inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || stackSource !== null || duplicatesOpen || conflict !== null ||
-    slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
+    slideshowCases !== null || slideshowSetupOpen || practiceSetupOpen || practiceRun !== null ||
     packageCreateOpen || packageInstall !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -521,20 +524,14 @@ export function AppShell() {
     updateSettings({ sortKey: key, sortDir: dir })
   }
 
-  // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
-  // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
-  // Bild. Das Set wird beim Öffnen eingefroren, damit es während der Show stabil
-  // bleibt.
-  const openSlideshow = () => {
-    const fromSelection = selectedIds.size > 1
-    const withImage = activeSet(visibleCases, selectedIds).filter(
-      (c) => coverHash(c) !== undefined,
-    )
-    if (withImage.length === 0) {
-      notify(fromSelection ? t('app.slideshowNoImagesSelection') : t('app.slideshowNoImagesView'))
-      return
-    }
-    setSlideshowCases(withImage)
+  // Diashow (#36): erst der Start-Dialog (Umfang, Reihenfolge, Dauer …). Das
+  // gewählte Set wird beim Start eingefroren, damit es während der Show stabil
+  // bleibt; die Einstellungen merkt sich PAKS.
+  const openSlideshow = () => setSlideshowSetupOpen(true)
+  const startSlideshow = (cases: Case[], chosen: SlideshowSettings) => {
+    updateSettings(chosen)
+    setSlideshowSetupOpen(false)
+    setSlideshowCases(cases)
   }
 
   // Übungsmodus — Zähler „fällig · neu" für das aktive Set (Auswahl bzw. Ansicht).
@@ -947,6 +944,17 @@ export function AppShell() {
             action()
           }}
           onCancel={() => setPendingAdd(null)}
+        />
+      )}
+
+      {slideshowSetupOpen && (
+        <SlideshowStartDialog
+          viewCases={visibleCases}
+          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
+          settings={snapshot.settings}
+          onStart={startSlideshow}
+          onClose={() => setSlideshowSetupOpen(false)}
         />
       )}
 

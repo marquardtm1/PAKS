@@ -29,6 +29,7 @@ import type {
 import { DEFAULT_LOCALE, translate, type Locale } from '@/i18n/translate'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 import { boxConfigOf, migrateLearning, validBoxDays } from '@/lib/practice/leitner'
+import { DEFAULT_SLIDESHOW_SETTINGS, normalizeSlideshowSettings } from '@/lib/slideshow/settings'
 
 /**
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
@@ -82,11 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sortKey: 'date',
   sortDir: 'desc',
   searchCaseSensitive: false,
-  slideshowIntervalSec: 5,
-  slideshowOrder: 'grid',
-  slideshowMetaHidden: false,
-  slideshowAuto: false,
-  slideshowAutoDrill: true,
+  ...DEFAULT_SLIDESHOW_SETTINGS,
   practiceBoxDays: [1, 2, 4, 8, 16],
   practiceOnFail: 'first',
   practiceOrder: 'mixed',
@@ -254,8 +251,17 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return { ...DEFAULT_SETTINGS }
   // `stackWheel` (früher, Vorgabe aus) fällt weg: „Stapel durchblättern“ ist
   // jetzt `stackScroll` mit Vorgabe an, auch für bestehende Einstellungen.
-  const { stackWheel: _legacyStackWheel, ...rest } = raw
+  // Frühere Diashow-Wahl (Infos verborgen, Aufdeck-Drill) geht in
+  // slideshowReveal/-RevealAt auf (normalizeSlideshowSettings), die alten Schlüssel fallen weg.
+  const {
+    stackWheel: _legacyStackWheel,
+    slideshowMetaHidden: _legacyMetaHidden,
+    slideshowAutoDrill: _legacyAutoDrill,
+    ...rest
+  } = raw
   void _legacyStackWheel
+  void _legacyMetaHidden
+  void _legacyAutoDrill
   const s = { ...DEFAULT_SETTINGS, ...(rest as Partial<Settings>) }
   // Früher „neue Fälle pro Tag“: als Vorgabe für „neue Karten pro Sitzung“ übernehmen.
   const newPerSession = raw.practiceNewPerSession ?? raw.practiceNewPerDay
@@ -269,6 +275,7 @@ export function normalizeSettings(raw: unknown): Settings {
     practiceNewPerSession: intIn(newPerSession, 0, 999, DEFAULT_SETTINGS.practiceNewPerSession),
     practiceRepeat: isPracticeRepeat(raw.practiceRepeat) ? raw.practiceRepeat : DEFAULT_SETTINGS.practiceRepeat,
     practiceRepeatTimes: intIn(raw.practiceRepeatTimes, 2, 9, DEFAULT_SETTINGS.practiceRepeatTimes),
+    ...normalizeSlideshowSettings(raw),
   }
 }
 
