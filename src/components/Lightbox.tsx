@@ -3,6 +3,7 @@ import type { Annotation, AnnotationColor, Case, FieldDef, TagGroup } from '@/li
 import { filledVisibleFields, withPersonalNote } from '@/lib/fields'
 import type { PersonalNotes } from '@/lib/filter'
 import { useT } from '@/i18n/useT'
+import { useHeaderLayout } from '@/hooks/useHeaderLayout'
 import { FieldTextList } from './FieldTexts'
 import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { caseChips } from '@/lib/tags'
@@ -146,6 +147,7 @@ export function Lightbox({
   const hasNext = index < cases.length - 1
   const [notesOpen, setNotesOpen] = useState(notesDefaultOpen)
   const rootRef = useRef<HTMLDivElement>(null)
+  const header = useHeaderLayout(!!c)
   // Cooldown gegen Über-Springen: ein einzelner Trackpad-/Wheel-„Schwung"
   // feuert viele kleine deltaY-Events — wir blättern höchstens einmal je Fenster.
   const wheelLockRef = useRef(0)
@@ -568,13 +570,26 @@ export function Lightbox({
 
   return (
     <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-black/95">
-      {/* Kopfzeile: zentrierter Titel im Fluss, die beiden Aktions-Gruppen ABSOLUT
-          mit konstantem Abstand vom oberen Rand verankert. So bleiben die Buttons
-          beim Blättern an fester Position, auch wenn der Titel pro Fall mehr/
-          weniger Zeilen umbricht (sonst zentriert items-center sie mit der
-          Titelhöhe neu → sie springen). */}
-      <div className="relative shrink-0 px-5 py-3.5">
-        <div className="absolute top-3.5 left-5 flex items-center gap-2">
+      {/* Kopfzeile: Knopfgruppen links und rechts, Titel genau zentriert
+          dazwischen (beide Seitenspalten so breit wie die breitere Gruppe).
+          Reicht die Mitte nicht (lib/headerLayout.ts), steht der Titel in einer
+          eigenen Zeile unter den Knöpfen. Der Titel wird nie überlagert; die
+          Knöpfe hängen oben (items-start) und springen beim Blättern nicht,
+          auch wenn der Titel mehr oder weniger Zeilen umbricht. */}
+      <div
+        ref={header.headRef}
+        className="grid shrink-0 items-start gap-x-4 gap-y-2 px-5 py-3.5"
+        style={
+          header.layout.stacked
+            ? { gridTemplateColumns: 'auto auto', justifyContent: 'space-between' }
+            : { gridTemplateColumns: `${header.layout.side}px minmax(0, 1fr) ${header.layout.side}px` }
+        }
+      >
+        <div
+          ref={header.leftRef}
+          className="flex items-center gap-2 justify-self-start"
+          style={{ gridColumn: 1, gridRow: 1 }}
+        >
           {isImageCase && hasAnnotations && (
             <HeaderToggle
               active={annotationsVisible}
@@ -629,10 +644,17 @@ export function Lightbox({
             />
           )}
         </div>
-        <h2 className="mx-auto max-w-[55%] text-center text-lg font-semibold break-words whitespace-normal text-white">
+        <h2
+          className="min-w-0 text-center text-lg font-semibold break-words whitespace-normal text-white"
+          style={header.layout.stacked ? { gridColumn: '1 / -1', gridRow: 2 } : { gridColumn: 2, gridRow: 1 }}
+        >
           {c.title || t('viewer.untitled')}
         </h2>
-        <div className="absolute top-3.5 right-5 flex items-center gap-3">
+        <div
+          ref={header.rightRef}
+          className="flex items-center gap-3 justify-self-end"
+          style={{ gridColumn: header.layout.stacked ? 2 : 3, gridRow: 1 }}
+        >
           {panelCase && (
             <HeaderToggle
               active={notesOpen}
