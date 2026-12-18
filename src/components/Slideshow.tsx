@@ -285,7 +285,7 @@ function SlideshowView({
         const target = e.target as HTMLElement
         if (target.closest('button')) e.preventDefault()
       }}
-      className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95"
+      className="theme-dark fixed inset-0 z-50 flex flex-col bg-black"
     >
       {/* Kopfzeile: Fortschritt links, Titel mittig (nur wenn Metadaten gezeigt),
           Schließen rechts. */}

@@ -792,7 +792,7 @@ function LightboxView({
   }
 
   return (
-    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95">
+    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black">
       {/* Kopfzeile: Knopfgruppen links und rechts, Titel genau zentriert
           dazwischen (beide Seitenspalten so breit wie die breitere Gruppe).
           Reicht die Mitte nicht (lib/headerLayout.ts), steht der Titel in einer

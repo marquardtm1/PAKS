@@ -177,7 +177,7 @@ function PracticeSessionView({
   if (session.phase === 'done') {
     const summary = summarize(session, task, practiceNow())
     return (
-      <div ref={rootRef} className="theme-dark fixed inset-0 z-50 overflow-y-auto bg-black/95">
+      <div ref={rootRef} className="theme-dark fixed inset-0 z-50 overflow-y-auto bg-black">
         <PracticeSummary
           summary={summary}
           task={task}
@@ -205,7 +205,7 @@ function PracticeSessionView({
   const currentBox = caseId ? boxOf(learning[caseId], config.boxes) : null
 
   return (
-    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black/95">
+    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black">
       {/* Kopfzeile */}
       <div className="relative flex shrink-0 items-center gap-3 px-5 py-3.5">
         <span className="text-text-muted text-xs tabular-nums">
