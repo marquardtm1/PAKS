@@ -40,7 +40,8 @@ import {
 // Eine Zeile, fest 56 px hoch: links die Wortmarke mit Auflösung (Pflicht zur
 // Abgrenzung von gleichnamigen Apps) und Beta-Abzeichen, dann die Gruppen
 // Fälle (＋ Fall · Importieren · ▾ Eingang/Duplikate) und Lernen (Üben ·
-// Diashow) mit kleiner Überschrift, das Menü Pakete und Rückgängig; rechts
+// Diashow) mit kleiner Überschrift, das Menü Pakete und Rückgängig, jeweils
+// durch einen Trennstrich getrennt (auch vor dem rechten Block); rechts
 // Sicherung, Feedback, Konto und ⚙. Häufige Befehle stehen direkt da, seltene
 // im Menü. Gesperrte Einträge bleiben sichtbar; der Klick öffnet den
 // Sperr-Hinweis. Schmale Fenster: Stufen in lib/toolbarLayout.ts, gemessen
@@ -355,6 +356,8 @@ export function AppToolbar(props: AppToolbarProps) {
         <MenuButton label={t('toolbar.casesMore')} showLabel={false} items={caseItems} />
       </ToolbarGroup>
 
+      <GroupDivider />
+
       <ToolbarGroup heading={t('toolbar.learnMenu')} showHeading={labels}>
         <ToolbarButton
           icon={<PracticeIcon />}
@@ -382,6 +385,8 @@ export function AppToolbar(props: AppToolbarProps) {
         />
       </ToolbarGroup>
 
+      <GroupDivider />
+
       {layout.overflow ? (
         <MenuButton
           icon={<MoreIcon />}
@@ -393,9 +398,7 @@ export function AppToolbar(props: AppToolbarProps) {
       ) : (
         <>
           <MenuButton icon={<PackageIcon />} label={t('toolbar.packages')} showLabel={labels} items={packageItems} />
-          <div className="flex h-[30px] items-center">
-            <ToolbarDivider />
-          </div>
+          <GroupDivider />
           <ToolbarButton
             icon={<UndoIcon />}
             label={t('grid.undo')}
@@ -418,6 +421,7 @@ export function AppToolbar(props: AppToolbarProps) {
       <div data-toolbar-spacer="" className="min-w-0 flex-1" />
 
       <div className="flex items-center gap-1">
+        <ToolbarDivider />
         <StorageMenu
           showLabel={layout.storageLabel}
           saveShortcut={t('toolbar.saveShortcut')}
@@ -465,6 +469,15 @@ function ToolbarGroup({
         {heading}
       </span>
       <div className="flex items-center">{children}</div>
+    </div>
+  )
+}
+
+/** Trennstrich zwischen zwei Gruppen, auf Höhe der Knöpfe. */
+function GroupDivider() {
+  return (
+    <div className="flex h-[30px] shrink-0 items-center">
+      <ToolbarDivider />
     </div>
   )
 }
