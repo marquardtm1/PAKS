@@ -759,6 +759,7 @@ export function AppShell() {
           settings={snapshot.settings}
           now={practiceNow()}
           onStart={startPractice}
+          onOpenSettings={() => openSettings('practice')}
           onClose={() => setPracticeSetupOpen(false)}
         />
       )}

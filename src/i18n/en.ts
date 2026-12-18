@@ -213,6 +213,8 @@ export const en: Record<MessageKey, string | null> = {
   'practice.start.sourceFilter': null,
   'practice.start.sourceAll': null,
   'practice.start.boxes': null,
+  'practice.start.boxSettings': null,
+  'practice.start.boxSettingsTitle': null,
   'practice.start.dueIn': null,
   'practice.start.amount': null,
   'practice.start.size': null,

@@ -49,6 +49,7 @@ export function PracticeStartDialog({
   settings,
   now,
   onStart,
+  onOpenSettings,
   onClose,
 }: {
   /** Gefiltertes Set der aktuellen Ansicht. */
@@ -62,6 +63,8 @@ export function PracticeStartDialog({
   settings: Settings
   now: number
   onStart: (start: PracticeStart) => void
+  /** Einstellungen im Tab Üben öffnen (über dem Dialog). */
+  onOpenSettings: () => void
   onClose: () => void
 }) {
   const t = useT()
@@ -162,7 +165,19 @@ export function PracticeStartDialog({
           </Radio>
         </Group>
 
-        <BoxTable stats={stats} />
+        <BoxTable
+          stats={stats}
+          action={
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title={t('practice.start.boxSettingsTitle')}
+              className="text-accent hover:text-text text-xs normal-case tracking-normal font-normal underline-offset-2 hover:underline"
+            >
+              {t('practice.start.boxSettings')}
+            </button>
+          }
+        />
 
         <Group label={t('practice.start.mode')}>
           <Radio
@@ -287,12 +302,15 @@ export function BoxTable({
   stats,
   delta,
   hideDue = false,
+  action,
 }: {
   stats: ReturnType<typeof boxStats>
   /** Optional: Veränderung je Spalte (Abschlussübersicht); Schlüssel 0 = neu. */
   delta?: Record<number, number>
   /** Fällige nicht zeigen (Abschlussübersicht). */
   hideDue?: boolean
+  /** Knopf rechts neben der Überschrift (z. B. Einstellungen). */
+  action?: React.ReactNode
 }) {
   const t = useT()
   const cols = [
@@ -302,8 +320,11 @@ export function BoxTable({
   const max = Math.max(1, ...cols.map((c) => c.total))
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="text-text mb-0.5 text-xs font-semibold tracking-[0.08em] uppercase">
-        {t('practice.start.boxes')}
+      <div className="mb-0.5 flex items-baseline gap-3">
+        <span className="text-text text-xs font-semibold tracking-[0.08em] uppercase">
+          {t('practice.start.boxes')}
+        </span>
+        {action}
       </div>
       <div className="flex items-end gap-1.5">
         {cols.map((c) => {
