@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '@/i18n/useT'
 import { openModals } from './modalStack'
-import { backdropClickDismisses, dismissAction } from '@/lib/dialogDismiss'
+import { dismissAction } from '@/lib/dialogDismiss'
 
 /**
  * Generischer Modal-Rahmen: abgedunkeltes Overlay, Panel mit Kopfzeile +
- * Schließen-Button, Esc und Klick auf den Hintergrund schließen. Liegen zwei
- * Modals übereinander (z. B. Paket installieren aus den Einstellungen), schließt
- * Esc nur das oberste.
+ * Schließen-Button. Schließen nur über die Knöpfe, × oder Esc — ein Klick
+ * neben den Dialog bewirkt nichts (Nutzertest 2026-12-18). Liegen zwei Modals
+ * übereinander (z. B. Paket installieren aus den Einstellungen), schließt Esc
+ * nur das oberste.
  *
- * Kein Datenverlust (lib/dialogDismiss.ts): der Hintergrund schließt nur, wenn
- * Drücken und Loslassen beide auf ihm stattfinden (Text markieren und außerhalb
- * loslassen schließt nicht). Mit `dirty` fragen Hintergrund, Esc und × erst
+ * Kein Datenverlust (lib/dialogDismiss.ts): mit `dirty` fragen Esc und × erst
  * „Änderungen verwerfen?“ („Weiter bearbeiten“ ist Vorgabe). Eigene Knöpfe wie
  * „Abbrechen“ im Fuß rufen onClose direkt auf und fragen nicht.
  */
@@ -30,19 +29,16 @@ export function Modal({
   footer?: ReactNode
   maxWidth?: number
   /**
-   * Wenn false: Esc und Hintergrundklick schließen NICHT, und der ×-Knopf fehlt
+   * Wenn false: Esc schließt NICHT, und der ×-Knopf fehlt
    * — Schließen nur über die explizit angebotenen Aktionsknöpfe. Für den
    * Erststart-Dialog (Datenschutz muss bewusst quittiert werden).
    */
   dismissable?: boolean
-  /** Ungespeicherte Änderungen: Schließen über Hintergrund, Esc und × fragt erst. */
+  /** Ungespeicherte Änderungen: Schließen über Esc und × fragt erst. */
   dirty?: boolean
 }) {
   const t = useT()
   const [confirming, setConfirming] = useState(false)
-  // Begann das Drücken auf dem Hintergrund? (Sonst ist der Klick dort nur das
-  // Ende einer Ziehbewegung aus dem Dialog heraus, z. B. Text markieren.)
-  const pressedOnBackdrop = useRef(false)
   const requestClose = () => {
     if (dismissAction(dirty) === 'confirm') setConfirming(true)
     else onClose()
@@ -73,17 +69,7 @@ export function Modal({
   }, [dismissable, token, confirming])
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-5"
-      onPointerDown={(e) => {
-        pressedOnBackdrop.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        const pressed = pressedOnBackdrop.current
-        pressedOnBackdrop.current = false
-        if (dismissable && backdropClickDismisses(pressed, e.target === e.currentTarget)) requestClose()
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-5">
       <div
         className="bg-surface border-border flex max-h-[92vh] w-full flex-col overflow-hidden rounded-[var(--radius-modal)] border"
         style={{ maxWidth }}
@@ -117,26 +103,12 @@ export function Modal({
 
 /**
  * Rückfrage „Änderungen verwerfen?“ über dem Dialog. „Weiter bearbeiten“ hat den
- * Fokus (Enter); Esc und ein Klick daneben (Drücken und Loslassen daneben)
- * bedeuten ebenfalls weiter bearbeiten.
+ * Fokus (Enter); Esc bedeutet ebenfalls weiter bearbeiten, ein Klick daneben nichts.
  */
 function DiscardConfirm({ onKeepEditing, onDiscard }: { onKeepEditing: () => void; onDiscard: () => void }) {
   const t = useT()
-  const pressedOutside = useRef(false)
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-5"
-      onPointerDown={(e) => {
-        e.stopPropagation()
-        pressedOutside.current = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        e.stopPropagation()
-        const pressed = pressedOutside.current
-        pressedOutside.current = false
-        if (backdropClickDismisses(pressed, e.target === e.currentTarget)) onKeepEditing()
-      }}
-    >
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-5">
       <div
         role="alertdialog"
         aria-modal="true"

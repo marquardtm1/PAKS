@@ -1,24 +1,11 @@
 // =============================================================================
 // Dialoge schließen ohne Datenverlust
 // =============================================================================
-// Zwei Regeln für alle Dialoge (Modal.tsx):
-//  1. Hintergrund schließt nur, wenn Drücken UND Loslassen auf dem Hintergrund
-//     stattfinden. Sonst schloss z. B. das Markieren von Text mit gedrückter
-//     Maustaste, die außerhalb des Fensters losgelassen wurde, den Dialog — der
-//     Browser meldet den Klick dann am gemeinsamen Vorfahren, dem Hintergrund.
-//  2. Mit ungespeicherten Änderungen schließen Hintergrund, Esc und × nicht
-//     stillschweigend, sondern fragen „Änderungen verwerfen?“.
-
-/** Auf welchem Weg der Dialog geschlossen werden soll. */
-export type DismissVia = 'backdrop' | 'escape' | 'closeButton'
-
-/**
- * Schließt ein Klick den Dialog über den Hintergrund? Nur wenn schon das
- * Drücken auf dem Hintergrund begann und der Klick dort endet.
- */
-export function backdropClickDismisses(pressedOnBackdrop: boolean, clickedOnBackdrop: boolean): boolean {
-  return pressedOnBackdrop && clickedOnBackdrop
-}
+// Regeln für alle Dialoge (Modal.tsx):
+//  1. Ein Klick neben den Dialog bewirkt nichts (Nutzertest 2026-12-18; früher
+//     schloss er, auch nach dem Markieren von Text bis außerhalb).
+//  2. Mit ungespeicherten Änderungen schließen Esc und × nicht stillschweigend,
+//     sondern fragen „Änderungen verwerfen?“.
 
 /** Was passiert bei einem Schließ-Wunsch: sofort schließen oder erst fragen. */
 export function dismissAction(dirty: boolean): 'close' | 'confirm' {
