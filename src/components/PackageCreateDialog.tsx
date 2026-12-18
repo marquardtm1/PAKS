@@ -3,6 +3,8 @@ import type { AuthoredPackage, Case, PackageKind, PackageMeta } from '@/lib/type
 import type { Snapshot } from '@/lib/persistence/format'
 import type { MutationOptions } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { stripForSharing } from '@/lib/sharing'
 import { PACKAGE_KINDS, createPackage, validateMeta } from '@/lib/packages/packageFile'
 import { FIRST_VERSION, nextMinorVersion } from '@/lib/packages/version'
@@ -52,7 +54,7 @@ export function PackageCreateDialog({
   const [license, setLicense] = useState(t('package.licenseOwn'))
   const [freeTags, setFreeTags] = useState(true)
   const [excludedGroups, setExcludedGroups] = useState<Set<string>>(() => new Set())
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -111,7 +113,8 @@ export function PackageCreateDialog({
   }
   const problems = validateMeta(meta)
   const nothing = !isTemplate && preview.cases.length === 0
-  const canSave = problems.length === 0 && confirmed && !nothing && !busy
+  // Ohne Pflicht-Häkchen bleibt der Knopf anklickbar (grau) und zeigt den Hinweis.
+  const canSave = problems.length === 0 && !nothing && !busy
 
   async function save() {
     setBusy(true)
@@ -149,7 +152,7 @@ export function PackageCreateDialog({
       footer={
         <>
           <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
-          <ModalButton variant="primary" disabled={!canSave} onClick={() => void save()}>
+          <ModalButton variant="primary" disabled={!canSave} muted={!check.checked} onClick={check.guard(() => void save())}>
             {busy ? t('package.create.saving') : t('package.create.save')}
           </ModalButton>
         </>
@@ -285,10 +288,11 @@ export function PackageCreateDialog({
           {nothing && <p className="text-text text-xs">{t('package.create.nothing')}</p>}
         </Section>
 
-        <label className="border-border bg-surface-2 text-text flex cursor-pointer items-start gap-2 rounded-[var(--radius-card)] border p-3 text-xs leading-relaxed">
-          <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          <span>⚠️ {t('package.create.confirm')}</span>
-        </label>
+        <div className="border-border bg-surface-2 rounded-[var(--radius-card)] border p-3">
+          <RequiredCheckbox check={check} className="text-text text-xs leading-relaxed">
+            ⚠️ {t('package.create.confirm')}
+          </RequiredCheckbox>
+        </div>
 
         {error && <p className="text-danger text-xs">{error}</p>}
       </div>

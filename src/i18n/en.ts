@@ -9,6 +9,7 @@ import type { MessageKey } from './de'
 
 export const en: Record<MessageKey, string | null> = {
   'common.cancel': 'Cancel',
+  'required.hint': null,
   'common.close': 'Close',
   'common.save': 'Save',
   'common.delete': 'Delete',

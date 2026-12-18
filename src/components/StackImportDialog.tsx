@@ -20,6 +20,8 @@ import {
 } from '@/lib/stack/limits'
 import { useLocale, useT } from '@/i18n/useT'
 import { rich } from '@/i18n/rich'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { Modal, ModalButton } from './Modal'
 import { CropEditor } from './CropEditor'
 
@@ -113,7 +115,7 @@ export function StackImportDialog({
   const [probeDone, setProbeDone] = useState(0)
   const [reverse, setReverse] = useState(false)
   const [rect, setRect] = useState<CropRect>(PROPOSED_CROP)
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   const [label, setLabel] = useState('')
   const [format, setFormat] = useState<SliceFormat>(defaultFormat(isVideo ? 'video' : 'images'))
   const [preview, setPreview] = useState(0)
@@ -343,7 +345,8 @@ export function StackImportDialog({
   const limitReached = remaining !== null && remaining <= 0
   const total = estimate ? estimateTotal(format === 'png' ? estimate.png : estimate.webp, count) : null
   const busy = progress !== null || analysing !== null
-  const canImport = count > 0 && !tooMany && !limitReached && confirmed && !busy
+  // Ohne Pflicht-Häkchen bleibt der Knopf anklickbar (grau) und zeigt den Hinweis.
+  const canImport = count > 0 && !tooMany && !limitReached && !busy
 
   async function run() {
     if (!canImport) return
@@ -416,7 +419,12 @@ export function StackImportDialog({
           ) : (
             <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
           )}
-          <ModalButton variant="primary" onClick={() => void run()} disabled={!canImport}>
+          <ModalButton
+            variant="primary"
+            onClick={check.guard(() => void run())}
+            disabled={!canImport}
+            muted={!check.checked}
+          >
             {progress
               ? t('stackImport.working', { done: progress.done, total: progress.total })
               : analysing
@@ -515,7 +523,7 @@ export function StackImportDialog({
                   rect={rect}
                   onChange={(r) => {
                     setRect(r)
-                    setConfirmed(false)
+                    check.setChecked(false)
                   }}
                   maxHeight={isVideo ? 360 : 420}
                 />
@@ -527,7 +535,7 @@ export function StackImportDialog({
                         type="button"
                         onClick={() => {
                           setRect(FULL_RECT)
-                          setConfirmed(false)
+                          check.setChecked(false)
                         }}
                         className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
                       >
@@ -537,7 +545,7 @@ export function StackImportDialog({
                         type="button"
                         onClick={() => {
                           setRect(PROPOSED_CROP)
-                          setConfirmed(false)
+                          check.setChecked(false)
                         }}
                         className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
                       >
@@ -620,17 +628,9 @@ export function StackImportDialog({
             )}
 
             {count > 0 && (
-              <label className="flex cursor-pointer items-start gap-2 text-[13px] leading-snug">
-                <input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  {full ? t('stackImport.confirmFull') : t('stackImport.confirmCrop')}
-                </span>
-              </label>
+              <RequiredCheckbox check={check} className="text-[13px] leading-snug">
+                {full ? t('stackImport.confirmFull') : t('stackImport.confirmCrop')}
+              </RequiredCheckbox>
             )}
 
             {askDeleteOriginals && count > 0 && (

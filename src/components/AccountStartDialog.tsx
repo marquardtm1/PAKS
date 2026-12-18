@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '@/i18n/useT'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { rich } from '@/i18n/rich'
 import { useStore } from '@/store/StoreProvider'
 import { usePlan } from '@/store/planContext'
@@ -44,7 +46,7 @@ export function AccountStartDialog() {
   const { plan, hubConfigured, ready, login, register } = usePlan()
   const leave = useSaveBeforeLeaving()
   const [open, setOpen] = useState(false)
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   const evaluated = useRef(false)
 
   useEffect(() => {
@@ -65,12 +67,11 @@ export function AccountStartDialog() {
     markSeen()
     setOpen(false)
   }
-  const go = (action: () => void) => {
-    if (!confirmed) return
+  const go = check.guard((action: () => void) => {
     markSeen()
     updateSettings({ disclaimerAccepted: true })
     void leave(action)
-  }
+  })
 
   return (
     <Modal
@@ -84,22 +85,16 @@ export function AccountStartDialog() {
         <p className="text-text">{rich(t('accountStart.text'), (s) => <strong>{s}</strong>)}</p>
 
         <div className="border-warning/40 bg-warning/10 text-text space-y-3 rounded-[var(--radius-card)] border px-3 py-2.5">
-          <label className="text-text flex cursor-pointer items-start gap-2 text-[12.5px] font-medium">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              className="mt-0.5 shrink-0 accent-[color:var(--color-accent)]"
-            />
-            <span>{t('startup.disclaimerConfirm')}</span>
-          </label>
+          <RequiredCheckbox check={check} className="text-text text-[12.5px] font-medium">
+            {t('startup.disclaimerConfirm')}
+          </RequiredCheckbox>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <ModalButton onClick={() => go(login)} disabled={!confirmed}>
+          <ModalButton onClick={() => go(login)} muted={!check.checked}>
             {t('plan.lock.login')}
           </ModalButton>
-          <ModalButton variant="primary" onClick={() => go(register)} disabled={!confirmed}>
+          <ModalButton variant="primary" onClick={() => go(register)} muted={!check.checked}>
             {t('accountStart.register')}
           </ModalButton>
         </div>

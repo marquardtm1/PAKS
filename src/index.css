@@ -81,3 +81,16 @@ body {
   font-size: 14px;
   line-height: 1.5;
 }
+
+/* Pflicht-Häkchen: Hinweis rückt kurz ein, damit der erneute Klick auffällt
+   (RequiredCheckbox). */
+@keyframes required-nudge {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='required-nudge'] { animation: none !important; }
+}

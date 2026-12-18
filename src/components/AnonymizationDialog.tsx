@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { useT } from '@/i18n/useT'
 import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
@@ -17,7 +18,7 @@ export function AnonymizationDialog({
   onCancel: () => void
 }) {
   const t = useT()
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   return (
     <Modal
       title={t('anonymize.title')}
@@ -26,7 +27,7 @@ export function AnonymizationDialog({
       footer={
         <>
           <ModalButton onClick={onCancel}>{t('common.cancel')}</ModalButton>
-          <ModalButton variant="primary" onClick={onConfirm} disabled={!confirmed}>
+          <ModalButton variant="primary" onClick={check.guard(onConfirm)} muted={!check.checked}>
             {t('anonymize.continue')}
           </ModalButton>
         </>
@@ -38,15 +39,9 @@ export function AnonymizationDialog({
             <span className="shrink-0 text-base">⚠️</span>
             <p>{rich(t('startup.disclaimer'), (s) => <strong>{s}</strong>)}</p>
           </div>
-          <label className="text-text flex cursor-pointer items-start gap-2 text-[12.5px] font-medium">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              className="mt-0.5 shrink-0 accent-[color:var(--color-accent)]"
-            />
-            <span>{t('startup.disclaimerConfirm')}</span>
-          </label>
+          <RequiredCheckbox check={check} className="text-text text-[12.5px] font-medium">
+            {t('startup.disclaimerConfirm')}
+          </RequiredCheckbox>
         </div>
       </div>
     </Modal>

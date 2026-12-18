@@ -13,6 +13,7 @@
  */
 export const de = {
   'common.cancel': 'Abbrechen',
+  'required.hint': 'Bitte bestätigen Sie zuerst dieses Häkchen.',
   'common.close': 'Schließen',
   'common.save': 'Speichern',
   'common.delete': 'Löschen',

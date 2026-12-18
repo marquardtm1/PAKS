@@ -89,24 +89,33 @@ export function ModalButton({
   children,
   style,
   disabled = false,
+  muted = false,
 }: {
   variant?: 'default' | 'primary'
   onClick?: () => void
   children: ReactNode
   style?: React.CSSProperties
   disabled?: boolean
+  /**
+   * Grau, aber anklickbar — für Knöpfe hinter einem Pflicht-Häkchen
+   * (useRequiredCheck): der Klick zeigt den Hinweis am Häkchen.
+   */
+  muted?: boolean
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      style={disabled ? undefined : style}
+      aria-disabled={muted || undefined}
+      style={disabled || muted ? undefined : style}
       className={[
         'inline-flex items-center gap-1.5 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors',
         disabled
           ? 'bg-surface-2 border-border text-text-muted cursor-default opacity-60'
-          : variant === 'primary'
+          : muted
+            ? 'bg-surface-2 border-border text-text-muted cursor-pointer opacity-60 hover:opacity-80'
+            : variant === 'primary'
             ? 'bg-accent border-accent hover:bg-accent-hover text-white'
             : 'bg-surface-2 border-border text-text hover:border-accent',
       ].join(' ')}
