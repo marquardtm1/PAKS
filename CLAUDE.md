@@ -113,7 +113,7 @@ Ein funktionierender Prototyp existiert als einzelne HTML-Datei (`radlearn_proto
 
 ## Nächste Feature-Prioritäten
 
-> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-17 (v2-Umbau, Übungsmodus, Pakete, Symbolleiste, Stapel).
+> **Status-Legende:** ✅ erledigt · 🟡 teilweise · ❌ offen. Stand: 2026-12-18 (v2-Umbau, Übungsmodus, Pakete, Symbolleiste, Stapel, Nutzertest-Ergebnisse).
 > Der Status spiegelt den tatsächlichen Code-Stand; die Priorisierung der noch
 > offenen Punkte bleibt wie nummeriert.
 
@@ -440,6 +440,13 @@ Die Kopfzeile ist zur **Symbolleiste** (`AppToolbar`) geworden; die **Seitenleis
 - **Tastenkürzel** (`lib/shortcuts.ts`): N Fall hinzufügen · I Importieren · U Üben · D Diashow · F oder / Suche (/ braucht auf DE/CH-Tastatur Umschalt+7) · Strg+S (Cmd+S) Sicherung speichern statt „Seite speichern“. Einzeltasten nur ohne Dialog/Großansicht/Diashow/Übung und nicht in Eingabefeldern; Strg+S fängt immer ab und sichert, solange kein Dialog offen ist. Menüs und Tooltips nennen die Kürzel.
 - **Stichwort-Galerie** aus der Oberfläche genommen, bis sie gebaut ist.
 - **Platz für Stapel (#41) und Diashow (#36):** deren Bedienelemente gehören in die Vollbild-Ansichten; die Symbolleiste bekommt nur Einstiege (Lernen ▸ …, Fälle ▸ …).
+- **Offen (Nutzertest 2026-12-18):** häufige Befehle direkt als Knöpfe (Fall, Importieren, Üben, Diashow) mit kleiner Gruppenüberschrift darüber, Leiste höchstens ~56 px; seltene (Duplikate, Pakete) bleiben im Menü; Stufen für schmale Fenster anpassen. Skizze vorgelegt, Entscheidung des Nutzers steht aus.
+
+### 43. Darstellung der Textfälle einstellbar — ❌ OFFEN (Backlog, Nutzertest 2026-12-18)
+Textfälle (Kachel, Großansicht, Übung) in der Darstellung einstellbar machen:
+- **Schriftart** aus einer kleinen Auswahl (lokal, kein CDN — siehe Datenschutz),
+- **Schriftgröße**, **Schriftfarbe**, **Hintergrund**, **Innenabstand**.
+- Vor dem Bauen klären: global in den Einstellungen (Tab Darstellung) oder je Fall; Zusammenspiel mit Hell/Dunkel (Farben je Modus?); Kachel-Vorschau mit denselben Werten.
 
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
@@ -456,6 +463,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Tooling/Qualität:** ESLint (`rules-of-hooks`) + Typecheck als `lint`-Script, im Build vorgeschaltet und als Pre-Commit-Hook (Husky) — nur lauffähige Stände sind committbar.
 
 ### Nächste Schritte (Stand 2026-12-17)
+- **Auf `beta` (2026-12-18), Ergebnisse aus dem Nutzertest umgesetzt** (je ein Commit, kein Merge): Symbolleiste nach Messung („Nur im Browser“ bleibt länger sichtbar), Ordnername im Menü Sicherung, Titel der Großansicht nie überlagert, Auswahl-Dialog beim Laden einer Sicherung, Wiederholung nicht gewusster Karten wählbar, Knopf zu den Übungs-Einstellungen, Übersicht immer mit Karteikasten, Strg+Z nimmt das Aufdecken zurück, „Stapel durchblättern“ standardmäßig an, Pflicht-Häkchen-Muster, farbige Regler-Marken und „Ohne Beschriftung“, Zuschnitt-Knopf „Rand 10 % weg“. Offen: Symbolleiste mit direkten Knöpfen (Skizze, siehe #42), Textfall-Darstellung (#43).
 - **Auf `beta` (2026-12-17), Nutzertest offen:** **Stapel (#41)**, Schritte 1–9 (neue Abhängigkeit mp4box.js; Stand-Version 3 — eine ältere Version lädt diesen Stand nicht mehr); Symbolleiste (#42) und Seitenpanel in Großansicht/Übung (#34), je ein Commit (Schritte 1–8); **Karteikasten (#6, Leitner statt SM-2)**, Schritte 1–8. Nach dem Merge überträgt jeder Ladevorgang den SM-2-Stand in Fächer — vorher eine Sicherung speichern.
 - **Live auf master:** v2 und Übungsmodus seit 2026-12-14; Pakete seit 2026-12-15 (✅ Nutzertest bestanden, Merge-Checkliste unten abgearbeitet); Übersetzbarkeit, Dateien ins Fenster ziehen, Eingangsordner (#40), Änderungen von außen (#39, Teil) und Konflikt-Dialog (#37) seit 2026-12-16.
 - **Nächstes Vorhaben: Beta-Start** (Plan und Entscheidungen 2026-12-16; siehe „Konto & Tarif“). Hub-Seite auf Branch `paks-beta` im Monorepo: Tarife + `tier_prices`, Berechtigungsauskunft, `/abmelden`, Admin „Beta-Zugang“ erledigt; Kaufseite wartet auf die Rechtstexte. PAKS-Seite auf Branch `beta`, Reihenfolge: (1) `lib/plan` + Hub-Abfrage/Karenz ✅ · (2) Fall-Grenze in `applyMutation` + Sperr-Hinweis ✅ · (2b) **Einstellungen in Tabs** ✅ (`SettingsModal`, `SettingsTab`, `initialTab`): Darstellung · Kategorien · Felder (inkl. Dateiname-Import) · Üben · Daten & Sicherung (Sync-Ordner, Eingang, Sicherung) · Pakete; die Tabs Konto und Rechtliches kommen mit ihrem Inhalt in (3)/(4) · (3) Kontobereich im Tab „Konto“ ✅ (`AccountSettings`: Anmeldestand, Tarif mit Hinweis zu Ablauf/Frist, eigene Fälle von Grenze, zuletzt geprüft, Erneut prüfen, Anmelden/Abmelden mit sofortigem Speichern davor, Konto verwalten, Tarife ansehen) · (4) ✅ Beta-Abzeichen neben der Wortmarke (Klick → Hinweis), Knopf „Feedback geben“ in der Kopfzeile (`VITE_FEEDBACK_URL`, nur http(s), `lib/legal.ts`), Sicherungs-Erinnerung als Band nach 7 Tagen ohne Sicherung, auch mit Sync-Ordner (`lib/backupReminder.ts`, Stand in localStorage `paks.backupReminder.v1`, „Später“ = 1 Tag; ohne je eine Sicherung zählt die Frist ab den ersten eigenen Daten), Tab „Rechtliches“ (Rechtstexte der Hauptdomain, `VITE_LEGAL_BASE_URL`, Kontakt, Feedback, Datenschutz kurz) · (5) CLAUDE.md nachgezogen ✅ (Tarife und Auslieferung) · (6) **Konto vor eigenen Fällen** ✅ (2026-12-16, Schritte 1–5: Zustand „ohne Konto“, Abmelde-Regel, Sperren mit Anmelden/Konto erstellen, Startdialog + Anonymisierung, Konto-Tab). Hub dazu: Rücksprung nach Registrierung über den Bestätigungslink, produktneutrale Texte, AGB-Häkchen bei der Registrierung.
