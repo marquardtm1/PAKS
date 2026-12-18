@@ -56,6 +56,8 @@ export function DuplicatesModal({
   // leert die Übersteuerungen und zieht damit alle Gruppen wieder auf den Default.
   const [globalMerge, setGlobalMerge] = useState(true)
   const [mergeByHash, setMergeByHash] = useState<Record<string, boolean>>({})
+  // Hat der Nutzer die Vorauswahl geändert? (Die Vorgaben setzt der Suchlauf.)
+  const [touched, setTouched] = useState(false)
   // Zweiter Schritt: In-App-Bestätigung (statt window.confirm), damit die volle
   // Liste der zu löschenden Fälle scrollbar gezeigt werden kann.
   const [confirming, setConfirming] = useState(false)
@@ -63,6 +65,7 @@ export function DuplicatesModal({
   const mergeFor = (hash: string): boolean => mergeByHash[hash] ?? globalMerge
 
   function setGlobalMergeAll(v: boolean) {
+    setTouched(true)
     setGlobalMerge(v)
     setMergeByHash({}) // alle Gruppen folgen wieder dem (neuen) Default
   }
@@ -146,6 +149,7 @@ export function DuplicatesModal({
   return (
     <Modal
       title={confirming ? t('duplicates.confirmTitle') : t('duplicates.title')}
+      dirty={touched}
       onClose={onClose}
       maxWidth={880}
       footer={
@@ -237,12 +241,14 @@ export function DuplicatesModal({
                   merge={mergeFor(group.hash)}
                   hasOthers={others.length > 0}
                   tagGroups={tagGroups}
-                  onKeep={(id) =>
+                  onKeep={(id) => {
+                    setTouched(true)
                     setKeepByHash((prev) => ({ ...prev, [group.hash]: id }))
-                  }
-                  onToggleMerge={(v) =>
+                  }}
+                  onToggleMerge={(v) => {
+                    setTouched(true)
                     setMergeByHash((prev) => ({ ...prev, [group.hash]: v }))
-                  }
+                  }}
                 />
               ))}
             </div>

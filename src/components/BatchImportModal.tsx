@@ -173,10 +173,13 @@ export function BatchImportModal({
   }
 
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
+  // Ungespeichert: von Hand geänderte Titel oder gewählte Kategorien.
+  const dirty = items.some((it) => it.edited) || Object.values(groupValues).some((v) => v.length > 0)
 
   return (
     <Modal
       title={t('import.title')}
+      dirty={dirty}
       onClose={onClose}
       maxWidth={760}
       footer={

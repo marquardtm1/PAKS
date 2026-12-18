@@ -10,6 +10,7 @@ import { PACKAGE_KINDS, createPackage, validateMeta } from '@/lib/packages/packa
 import { FIRST_VERSION, nextMinorVersion } from '@/lib/packages/version'
 import { downloadPackage, newPackageId, packageErrorText } from '@/lib/packageActions'
 import { Modal, ModalButton } from './Modal'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
 
@@ -144,8 +145,23 @@ export function PackageCreateDialog({
     }
   }
 
+  // Ungespeicherte Angaben seit dem Öffnen: dann fragt Schließen erst nach.
+  const dirty = useDraftDirty({
+    target,
+    source,
+    name,
+    kind,
+    version,
+    author,
+    description,
+    license,
+    freeTags,
+    excludedGroups,
+  })
+
   return (
     <Modal
+      dirty={dirty}
       title={t('package.create.title')}
       onClose={onClose}
       maxWidth={620}

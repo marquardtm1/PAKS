@@ -6,6 +6,7 @@ import { useT } from '@/i18n/useT'
 import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { CropEditor } from './CropEditor'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
 
 /**
  * Einzelbild zuschneiden (#41, gleicher Editor wie beim Stapel): legt den
@@ -65,8 +66,12 @@ export function ImageCropDialog({
     }
   }
 
+  // Zuschnitt verändert: dann fragt Schließen erst nach.
+  const dirty = useDraftDirty(rect)
+
   return (
     <Modal
+      dirty={dirty}
       title={t('crop.dialogTitle')}
       onClose={onClose}
       maxWidth={760}

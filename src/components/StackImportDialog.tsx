@@ -23,6 +23,7 @@ import { rich } from '@/i18n/rich'
 import { useRequiredCheck } from '@/hooks/useRequiredCheck'
 import { RequiredCheckbox } from './RequiredCheckbox'
 import { Modal, ModalButton } from './Modal'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
 import { CropEditor } from './CropEditor'
 
 /** Woraus der Stapel entsteht: Einzelbilder oder ein Video (MP4/MOV). */
@@ -406,9 +407,13 @@ export function StackImportDialog({
   }
 
   const full = isFullRect(rect)
+  // Ungespeicherte Einstellungen (Zuschnitt, Reihenfolge, Name, Format …); der
+  // Bereich des Videos wird nach dem Laden gesetzt und zählt deshalb nicht.
+  const dirty = useDraftDirty({ reverse, rect, label, format, step, dedupe, deleteOriginals })
 
   return (
     <Modal
+      dirty={dirty}
       title={t(isVideo ? 'stackImport.titleVideo' : 'stackImport.title')}
       onClose={busy ? () => {} : onClose}
       maxWidth={860}

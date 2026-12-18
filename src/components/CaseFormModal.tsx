@@ -20,6 +20,7 @@ import { SeriesEditor } from './SeriesEditor'
 import { useStore } from '@/store/StoreProvider'
 import { ImageCropDialog } from './ImageCropDialog'
 import { StackImportDialog, type StackSource } from './StackImportDialog'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
 import { useReadableText } from '@/hooks/useReadableText'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
@@ -648,6 +649,23 @@ export function CaseFormModal({
     onClose()
   }
 
+  // Ungespeicherte Änderungen seit dem Öffnen: dann fragen Hintergrund, Esc und ×
+  // vor dem Schließen (Modal dirty). Auch ein noch nicht übernommenes Stichwort zählt.
+  const dirty = useDraftDirty({
+    series,
+    register,
+    note,
+    title,
+    fieldValues,
+    image: image?.hash,
+    videoMode,
+    video: videoData?.hash,
+    videoPath,
+    groupValues,
+    freeTags,
+    tagInput: tagInput.trim(),
+  })
+
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
   // Nach einem Speicherversuch live aus dem Zustand neu berechnet (siehe submit).
   const errors: Record<string, string> = showErrors ? collectErrors() : {}
@@ -655,6 +673,7 @@ export function CaseFormModal({
   return (
     <>
     <Modal
+      dirty={dirty}
       title={
         locked
           ? t('caseForm.titlePackageCase')

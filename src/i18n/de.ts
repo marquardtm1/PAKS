@@ -15,6 +15,10 @@ export const de = {
   'common.cancel': 'Abbrechen',
   'required.hint': 'Bitte bestätigen Sie zuerst dieses Häkchen.',
   'common.close': 'Schließen',
+  'common.discardTitle': 'Änderungen verwerfen?',
+  'common.discardText': 'Ihre Änderungen in diesem Fenster sind noch nicht gespeichert und gehen beim Schließen verloren.',
+  'common.keepEditing': 'Weiter bearbeiten',
+  'common.discard': 'Verwerfen',
   'common.save': 'Speichern',
   'common.delete': 'Löschen',
 

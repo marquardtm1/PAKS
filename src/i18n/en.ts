@@ -11,6 +11,10 @@ export const en: Record<MessageKey, string | null> = {
   'common.cancel': 'Cancel',
   'required.hint': null,
   'common.close': 'Close',
+  'common.discardTitle': 'Discard changes?',
+  'common.discardText': 'Your changes in this window have not been saved and will be lost when you close it.',
+  'common.keepEditing': 'Keep editing',
+  'common.discard': 'Discard',
   'common.save': 'Save',
   'common.delete': 'Delete',
 
