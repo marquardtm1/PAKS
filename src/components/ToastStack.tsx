@@ -92,7 +92,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
             toast.action?.run()
             onDismiss()
           }}
-          className="text-accent hover:bg-surface shrink-0 rounded px-2 py-0.5 text-[12px] font-semibold"
+          className="text-accent-text hover:bg-surface shrink-0 rounded px-2 py-0.5 text-[12px] font-semibold"
         >
           {toast.action.label}
         </button>

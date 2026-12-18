@@ -158,7 +158,7 @@ export function CaseCard({
             </div>
           )}
           {!isNote && hasNote && (
-            <div className="text-[10px] text-[#a89a30]">{t('card.hasNote')}</div>
+            <div className="text-note text-[10px]">{t('card.hasNote')}</div>
           )}
         </div>
       </button>

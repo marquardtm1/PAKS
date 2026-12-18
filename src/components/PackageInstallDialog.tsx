@@ -209,7 +209,7 @@ export function PackageInstallDialog({
             </ul>
 
             {read.missing.length > 0 && <Warn>{t('package.install.missing', { count: read.missing.length })}</Warn>}
-            <p className="text-text-muted text-[11px] leading-relaxed opacity-80">{t('package.install.protectedHint')}</p>
+            <p className="text-text-muted text-[11px] leading-relaxed">{t('package.install.protectedHint')}</p>
           </>
         )}
       </div>

@@ -9,6 +9,7 @@ import { useT } from '@/i18n/useT'
 import { Modal, ModalButton } from './Modal'
 import { EditableText } from './EditableText'
 import type { NewCaseInput } from './CaseFormModal'
+import { useReadableText } from '@/hooks/useReadableText'
 
 interface BatchItem {
   id: string
@@ -71,6 +72,7 @@ export function BatchImportModal({
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const t = useT()
+  const readable = useReadableText()
 
   async function addFiles(fileList: FileList | readonly File[] | null | undefined) {
     if (!fileList) return
@@ -306,7 +308,7 @@ export function BatchImportModal({
                             type="button"
                             onClick={() => removeGroupValue(group.id, v)}
                             className="bg-tag-bg rounded-[3px] border px-2 py-0.5 text-[11px]"
-                            style={{ borderColor: `${group.colorHex}66`, color: group.colorHex }}
+                            style={{ borderColor: `${group.colorHex}66`, color: readable(group.colorHex) }}
                           >
                             {v} ×
                           </button>
@@ -424,7 +426,7 @@ function FilenameSplitControl({
 
       {/* Kurze Live-Vorschau am Beispiel-Dateinamen (Titel | Notiz). */}
       <div className="text-text-muted mt-2.5 text-[12px]">
-        <span className="opacity-70">{t('import.example')}</span>
+        <span>{t('import.example')}</span>
         <span className="font-mono">{example}</span>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
@@ -432,7 +434,7 @@ function FilenameSplitControl({
           <span className="text-text-muted text-xs uppercase">{t('import.previewTitle')}</span>{' '}
           <span className="text-text">
             {preview.title || (
-              <span className="text-text-muted italic opacity-60">{t('import.empty')}</span>
+              <span className="text-text-muted italic">{t('import.empty')}</span>
             )}
           </span>
         </span>
@@ -443,7 +445,7 @@ function FilenameSplitControl({
           {noteLines.length > 0 ? (
             <span className="text-note">{noteLines.join(' · ')}</span>
           ) : (
-            <span className="text-text-muted italic opacity-60">{t('import.empty')}</span>
+            <span className="text-text-muted italic">{t('import.empty')}</span>
           )}
         </span>
       </div>

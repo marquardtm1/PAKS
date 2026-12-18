@@ -336,7 +336,7 @@ export function BoxTable({
               <span className="text-text text-[13px] tabular-nums">
                 {c.total}
                 {d !== 0 && (
-                  <span className={['ml-1 text-[11px]', d > 0 ? 'text-[#2ea043]' : 'text-[#e5534b]'].join(' ')}>
+                  <span className={['ml-1 text-[11px]', d > 0 ? 'text-success' : 'text-danger'].join(' ')}>
                     {d > 0 ? `+${d}` : d}
                   </span>
                 )}
@@ -357,7 +357,7 @@ export function BoxTable({
                 {c.key === 0 ? c.label : t('practice.box', { n: c.key })}
               </span>
               {c.due !== null && (
-                <span className="text-[11px] text-[#d18616] tabular-nums">
+                <span className="text-due text-[11px] tabular-nums">
                   {c.due > 0 ? t('practice.start.dueIn', { n: c.due }) : '\u00a0'}
                 </span>
               )}

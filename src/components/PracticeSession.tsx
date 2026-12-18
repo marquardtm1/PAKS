@@ -41,6 +41,7 @@ import { CaseSidePanel, PanelIcon, PanelSection } from './CaseSidePanel'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { PracticeSummary } from './PracticeSummary'
 import { OUTCOME_COLORS } from '@/lib/practice/outcomeColors'
+import { useReadableText } from '@/hooks/useReadableText'
 
 const DAY_MS = 86_400_000
 
@@ -199,7 +200,7 @@ export function PracticeSession({
           {t('practice.session.progress', { pos: session.pos + 1, total })}
         </span>
         {repeat && (
-          <span className="rounded-full border border-[#e5534b]/60 px-2 py-0.5 text-[11px] text-[#e5534b]">
+          <span className="border-danger/60 text-danger rounded-full border px-2 py-0.5 text-[11px]">
             {t('practice.session.again')}
           </span>
         )}
@@ -264,10 +265,10 @@ export function PracticeSession({
           <button
             type="button"
             onClick={doReveal}
-            className="bg-accent hover:brightness-110 flex h-[60px] min-w-[220px] flex-col items-center justify-center rounded-[var(--radius-card)] px-6 text-white transition"
+            className="bg-accent hover:bg-accent-hover flex h-[60px] min-w-[220px] flex-col items-center justify-center rounded-[var(--radius-card)] px-6 text-white transition"
           >
             <span className="text-[15px] font-medium">{t('practice.session.reveal')}</span>
-            <span className="text-[11px] opacity-75">{t('practice.session.revealKey')}</span>
+            <span className="text-[11px]">{t('practice.session.revealKey')}</span>
           </button>
         ) : config.task === 'selfRating' && caseId ? (
           task.outcomes.map((o) => {
@@ -342,6 +343,7 @@ function CaseView({
   panelOpen: boolean
 }) {
   const t = useT()
+  const readable = useReadableText()
   const kind = caseKind(c)
   // Serie und Schicht (CaseView ist je Karte neu, kein Zurücksetzen nötig).
   const [series, setSeries] = useState(0)
@@ -484,7 +486,7 @@ function CaseView({
           </div>
           <ul className="space-y-0.5">
             {labeled.map(({ a, slice: s, n }) => (
-              <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: colorHex(a.color) }}>
+              <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
                 <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorHex(a.color) }} />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
@@ -501,7 +503,7 @@ function CaseView({
           </div>
           <ul className="flex flex-wrap gap-x-3 gap-y-1">
             {unlabeled.map(({ a, slice: s, n }) => (
-              <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: colorHex(a.color) }}>
+              <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
                 <AnnShapeIcon type={a.type} />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}

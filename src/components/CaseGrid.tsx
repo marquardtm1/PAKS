@@ -83,7 +83,7 @@ export function CaseGrid({
             {cases.length === 1 ? t('grid.caseWordOne') : t('grid.caseWordOther')}
           </span>
           {selectedIds.size > 0 && (
-            <span className="text-accent @max-[420px]:hidden">
+            <span className="text-accent-text @max-[420px]:hidden">
               {' '}· {t('grid.selected', { count: selectedIds.size })}
             </span>
           )}

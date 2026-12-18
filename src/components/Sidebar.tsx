@@ -20,6 +20,7 @@ import {
 import { confirmDeleteGroup, confirmDeleteValue } from '@/lib/tagGroupActions'
 import { getCaseDragIds, isCaseDrag, setTagDragData } from '@/lib/dnd'
 import { EditableText } from './EditableText'
+import { useReadableText } from '@/hooks/useReadableText'
 
 type Mutate = (
   fn: (s: Snapshot) => Snapshot,
@@ -358,7 +359,7 @@ function GroupSection({
         // Linie liegt etwa unter dem Farbpunkt der Gruppen-Kopfzeile.
         <div className="border-border ml-[20px] border-l pl-1.5">
           {values.length === 0 && (
-            <div className="text-text-muted px-3 py-1 text-xs italic opacity-60">
+            <div className="text-text-muted px-3 py-1 text-xs italic">
               {t('sidebar.noValues')}
             </div>
           )}
@@ -424,6 +425,7 @@ function ValueRow({
   onAssign: (caseIds: string[]) => void
 }) {
   const t = useT()
+  const readable = useReadableText()
   const [editing, setEditing] = useState(false)
   const [dropActive, setDropActive] = useState(false)
 
@@ -474,7 +476,7 @@ function ValueRow({
         onDragStart={(e) => setTagDragData(e, { groupId, value: label })}
         className={[
           'flex w-full items-center justify-between px-4 py-1.5 text-left text-[13px] transition-colors',
-          active ? 'text-accent' : 'text-text',
+          active ? 'text-accent-text' : 'text-text',
         ].join(' ')}
         style={active && !dropActive ? { background: 'var(--color-surface-2)' } : undefined}
       >
@@ -483,14 +485,13 @@ function ValueRow({
             'truncate',
             count === 0 && !active ? 'text-text-muted' : '',
           ].join(' ')}
-          style={active ? { color } : undefined}
+          style={active ? { color: readable(color) } : undefined}
         >
           {label}
         </span>
         <span
           className={[
             'text-text-muted bg-tag-bg ml-2 shrink-0 rounded-[10px] px-1.5 py-px text-[11px] transition-opacity group-hover/val:opacity-0',
-            count === 0 ? 'opacity-40' : '',
           ].join(' ')}
         >
           {count}
@@ -526,7 +527,7 @@ function FilterRow({
       onClick={onClick}
       className={[
         'flex w-full items-center justify-between px-4 py-1.5 text-left text-[13px] transition-colors',
-        active ? 'text-accent bg-surface-2' : 'text-text hover:bg-surface-2',
+        active ? 'text-accent-text bg-surface-2' : 'text-text hover:bg-surface-2',
       ].join(' ')}
     >
       <span className="truncate">{label}</span>
@@ -590,7 +591,7 @@ function InlineAdd({
         className="relative block h-2 w-full"
       >
         <span className="bg-border pointer-events-none absolute inset-x-4 top-1/2 h-px -translate-y-1/2 opacity-0 transition-opacity group-hover/grp:opacity-100" />
-        <span className="bg-surface text-accent pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-1 text-[11px] leading-none opacity-0 transition-opacity group-hover/grp:opacity-100">
+        <span className="bg-surface text-accent-text pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-1 text-[11px] leading-none opacity-0 transition-opacity group-hover/grp:opacity-100">
           +
         </span>
       </button>

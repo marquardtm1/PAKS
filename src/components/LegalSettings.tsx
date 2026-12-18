@@ -13,7 +13,7 @@ const DOC_LABEL: Record<LegalDocument, MessageKey> = {
   haftungsausschluss: 'legal.haftungsausschluss',
 }
 
-const linkClass = 'text-accent hover:underline'
+const linkClass = 'text-accent-text hover:underline'
 
 /** Einstellungen → Rechtliches: Rechtstexte, Kontakt, Feedback, Datenschutz kurz. */
 export function LegalSettings() {

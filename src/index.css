@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * PAKS Design-Tokens — Dark mode only.
+ * PAKS Design-Tokens (Basis = Dunkel; Hell überschreibt unten).
  * Single Source of Truth: hier definiert, von Tailwind-Utilities (z. B. bg-surface,
  * text-accent) UND von handgeschriebenem CSS über var(--color-…) nutzbar.
  * Werte stammen aus CLAUDE.md (Design-Prinzipien) + Prototyp-Tokens.
@@ -12,16 +12,25 @@
   --color-surface-2: #1c2330;
   --color-border: #2a3444;
 
-  --color-accent: #2a7db8;
-  --color-accent-hover: #3a9ad8;
+  /* Kontrast (WCAG AA, mind. 4,5:1, geprüft 2026-12-18): --color-accent ist die
+     Füllfarbe (weiße Schrift darauf 5,1:1), --color-accent-text die Schriftfarbe
+     (text-accent-text) auf allen Flächen inkl. getönter. --color-success,
+     --color-danger, --color-warning und --color-due sind Schriftfarben;
+     *-fill sind Füllflächen für weiße Schrift. */
+  --color-accent: #2673ab;
+  --color-accent-hover: #2878b2;
   --color-accent-dim: #1a4f75;
+  --color-accent-text: #5aa9e0;
 
   --color-text: #e6edf3;
-  --color-text-muted: #7d8fa8;
+  --color-text-muted: #8a9ab0;
 
-  --color-success: #2ea043;
-  --color-danger: #cf4f47;
+  --color-success: #3fb950;
+  --color-danger: #ff7b72;
   --color-warning: #b8960a;
+  --color-due: #d18616;
+  --color-success-fill: #1a7f37;
+  --color-danger-fill: #bf3a32;
 
   /* Notizen: durchgängiges goldgelbes Signal für „persönliche Notiz" */
   --color-note: #d4c97a;
@@ -49,12 +58,18 @@
   --color-surface-2: #eef1f5;
   --color-border: #d0d7de;
 
-  --color-accent: #2a7db8;
-  --color-accent-hover: #246a99;
+  --color-accent: #2673ab;
+  --color-accent-hover: #1f6699;
   --color-accent-dim: #cfe4f2;
+  --color-accent-text: #1f6699;
 
   --color-text: #1f2328;
   --color-text-muted: #5b6672;
+
+  --color-success: #166b2c;
+  --color-danger: #b42318;
+  --color-warning: #7d6200;
+  --color-due: #9a5600;
 
   --color-note: #6b5d0e;
   --color-note-bg: #fbf6da;
@@ -80,6 +95,15 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* Platzhalter in Eingabefeldern: Grauton mit ausreichendem Kontrast (4,5:1)
+   statt der halbtransparenten Vorgabe von Tailwind (im hellen Design 3,2:1). */
+@layer base {
+  ::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
 }
 
 /* Pflicht-Häkchen: Hinweis rückt kurz ein, damit der erneute Klick auffällt

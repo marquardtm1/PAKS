@@ -403,7 +403,7 @@ export function AppToolbar(props: AppToolbarProps) {
         {/* Wortmarke: Kurzform groß + Auflösung daneben, alles in einer Zeile. */}
         <div className="mr-3 flex h-[30px] shrink-0 items-center whitespace-nowrap">
           <div className="flex items-baseline gap-2.5">
-            <span className="text-accent text-[22px] leading-none font-bold tracking-[0.04em]">
+            <span className="text-accent-text text-[22px] leading-none font-bold tracking-[0.04em]">
               PA<span className="text-text-muted font-semibold">KS</span>
             </span>
             {layout.showSubtitle && (
@@ -580,7 +580,7 @@ function CountBadge({ children, title }: { children: React.ReactNode; title?: st
   return (
     <span
       title={title}
-      className="bg-accent/15 text-accent rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums"
+      className="bg-accent/15 text-accent-text rounded-full px-1.5 text-[11px] leading-[18px] font-semibold tabular-nums"
     >
       {children}
     </span>

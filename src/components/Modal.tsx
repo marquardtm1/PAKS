@@ -114,7 +114,7 @@ export function ModalButton({
         disabled
           ? 'bg-surface-2 border-border text-text-muted cursor-default opacity-60'
           : muted
-            ? 'bg-surface-2 border-border text-text-muted cursor-pointer opacity-60 hover:opacity-80'
+            ? 'bg-surface-2 border-border text-text-muted hover:text-text cursor-pointer'
             : variant === 'primary'
             ? 'bg-accent border-accent hover:bg-accent-hover text-white'
             : 'bg-surface-2 border-border text-text hover:border-accent',

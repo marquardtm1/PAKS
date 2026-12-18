@@ -93,7 +93,7 @@ export function StateChoiceDialog<K extends string>({
 
         {notice}
 
-        <p className="text-text-muted text-[12px] leading-relaxed opacity-80">
+        <p className="text-text-muted text-[12px] leading-relaxed">
           {chosen === null ? t('sync.conflict.pick') : explainChosen(chosen)}
         </p>
       </div>
@@ -180,7 +180,7 @@ function SideCard({
             </span>
           )}
           {state === 'chosen' && (
-            <span className="text-accent text-[10px] font-semibold tracking-[0.08em] uppercase">
+            <span className="text-accent-text text-[10px] font-semibold tracking-[0.08em] uppercase">
               ✓ {t('sync.conflict.chosen')}
             </span>
           )}

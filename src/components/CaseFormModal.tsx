@@ -20,6 +20,7 @@ import { SeriesEditor } from './SeriesEditor'
 import { useStore } from '@/store/StoreProvider'
 import { ImageCropDialog } from './ImageCropDialog'
 import { StackImportDialog, type StackSource } from './StackImportDialog'
+import { useReadableText } from '@/hooks/useReadableText'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
 export type NewCaseInput = Pick<
@@ -114,7 +115,7 @@ function FieldInput({
         <textarea
           id={id}
           rows={def.rows ?? FIELD_ROWS_DEFAULT}
-          className={`${fieldClass} resize-y${readOnly ? ' opacity-70' : ''}`}
+          className={`${fieldClass} resize-y${readOnly ? ' text-text-muted' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={readOnly ? undefined : placeholder || undefined}
@@ -123,7 +124,7 @@ function FieldInput({
       ) : (
         <input
           id={id}
-          className={`${fieldClass}${readOnly ? ' opacity-70' : ''}`}
+          className={`${fieldClass}${readOnly ? ' text-text-muted' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={readOnly ? undefined : placeholder || undefined}
@@ -252,6 +253,7 @@ export function CaseFormModal({
   const locked = initial != null && (packageName != null || limitLocked)
   const [note, setNote] = useState(personalNote)
   const t = useT()
+  const readable = useReadableText()
   // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
   const initialItem = initial ? primaryItem(initial) : undefined
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -748,7 +750,7 @@ export function CaseFormModal({
                     className="mx-auto mt-2.5 max-h-[140px] min-h-0 rounded-[var(--radius-card)] object-contain"
                   />
                   {filename && (
-                    <div className="text-accent mt-1.5 text-[11px]">
+                    <div className="text-accent-text mt-1.5 text-[11px]">
                       {t('caseForm.filename', { name: filename })}
                     </div>
                   )}
@@ -829,7 +831,7 @@ export function CaseFormModal({
                         controls
                         className="mx-auto max-h-[180px] min-h-0 rounded-[var(--radius-card)] bg-black"
                       />
-                      <div className="text-accent mt-2 text-[12px]">
+                      <div className="text-accent-text mt-2 text-[12px]">
                         {videoData.size != null
                           ? t('caseForm.videoEmbeddedWithSize', {
                               mb: Math.max(1, Math.round(videoData.size / (1024 * 1024))),
@@ -908,7 +910,7 @@ export function CaseFormModal({
                     spellCheck={false}
                   />
                   <FieldHint message={errors.videoPath} />
-                  <p className="text-text-muted mt-1 text-[11px] leading-relaxed opacity-70">
+                  <p className="text-text-muted mt-1 text-[11px] leading-relaxed">
                     {t('caseForm.videoPathHint')}
                   </p>
                 </div>
@@ -957,7 +959,7 @@ export function CaseFormModal({
           <input
             id="cf-title"
             ref={titleRef}
-            className={`${inputClassError(!!errors.title)}${locked ? ' opacity-70' : ''}`}
+            className={`${inputClassError(!!errors.title)}${locked ? ' text-text-muted' : ''}`}
             value={title}
             readOnly={locked}
             onChange={(e) => setTitle(e.target.value)}
@@ -1001,7 +1003,7 @@ export function CaseFormModal({
                       type="button"
                       onClick={() => removeGroupValue(group.id, v)}
                       className="bg-tag-bg rounded-[3px] border px-2 py-0.5 text-[11px]"
-                      style={{ borderColor: `${group.colorHex}66`, color: group.colorHex }}
+                      style={{ borderColor: `${group.colorHex}66`, color: readable(group.colorHex) }}
                     >
                       {v} ×
                     </button>

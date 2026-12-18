@@ -33,6 +33,7 @@ import {
 import type { ToolKind } from './AnnotationLayer'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
+import { useReadableText } from '@/hooks/useReadableText'
 
 /** Eintrag der Liste „Markierungen“: Form, Schicht, Index (wie das Bild-Badge). */
 interface MarkingEntry {
@@ -114,6 +115,7 @@ export function Lightbox({
   personalNotes: PersonalNotes
 }) {
   const t = useT()
+  const readable = useReadableText()
   const c = cases[index]
   // Paket-Fall: Markierungen sind Inhalt → nicht zeichnen, kein „Lösung"-Schalter.
   const packageLocked = c?.origin.kind === 'package'
@@ -579,7 +581,7 @@ export function Lightbox({
   /** Eine Zeile der Liste „Markierungen“ (beschriftet oder ohne Beschriftung). */
   const renderMarkingRow = ({ a, slice: s, n }: MarkingEntry) => {
     const isSelected = s === slice && selectedAnnIds.includes(a.id)
-    const hex = colorHex(a.color)
+    const hex = readable(colorHex(a.color))
     return (
       <li
         key={a.id}
@@ -666,7 +668,7 @@ export function Lightbox({
           className={[
             'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
             a.solution
-              ? 'border-accent text-accent bg-accent/10'
+              ? 'border-accent text-accent-text bg-accent/10'
               : 'border-border text-text-muted opacity-50 hover:opacity-100',
           ].join(' ')}
         >
@@ -1550,7 +1552,7 @@ function VideoAccess({ path }: { path: string }) {
           {copied ? t('video.copied') : t('video.copy')}
         </button>
       </div>
-      <p className="text-text-muted mt-1.5 text-[11px] leading-relaxed opacity-70">
+      <p className="text-text-muted mt-1.5 text-[11px] leading-relaxed">
         {t('video.playHint')}
       </p>
     </div>

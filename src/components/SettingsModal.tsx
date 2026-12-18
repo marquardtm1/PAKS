@@ -44,6 +44,7 @@ import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
 import { PracticeRepeatSelect } from './PracticeRepeatSelect'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
+import { useReadableText } from '@/hooks/useReadableText'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
 
@@ -350,11 +351,11 @@ function LiveFileSettings() {
             {t('inbox.settings.label')}
             {!inboxAllowed && <LockBadge feature="inbox" />}
           </label>
-          <p className="text-text-muted -mt-1 text-[11px] leading-relaxed opacity-80">
+          <p className="text-text-muted -mt-1 text-[11px] leading-relaxed">
             {t('inbox.settings.hint')}
           </p>
 
-          <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+          <p className="text-text-muted text-[11px] leading-relaxed">
             {t('sync.settings.footnote')}
           </p>
         </>
@@ -451,7 +452,7 @@ function DataBackupSettings({
           }}
         />
       </div>
-      <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted text-[11px] leading-relaxed">
         {t('backup.footnote')}
       </p>
     </div>
@@ -629,7 +630,7 @@ function FilenameImportSettings({
             </span>
             <div className="text-text mt-0.5 break-words">
               {preview.title || (
-                <span className="text-text-muted italic opacity-60">{t('settings.filename.empty')}</span>
+                <span className="text-text-muted italic">{t('settings.filename.empty')}</span>
               )}
             </div>
           </div>
@@ -646,7 +647,7 @@ function FilenameImportSettings({
                 ))}
               </div>
             ) : (
-              <div className="text-text-muted mt-0.5 italic opacity-60">{t('settings.filename.empty')}</div>
+              <div className="text-text-muted mt-0.5 italic">{t('settings.filename.empty')}</div>
             )}
           </div>
         </div>
@@ -667,6 +668,7 @@ function GroupEditor({
   mutate: Mutate
 }) {
   const t = useT()
+  const readable = useReadableText()
   const locale = useLocale()
   const [newValue, setNewValue] = useState('')
 
@@ -732,7 +734,7 @@ function GroupEditor({
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-9">
         {group.values.length === 0 && (
-          <span className="text-text-muted text-xs italic opacity-60">
+          <span className="text-text-muted text-xs italic">
             {t('settings.groups.noValues')}
           </span>
         )}
@@ -747,7 +749,7 @@ function GroupEditor({
               onCommit={(v) => mutate((s) => renameValue(s, group.id, value, v))}
               autoSize
               className="bg-transparent text-[11px] outline-none"
-              style={{ color: group.colorHex }}
+              style={{ color: readable(group.colorHex) }}
             />
             <button
               type="button"
@@ -809,7 +811,7 @@ function FieldSettings({ fieldDefs, mutate }: { fieldDefs: FieldDef[]; mutate: M
       >
         {t('settings.fields.add')}
       </button>
-      <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted text-[11px] leading-relaxed">
         🔒 {t('settings.fields.privateHint')}
       </p>
     </div>
@@ -833,7 +835,7 @@ function FieldEditor({
     <div
       className={[
         'border-border bg-surface-2 rounded-[var(--radius-card)] border p-3',
-        def.hidden ? 'opacity-60' : '',
+        def.hidden ? 'border-dashed' : '',
       ].join(' ')}
     >
       <div className="flex items-center gap-2">
@@ -885,7 +887,7 @@ function FieldEditor({
               onCommit={(v) => mutate((s) => setFieldRows(s, def.id, Number(v)))}
               className="bg-bg border-border text-text focus:border-accent w-12 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
             />
-            <span className="opacity-60">
+            <span>
               ({FIELD_ROWS_MIN}–{FIELD_ROWS_MAX})
             </span>
           </label>
@@ -976,7 +978,7 @@ function PracticeSettings({
       <p className="text-text-muted text-xs leading-relaxed">{t('settings.practice.intro')}</p>
 
       <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.boxHeading')}</h4>
-      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
         {t('settings.practice.boxIntro')}
       </p>
       <label className="text-text flex items-center gap-2 text-[13px]">
@@ -1012,7 +1014,7 @@ function PracticeSettings({
             </label>
           ))}
         </div>
-        <span className="text-text-muted text-[11px] leading-relaxed opacity-80">
+        <span className="text-text-muted text-[11px] leading-relaxed">
           {t('settings.practice.boxDaysHint')}
         </span>
       </div>
@@ -1069,7 +1071,7 @@ function PracticeSettings({
           className={numberClass}
         />
       </label>
-      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
         {t('settings.practice.newPerSessionHint')}
       </p>
       <label className="text-text flex flex-wrap items-center gap-2 text-[13px]">
@@ -1081,7 +1083,7 @@ function PracticeSettings({
           selectClass={selectClass}
         />
       </label>
-      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
         {t('settings.practice.repeatHint')}
       </p>
 

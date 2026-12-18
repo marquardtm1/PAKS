@@ -32,7 +32,7 @@ export type MenuEntry =
 const ghostBtn =
   'text-text hover:bg-surface-2 inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] px-2 text-[13px] whitespace-nowrap transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent'
 const accentBtn =
-  'bg-accent hover:bg-accent/90 inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] px-2.5 text-[13px] font-medium whitespace-nowrap text-white transition-colors'
+  'bg-accent hover:bg-accent-hover inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] px-2.5 text-[13px] font-medium whitespace-nowrap text-white transition-colors'
 
 /** Einfacher Knopf der Leiste: Symbol, optional Wort; Tooltip immer. */
 export function ToolbarButton({

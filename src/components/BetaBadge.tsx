@@ -13,7 +13,7 @@ export function BetaBadge() {
         type="button"
         onClick={() => setOpen(true)}
         title={t('beta.badgeTitle')}
-        className="border-accent/60 text-accent hover:bg-accent/10 self-center rounded-full border px-2 py-px text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors"
+        className="border-accent/60 text-accent-text hover:bg-accent/10 self-center rounded-full border px-2 py-px text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors"
       >
         {t('beta.badge')}
       </button>

@@ -71,7 +71,7 @@ export function PracticeSummary({
     <div className="bg-surface-2/40 border-border flex flex-col gap-2 rounded-[var(--radius-card)] border p-4">
       <BoxTable stats={stats} delta={moves.length > 0 ? delta : undefined} hideDue />
       {!scheduled && (
-        <p className="text-text-muted text-center text-[11px] opacity-80">{t('practice.summary.boxesFree')}</p>
+        <p className="text-text-muted text-center text-[11px]">{t('practice.summary.boxesFree')}</p>
       )}
     </div>
   )
@@ -113,7 +113,7 @@ export function PracticeSummary({
               </div>
             ))}
           </div>
-          <p className="text-text-muted -mt-3 text-center text-[11px] opacity-80">
+          <p className="text-text-muted -mt-3 text-center text-[11px]">
             {t('practice.summary.firstTry')}
           </p>
 
@@ -124,7 +124,7 @@ export function PracticeSummary({
               heading={t('practice.summary.up', { n: up.length })}
               ids={up.map((m) => m.caseId)}
               badges={up.map(moveLabel)}
-              badgeColor="#2ea043"
+              badgeTone="up"
               caseById={caseById}
               onOpenCase={onOpenCase}
             />
@@ -134,7 +134,7 @@ export function PracticeSummary({
               heading={t('practice.summary.down', { n: down.length })}
               ids={down.map((m) => m.caseId)}
               badges={down.map(moveLabel)}
-              badgeColor="#e5534b"
+              badgeTone="down"
               caseById={caseById}
               onOpenCase={onOpenCase}
             />
@@ -170,19 +170,22 @@ export function PracticeSummary({
   )
 }
 
+/** Abzeichen auf der Kachel: Aufstieg grün, Abstieg rot (weiße Schrift auf voller Farbe). */
+type BadgeTone = 'up' | 'down'
+
 /** Überschrift + Kacheln; Klick öffnet die Vollbild-Ansicht über diese Liste. */
 function TileList({
   heading,
   ids,
   badges,
-  badgeColor,
+  badgeTone,
   caseById,
   onOpenCase,
 }: {
   heading: string
   ids: string[]
   badges?: string[]
-  badgeColor?: string
+  badgeTone?: BadgeTone
   caseById: Map<string, Case>
   onOpenCase: (ids: string[], index: number) => void
 }) {
@@ -199,7 +202,7 @@ function TileList({
             key={id}
             c={caseById.get(id)!}
             badge={badges?.[i]}
-            badgeColor={badgeColor}
+            badgeTone={badgeTone}
             onClick={() => onOpenCase(ids, i)}
           />
         ))}
@@ -211,12 +214,12 @@ function TileList({
 function SummaryTile({
   c,
   badge,
-  badgeColor,
+  badgeTone,
   onClick,
 }: {
   c: Case
   badge?: string
-  badgeColor?: string
+  badgeTone?: BadgeTone
   onClick: () => void
 }) {
   const url = useMediaUrl(coverHash(c))
@@ -235,8 +238,10 @@ function SummaryTile({
         ) : null}
         {badge && (
           <span
-            className="absolute top-1.5 right-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium tabular-nums"
-            style={{ color: badgeColor }}
+            className={[
+              'absolute top-1.5 right-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums shadow-sm',
+              badgeTone === 'down' ? 'bg-danger-fill' : badgeTone === 'up' ? 'bg-success-fill' : 'bg-black/75',
+            ].join(' ')}
           >
             {badge}
           </span>
@@ -267,7 +272,7 @@ function SummaryButton({
       className={[
         'rounded-[var(--radius-card)] border px-4 py-2 text-[13px] transition-colors',
         primary
-          ? 'bg-accent border-accent text-white hover:brightness-110'
+          ? 'bg-accent border-accent text-white hover:bg-accent-hover'
           : 'bg-surface-2 border-border text-text hover:border-accent',
       ].join(' ')}
     >

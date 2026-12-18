@@ -167,7 +167,7 @@ export function DuplicatesModal({
                 onChange={(e) => setGlobalMergeAll(e.target.checked)}
               />
               {t('duplicates.mergeAll')}
-              {anyLoss && <span className="text-accent">{t('duplicates.recommended')}</span>}
+              {anyLoss && <span className="text-accent-text">{t('duplicates.recommended')}</span>}
             </label>
             <div className="flex gap-2">
               <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
@@ -405,7 +405,7 @@ function DuplicateCaseCard({
         'flex w-[185px] flex-col overflow-hidden rounded-[var(--radius-card)] border transition-colors',
         kept
           ? 'border-accent ring-accent bg-surface ring-1'
-          : 'border-border bg-surface opacity-90',
+          : 'border-border bg-surface',
       ].join(' ')}
     >
       {coverUrl && (
@@ -433,7 +433,7 @@ function DuplicateCaseCard({
             ))}
           </div>
         ) : (
-          <div className="text-text-muted text-[10px] italic opacity-60">
+          <div className="text-text-muted text-[10px] italic">
             {t('duplicates.noTags')}
           </div>
         )}

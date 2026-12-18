@@ -108,7 +108,7 @@ export function SeriesEditor({
                 : it.kind === 'image'
                   ? t('stack.seriesImage')
                   : t('stack.seriesVideo')}
-              {i === 0 && <span className="text-accent"> · {t('series.first')}</span>}
+              {i === 0 && <span className="text-accent-text"> · {t('series.first')}</span>}
             </div>
             <input
               value={it.label ?? ''}
