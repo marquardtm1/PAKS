@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   locale: DEFAULT_LOCALE,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   filenameSplitEnabled: false,
+  pptxBoardBackground: 'black',
   filenameSeparator: '-',
   notesExpandedByDefault: true,
   sortKey: 'date',
@@ -269,6 +270,7 @@ export function normalizeSettings(raw: unknown): Settings {
     ...s,
     practiceBoxDays: validBoxDays(raw.practiceBoxDays) ?? [...DEFAULT_SETTINGS.practiceBoxDays],
     practiceOnFail: raw.practiceOnFail === 'back' ? 'back' : 'first',
+    pptxBoardBackground: raw.pptxBoardBackground === 'slide' ? 'slide' : 'black',
     practiceOrder:
       raw.practiceOrder === 'sorted' || raw.practiceOrder === 'box' ? raw.practiceOrder : 'mixed',
     practiceSessionSize: intIn(raw.practiceSessionSize, 1, 999, DEFAULT_SETTINGS.practiceSessionSize),

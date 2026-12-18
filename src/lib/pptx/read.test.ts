@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readMedia, readPresentation, readingOrder, resolvePart } from './read'
+import { dominantGradientColor, readMedia, readPresentation, readingOrder, resolvePart } from './read'
 import { sniffFile } from './zip'
 import { makePptx, pic, run, testXml, textBox, title, xfrm } from './testing'
 
@@ -38,6 +38,47 @@ describe('PowerPoint lesen (#44)', () => {
       [1, 'Erste', false],
       [2, 'Zweite', true],
     ])
+  })
+
+  it('Hintergrund: Folie, Layout, Master, Designfarben mit Helligkeit', async () => {
+    const scheme = { dk1: '000000', lt1: 'FFFFFF', dk2: '1F2A44', lt2: 'E7E6E6', accent1: '4472C4' }
+    const solid = (inner: string) => `<p:bgPr><a:solidFill>${inner}</a:solidFill></p:bgPr>`
+    const deck = await read(
+      makePptx(
+        [
+          { file: 'slide1.xml', tree: title('A'), bg: solid('<a:srgbClr val="112233"/>') },
+          { file: 'slide2.xml', tree: title('B') },
+          { file: 'slide3.xml', tree: title('C'), bg: solid('<a:schemeClr val="tx2"><a:lumMod val="50000"/></a:schemeClr>') },
+          {
+            file: 'slide4.xml',
+            tree: title('D'),
+            bg: '<p:bgPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs><a:gs pos="80000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="00FF00"/></a:gs></a:gsLst></a:gradFill></p:bgPr>',
+          },
+          {
+            file: 'slide5.xml',
+            tree: title('E'),
+            bg: '<p:bgPr><a:blipFill><a:blip r:embed="b"/></a:blipFill></p:bgPr>',
+            rels: [{ id: 'b', type: 'image', target: '../media/bg.jpg' }],
+          },
+          { file: 'slide6.xml', tree: title('F'), bg: '<p:bgRef idx="1001"><a:schemeClr val="accent1"/></p:bgRef>' },
+        ],
+        {},
+        { master: { bg: solid('<a:schemeClr val="bg1"/>'), scheme, clrMap: { bg1: 'dk1' } } },
+      ),
+    )
+    const bg = deck.slides.map((s) => s.background)
+    expect(bg[0]).toEqual({ kind: 'solid', color: '#112233' })
+    expect(bg[1]).toEqual({ kind: 'solid', color: '#000000' }) // Master, bg1 → dk1
+    expect(bg[2]).toEqual({ kind: 'solid', color: '#101522' }) // dk2 halb so hell
+    expect(bg[3]?.kind).toBe('gradient')
+    expect(dominantGradientColor((bg[3] as { stops: { pos: number; color: string }[] }).stops)).toBe('#ff0000')
+    expect(bg[4]).toEqual({ kind: 'image', path: 'ppt/media/bg.jpg', mime: 'image/jpeg' })
+    expect(bg[5]).toEqual({ kind: 'solid', color: '#4472c4' })
+    // Layout vor Master; ohne Hintergrund irgendwo: bg1 des Designs
+    const layout = await read(makePptx([{ file: 'slide1.xml', tree: title('A') }], {}, { master: { layoutBg: solid('<a:srgbClr val="ABCDEF"/>'), scheme } }))
+    expect(layout.slides[0].background).toEqual({ kind: 'solid', color: '#abcdef' })
+    const plain = await read(makePptx([{ file: 'slide1.xml', tree: title('A') }], {}, { master: { scheme } }))
+    expect(plain.slides[0].background).toEqual({ kind: 'solid', color: '#ffffff' })
   })
 
   it('Foliengröße aus sldSz, sonst 16:9', async () => {

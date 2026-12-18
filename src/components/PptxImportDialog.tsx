@@ -9,7 +9,8 @@ import { practiceRoleOf } from '@/lib/practice/roles'
 import { formatBytes } from '@/lib/stack/limits'
 import { readMedia, readPresentation, type PptxDeck, type PptxImage, type PptxReadError } from '@/lib/pptx/read'
 import { picturesOf, pictureCounts, type Picture, type TakeAs } from '@/lib/pptx/pictures'
-import { boardImage, boardInputs, boardPng } from '@/lib/pptx/board'
+import { boardImage, boardInputs, boardPng, slideBackgroundColor, BOARD_BACKGROUND } from '@/lib/pptx/board'
+import { useStore } from '@/store/StoreProvider'
 import { matchPdf, pageLongEdge, type PdfMatch } from '@/lib/pptx/pdfMatch'
 import { openPdf, type PdfDocument, type PdfOpenError } from '@/lib/pptx/pdf'
 import { toPixelRect } from '@/lib/stack/crop'
@@ -41,6 +42,13 @@ import { PptxCaseCard, type WholePicture } from './PptxCaseCard'
 import { PptxCaseDetail, type DetailPicture } from './PptxCaseDetail'
 import type { CropRect } from '@/lib/stack/crop'
 import type { NewCaseInput } from './CaseFormModal'
+
+/**
+ * Gruppe für „Für alle … übernehmen“ bei Tafeln und Folien: gleiches
+ * Seitenverhältnis (auf etwa 1 % genau), nicht gleiche Pixelzahl.
+ */
+const aspectGroup = (kind: 'board' | 'page', w: number, h: number) =>
+  w > 0 && h > 0 ? `${kind}:${Math.round(Math.log(w / h) * 100)}` : `${kind}:?`
 
 type PdfState =
   | { phase: 'reading'; name: string }
@@ -134,7 +142,9 @@ export function PptxImportDialog({
         ...s.images,
         ...s.videos.flatMap((v) => (v.poster ? [v.poster] : [])),
       ])
-      mediaRef.current = await readMedia(bytes, images.map((i) => i.path))
+      // Hintergrundbilder der Folien (für die Tafel „wie auf der Folie“).
+      const backgrounds = slides.flatMap((s) => (s.background?.kind === 'image' ? [s.background.path] : []))
+      mediaRef.current = await readMedia(bytes, [...images.map((i) => i.path), ...backgrounds])
       if (cancelled) return
       setMediaReady(true)
       let done = 0
@@ -180,6 +190,9 @@ export function PptxImportDialog({
   /** Übernehmen als: einzelne Bilder, Bildtafel oder ganze Folie. */
   const [takeAs, setTakeAs] = useState<TakeAs>('images')
   const [extraSeries, setExtraSeries] = useState(false)
+  const { snapshot, updateSettings } = useStore()
+  /** Hintergrund der Bildtafel (gemerkt in den Einstellungen). */
+  const boardBg = snapshot?.settings.pptxBoardBackground ?? 'black'
 
   // ── PDF für „Ganze Folie“ ────────────────────────────────────────────────
   const [pdf, setPdf] = useState<PdfState | null>(null)
@@ -259,7 +272,25 @@ export function PptxImportDialog({
   }, [])
   type BoardPicture = Extract<Picture, { kind: 'board' }>
   // Vorschau einer Tafel hängt an den gewählten Bildern der Folie.
-  const boardSig = (p: BoardPicture) => `${p.key}|${p.images.map((i) => i.key).join(',')}`
+  const boardSig = (p: BoardPicture) => `${p.key}|${p.images.map((i) => i.key).join(',')}|${boardBg}`
+  /** Hintergrundfarbe der Tafel einer Folie (je Folie einmal bestimmt). */
+  const bgCache = useRef(new Map<number, Promise<string>>())
+  const boardBackground = useCallback(
+    (n: number): Promise<string> => {
+      if (boardBg === 'black') return Promise.resolve(BOARD_BACKGROUND)
+      let p = bgCache.current.get(n)
+      if (!p) {
+        const fill = allSlides.find((s) => s.number === n)?.background
+        p = slideBackgroundColor(fill, (path, mime) => {
+          const b = mediaRef.current.get(path)
+          return b ? imageBlob(b, mime) : undefined
+        })
+        bgCache.current.set(n, p)
+      }
+      return p
+    },
+    [boardBg, allSlides],
+  )
   const [boardThumbs, setBoardThumbs] = useState<Record<string, Thumb>>({})
   const boardUrls = useRef<string[]>([])
   useEffect(() => () => boardUrls.current.forEach((u) => URL.revokeObjectURL(u)), [])
@@ -277,7 +308,7 @@ export function PptxImportDialog({
       for (const p of missing) {
         if (cancelled) return
         const inputs = await boardInputs(p.images.map((x) => x.image), blobOf)
-        const r = await boardImage(inputs, blobOf, { maxSize: BOARD_THUMB })
+        const r = await boardImage(inputs, blobOf, { maxSize: BOARD_THUMB, background: await boardBackground(p.slide) })
         if (!r || cancelled) continue
         const url = URL.createObjectURL(await canvasToBlob(r.canvas, 'image/jpeg', 0.85))
         boardUrls.current.push(url)
@@ -290,7 +321,7 @@ export function PptxImportDialog({
     }
     // boardThumbs nur lesen: neue Vorschauen lösen keinen erneuten Lauf aus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boardsWanted, mediaReady, blobOf])
+  }, [boardsWanted, mediaReady, blobOf, boardBackground])
 
   // ── Folienbilder aus dem PDF ─────────────────────────────────────────────
   /** Lange Kante des Folienbilds: schärfstes Bild der Folie in voller Auflösung (2000–4000). */
@@ -424,7 +455,12 @@ export function PptxImportDialog({
             : await (async () => {
                 const blob =
                   p.kind === 'board'
-                    ? await boardPng(await boardInputs(p.images.map((x) => x.image), blobOf), blobOf, crops[p.key])
+                    ? await boardPng(
+                        await boardInputs(p.images.map((x) => x.image), blobOf),
+                        blobOf,
+                        crops[p.key],
+                        await boardBackground(p.slide),
+                      )
                     : await (async () => {
                         const canvas = await renderPage(p.slide, pageEdge(p.slide), crops[p.key])
                         return canvas ? canvasToBlob(canvas, 'image/png') : null
@@ -511,9 +547,13 @@ export function PptxImportDialog({
     }
     for (const p of picsOf(d)) {
       const th = p.kind === 'board' ? thumbOfPicture(p) : undefined
-      if (th) sizeByKey.set(p.key, `${th.width}x${th.height}`)
-      // Folien: alle gleich (Zuschnitt in Anteilen, Fußzeilen stehen überall gleich).
-      if (p.kind === 'page') sizeByKey.set(p.key, 'page')
+      // Tafeln und Folien nach Seitenverhältnis (Pixelzahl je nach Folie
+      // verschieden); der Zuschnitt gilt in Anteilen, also anteilig.
+      if (th) sizeByKey.set(p.key, aspectGroup('board', th.width, th.height))
+      if (p.kind === 'page') {
+        const f = pageFull(p.slide)
+        sizeByKey.set(p.key, aspectGroup('page', f.width, f.height))
+      }
     }
   }
   const sameSizeKeys = (key: string) => {
@@ -536,6 +576,7 @@ export function PptxImportDialog({
           heading: t('pptx.pageHeading', { n }),
           thumb: thumbOfPicture(page),
           cropable: true,
+          whole: 'page',
           load: async (maxSize) => {
             const full = pageFull(n)
             const canvas = await renderPage(n, Math.min(maxSize, pageEdge(n)))
@@ -551,8 +592,12 @@ export function PptxImportDialog({
           heading: t('pptx.boardHeading', { n }),
           thumb: thumbOfPicture(whole),
           cropable: true,
+          whole: 'board',
           load: async (maxSize) => {
-            const r = await boardImage(await boardInputs(whole.images.map((x) => x.image), blobOf), blobOf, { maxSize })
+            const r = await boardImage(await boardInputs(whole.images.map((x) => x.image), blobOf), blobOf, {
+              maxSize,
+              background: await boardBackground(n),
+            })
             return r ? { blob: await canvasToBlob(r.canvas, 'image/jpeg', 0.9), width: r.fullWidth, height: r.fullHeight } : null
           },
         })
@@ -626,6 +671,9 @@ export function PptxImportDialog({
       maxWidth={920}
       footer={
         <>
+          {detail && !busy && (
+            <ModalButton onClick={() => setDetailKey(null)}>{t('pptx.back')}</ModalButton>
+          )}
           <ModalButton onClick={busy ? () => (cancelRef.current = true) : onClose}>{t('common.cancel')}</ModalButton>
           <ModalButton
             variant="primary"
@@ -679,7 +727,6 @@ export function PptxImportDialog({
               }
               setCrops(next)
             }}
-            onBack={() => setDetailKey(null)}
           />
         )}
 
@@ -803,6 +850,30 @@ export function PptxImportDialog({
                           }}
                         />
                         <PdfStatus pdf={pdf} />
+                      </div>
+                    )}
+                    {takeAs === 'board' && (
+                      <div className="ml-6 flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <span className="text-text-muted">{t('pptx.boardBg')}</span>
+                        {(
+                          [
+                            ['black', t('pptx.boardBgBlack')],
+                            ['slide', t('pptx.boardBgSlide')],
+                          ] as const
+                        ).map(([v, label]) => (
+                          <label key={v} className="text-text flex cursor-pointer items-center gap-2">
+                            <input
+                              type="radio"
+                              name="pptx-board-bg"
+                              checked={boardBg === v}
+                              onChange={() => updateSettings({ pptxBoardBackground: v })}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                        {boardBg === 'slide' && (
+                          <span className="text-text-muted block w-full text-[12px]">{t('pptx.boardBgSlideHint')}</span>
+                        )}
                       </div>
                     )}
                     {takeAs !== 'images' && (

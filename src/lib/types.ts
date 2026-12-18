@@ -400,6 +400,8 @@ export interface Settings extends SlideshowSettings {
    * Name → Titel). Greift einheitlich für Batch-Import und Einzel-Upload/Paste.
    */
   filenameSplitEnabled: boolean
+  /** PowerPoint-Import (#44): Hintergrund der Bildtafel. */
+  pptxBoardBackground: 'black' | 'slide'
   /** Trennzeichen für die Aufteilung des Dateinamens (Default „-"). */
   filenameSeparator: string
   /** Default-Klappstatus des Notizfelds in der Vollbild-Ansicht (auf-/zugeklappt). */

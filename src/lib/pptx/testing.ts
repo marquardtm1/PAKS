@@ -19,7 +19,7 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 
 export interface TestRel {
   id: string
-  type: 'image' | 'video' | 'media' | 'audio' | 'notesSlide' | 'slide' | 'officeDocument'
+  type: 'image' | 'video' | 'media' | 'audio' | 'notesSlide' | 'slide' | 'officeDocument' | 'slideLayout' | 'slideMaster' | 'theme'
   target: string
   external?: boolean
 }
@@ -33,6 +33,20 @@ export interface TestSlide {
   rels?: TestRel[]
   /** Inhalt von <p:spTree> der Notizen. */
   notes?: string
+  /** Inhalt von <p:bg> (Hintergrund der Folie). */
+  bg?: string
+}
+
+/** Master mit Layout und Design (Farbschema) für Hintergrund-Tests. */
+export interface TestMaster {
+  /** Inhalt von <p:bg> des Masters. */
+  bg?: string
+  /** Inhalt von <p:bg> des Layouts. */
+  layoutBg?: string
+  /** Farbschema: Name (dk1, lt1, accent1 …) → RRGGBB. */
+  scheme?: Record<string, string>
+  /** Attribute der clrMap, z. B. { bg1: 'dk1' }. */
+  clrMap?: Record<string, string>
 }
 
 export const xfrm = (x: number, y: number, w: number, h: number, extra = '') =>
@@ -72,7 +86,7 @@ function relsXml(rels: TestRel[]): string {
 export function makePptx(
   slides: TestSlide[],
   media: Record<string, Uint8Array> = {},
-  opts: { template?: boolean; slideSize?: { w: number; h: number } } = {},
+  opts: { template?: boolean; slideSize?: { w: number; h: number }; master?: TestMaster } = {},
 ): Uint8Array {
   const files: Record<string, Uint8Array> = {}
   const mainType = opts.template
@@ -97,8 +111,33 @@ export function makePptx(
       opts.slideSize ? `<p:sldSz cx="${opts.slideSize.w}" cy="${opts.slideSize.h}"/>` : ''
     }</p:presentation>`,
   )
+  const m = opts.master
+  if (m) {
+    const bgXml = (inner?: string) => (inner ? `<p:bg>${inner}</p:bg>` : '')
+    const clr = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2', ...m.clrMap }
+    files['ppt/slideLayouts/slideLayout1.xml'] = strToU8(
+      `<?xml version="1.0"?><p:sldLayout ${NS}><p:cSld>${bgXml(m.layoutBg)}<p:spTree/></p:cSld></p:sldLayout>`,
+    )
+    files['ppt/slideLayouts/_rels/slideLayout1.xml.rels'] = strToU8(
+      relsXml([{ id: 'rId1', type: 'slideMaster', target: '../slideMasters/slideMaster1.xml' }]),
+    )
+    files['ppt/slideMasters/slideMaster1.xml'] = strToU8(
+      `<?xml version="1.0"?><p:sldMaster ${NS}><p:cSld>${bgXml(m.bg)}<p:spTree/></p:cSld><p:clrMap ${Object.entries(clr)
+        .map(([k, v]) => `${k}="${v}"`)
+        .join(' ')}/></p:sldMaster>`,
+    )
+    files['ppt/slideMasters/_rels/slideMaster1.xml.rels'] = strToU8(
+      relsXml([{ id: 'rId1', type: 'theme', target: '../theme/theme1.xml' }]),
+    )
+    files['ppt/theme/theme1.xml'] = strToU8(
+      `<?xml version="1.0"?><a:theme ${NS}><a:themeElements><a:clrScheme name="T">${Object.entries(m.scheme ?? {})
+        .map(([k, v]) => `<a:${k}><a:srgbClr val="${v}"/></a:${k}>`)
+        .join('')}</a:clrScheme></a:themeElements></a:theme>`,
+    )
+  }
   slides.forEach((s, i) => {
     const rels = [...(s.rels ?? [])]
+    if (m) rels.push({ id: 'rIdL', type: 'slideLayout', target: '../slideLayouts/slideLayout1.xml' })
     if (s.notes !== undefined) {
       rels.push({ id: 'rIdN', type: 'notesSlide', target: `../notesSlides/notesSlide${i + 1}.xml` })
       files[`ppt/notesSlides/notesSlide${i + 1}.xml`] = strToU8(
@@ -106,7 +145,7 @@ export function makePptx(
       )
     }
     files[`ppt/slides/${s.file}`] = strToU8(
-      `<?xml version="1.0"?><p:sld ${NS}${s.hidden ? ' show="0"' : ''}><p:cSld><p:spTree>${s.tree}</p:spTree></p:cSld></p:sld>`,
+      `<?xml version="1.0"?><p:sld ${NS}${s.hidden ? ' show="0"' : ''}><p:cSld>${s.bg ? `<p:bg>${s.bg}</p:bg>` : ''}<p:spTree>${s.tree}</p:spTree></p:cSld></p:sld>`,
     )
     files[`ppt/slides/_rels/${s.file}.rels`] = strToU8(relsXml(rels))
   })

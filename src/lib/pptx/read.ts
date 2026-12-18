@@ -54,6 +54,13 @@ export interface PptxVideo {
   box: PptxBox
 }
 
+/** Hintergrund einer Folie (eigener, sonst vom Layout bzw. Master geerbt). */
+export type PptxFill =
+  | { kind: 'solid'; color: string }
+  /** Verlauf: Stopps mit Lage 0..1 und Farbe. */
+  | { kind: 'gradient'; stops: { pos: number; color: string }[] }
+  | { kind: 'image'; path: string; mime: string }
+
 export interface PptxSlide {
   /** Nummer in der Präsentation (1, 2, …). */
   number: number
@@ -63,6 +70,8 @@ export interface PptxSlide {
   /** Übrige Texte in Leserichtung, je Textfeld bzw. Tabelle ein Eintrag. */
   texts: string[]
   notes: string
+  /** Hintergrund; fehlt = nicht lesbar (PowerPoint zeigt dann meist Weiß). */
+  background?: PptxFill
   images: PptxImage[]
   videos: PptxVideo[]
   /** Bilder in Formaten, die der Browser nicht zeigt (EMF, WMF, TIFF …). */
@@ -440,6 +449,123 @@ function notesText(doc: Document | undefined): string {
   return out.join('\n\n')
 }
 
+// ── Farben und Hintergrund ──────────────────────────────────────────────────
+
+const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0')
+const toHex = ([r, g, b]: number[]) => `#${hex2(r)}${hex2(g)}${hex2(b)}`
+const fromHex = (h: string) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))
+
+function rgbToHsl([r, g, b]: number[]): number[] {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, s, l]
+}
+function hslToRgb([h, s, l]: number[]): number[] {
+  if (s === 0) return [l * 255, l * 255, l * 255]
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const f = (t: number) => {
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    if (t < 1 / 6) return p + (q - p) * 6 * t
+    if (t < 1 / 2) return q
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
+    return p
+  }
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255]
+}
+
+/** Designfarben (Theme) und Zuordnung bg1/tx1 … (clrMap des Masters). */
+interface ColorContext {
+  scheme: Map<string, string>
+  map: Map<string, string>
+}
+
+/** Farbe aus einem Element mit Farb-Kind (srgbClr, schemeClr, sysClr) samt lumMod/lumOff/tint/shade. */
+function colorOf(el: Element | undefined, ctx: ColorContext): string | null {
+  for (const c of kids(el)) {
+    let base: string | null = null
+    if (c.localName === 'srgbClr') base = attr(c, 'val')
+    else if (c.localName === 'sysClr') base = attr(c, 'lastClr')
+    else if (c.localName === 'schemeClr') {
+      const v = attr(c, 'val') ?? ''
+      base = ctx.scheme.get(ctx.map.get(v) ?? v) ?? null
+    } else continue
+    if (!base || !/^[0-9a-fA-F]{6}$/.test(base)) return null
+    let rgb = fromHex(base.toLowerCase())
+    const mod = (name: string) => {
+      const m = kid(c, name)
+      return m ? num(attr(m, 'val')) / 100000 : null
+    }
+    const lumMod = mod('lumMod')
+    const lumOff = mod('lumOff')
+    if (lumMod !== null || lumOff !== null) {
+      const [h, s, l] = rgbToHsl(rgb)
+      rgb = hslToRgb([h, s, Math.min(1, Math.max(0, l * (lumMod ?? 1) + (lumOff ?? 0)))])
+    }
+    const tint = mod('tint')
+    if (tint !== null) rgb = rgb.map((v) => v * tint + 255 * (1 - tint))
+    const shade = mod('shade')
+    if (shade !== null) rgb = rgb.map((v) => v * shade)
+    return toHex(rgb)
+  }
+  return null
+}
+
+/**
+ * Vorherrschende Farbe eines Verlaufs: der Stopp mit dem größten Anteil
+ * (bis zur Mitte zu den Nachbarn). Rein.
+ */
+export function dominantGradientColor(stops: readonly { pos: number; color: string }[]): string | null {
+  const sorted = [...stops].sort((a, b) => a.pos - b.pos)
+  let best: { color: string; share: number } | null = null
+  sorted.forEach((s, i) => {
+    const from = i === 0 ? 0 : (sorted[i - 1].pos + s.pos) / 2
+    const to = i === sorted.length - 1 ? 1 : (s.pos + sorted[i + 1].pos) / 2
+    if (!best || to - from > best.share) best = { color: s.color, share: to - from }
+  })
+  return (best as { color: string } | null)?.color ?? null
+}
+
+/** Füllung des Hintergrund-Elements `p:bg`; `rels` = Beziehungen des Teils (für Bilder). */
+function backgroundFill(bg: Element | undefined, ctx: ColorContext, rels: Map<string, Rel>): PptxFill | null | undefined {
+  if (!bg) return undefined
+  const bgPr = kid(bg, 'bgPr')
+  if (bgPr) {
+    const solid = kid(bgPr, 'solidFill')
+    if (solid) {
+      const c = colorOf(solid, ctx)
+      return c ? { kind: 'solid', color: c } : null
+    }
+    const grad = kid(bgPr, 'gradFill')
+    if (grad) {
+      const stops = kids(kid(grad, 'gsLst'), 'gs').flatMap((gs) => {
+        const c = colorOf(gs, ctx)
+        return c ? [{ pos: num(attr(gs, 'pos')) / 100000, color: c }] : []
+      })
+      return stops.length ? { kind: 'gradient', stops } : null
+    }
+    const blip = at(bgPr, 'blipFill', 'blip')
+    if (blip) {
+      const rel = rels.get(prefixedAttr(blip, 'embed') ?? attr(blip, 'embed') ?? '')
+      const mime = rel && !rel.external ? imageMimeOf(rel.target) : undefined
+      return rel && mime ? { kind: 'image', path: rel.target, mime } : null
+    }
+    return null
+  }
+  // Verweis auf eine Füllung des Designs: die mitgegebene Farbe genügt.
+  const c = colorOf(kid(bg, 'bgRef'), ctx)
+  return c ? { kind: 'solid', color: c } : null
+}
+
 // ── Präsentation ────────────────────────────────────────────────────────────
 
 const decoder = new TextDecoder('utf-8')
@@ -489,6 +615,39 @@ export async function readPresentation(bytes: Uint8Array, parse: XmlParse = brow
 
     const mainRels = relsOf(mainPath)
     const slides: PptxSlide[] = []
+    const relOfType = (part: string, type: string) =>
+      [...relsOf(part).values()].find((r) => r.type.endsWith(type) && !r.external)?.target
+    /** Hintergrund: Folie, sonst Layout, sonst Master. */
+    const backgroundOfSlide = (slidePart: string): PptxFill | undefined => {
+      const layout = relOfType(slidePart, '/slideLayout')
+      const master = layout ? relOfType(layout, '/slideMaster') : undefined
+      const theme = master ? relOfType(master, '/theme') : undefined
+      const scheme = new Map<string, string>()
+      for (const c of kids(at(doc(theme ?? '')?.documentElement, 'themeElements', 'clrScheme'))) {
+        const v = kids(c)[0]
+        const hex = v?.localName === 'sysClr' ? attr(v, 'lastClr') : attr(v, 'val')
+        if (hex) scheme.set(c.localName, hex)
+      }
+      const map = new Map<string, string>([
+        ['bg1', 'lt1'],
+        ['tx1', 'dk1'],
+        ['bg2', 'lt2'],
+        ['tx2', 'dk2'],
+      ])
+      const clrMap = master ? kid(doc(master)?.documentElement, 'clrMap') : undefined
+      for (const k of ['bg1', 'tx1', 'bg2', 'tx2']) {
+        const v = attr(clrMap, k)
+        if (v) map.set(k, v)
+      }
+      const ctx = { scheme, map }
+      for (const part of [slidePart, layout, master]) {
+        if (!part) continue
+        const fill = backgroundFill(at(doc(part)?.documentElement, 'cSld', 'bg'), ctx, relsOf(part))
+        if (fill !== undefined) return fill ?? undefined
+      }
+      const bg1 = scheme.get(map.get('bg1') ?? 'lt1')
+      return bg1 ? { kind: 'solid', color: `#${bg1.toLowerCase()}` } : undefined
+    }
     for (const sldId of kids(at(main.documentElement, 'sldIdLst'), 'sldId')) {
       const rel = mainRels.get(prefixedAttr(sldId, 'id') ?? '')
       if (!rel || rel.external) continue
@@ -514,6 +673,7 @@ export async function readPresentation(bytes: Uint8Array, parse: XmlParse = brow
         title: acc.titles.join(' '),
         texts: readingOrder(acc.texts).map((t) => t.text),
         notes: notesRel ? notesText(doc(notesRel.target)) : '',
+        background: backgroundOfSlide(rel.target),
         images: readingOrder(acc.images),
         videos: readingOrder(acc.videos),
         skippedImages: acc.skippedImages,

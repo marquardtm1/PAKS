@@ -56,6 +56,8 @@ export interface DetailPicture {
   toggle?: { on: boolean; label: string }
   /** Wird als eigene Serie abgelegt → zuschneidbar. */
   cropable: boolean
+  /** Bildtafel oder ganze Folie: „Für alle“ gilt nach Seitenverhältnis. */
+  whole?: 'board' | 'page'
   /** Bild wie importiert, verkleinert auf `maxSize`, zum Zuschneiden. */
   load: (maxSize: number) => Promise<{ blob: Blob; width: number; height: number } | null>
 }
@@ -78,7 +80,6 @@ export function PptxCaseDetail({
   onTitle,
   onToggleImage,
   onCrop,
-  onBack,
 }: {
   draft: CaseDraft
   title: string
@@ -95,7 +96,6 @@ export function PptxCaseDetail({
   onToggleImage: (key: string, on: boolean) => void
   /** Zuschnitt setzen (null = ganzes Bild); `allSameSize` = für alle Bilder dieser Größe. */
   onCrop: (key: string, rect: CropRect | null, allSameSize: boolean) => void
-  onBack: () => void
 }) {
   const t = useT()
   const locale = useLocale()
@@ -107,13 +107,6 @@ export function PptxCaseDetail({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
-        >
-          ← {t('pptx.back')}
-        </button>
         <span className="text-text-muted text-[13px]">
           {draft.slides.length === 1
             ? t('pptx.slideOne', { n: draft.slides[0] })
@@ -142,6 +135,7 @@ export function PptxCaseDetail({
                 {editing === p.key ? (
                   <CropPanel
                     load={p.load}
+                    whole={p.whole}
                     initial={crop ?? PROPOSED_CROP}
                     sameSize={sameSizeCount(p.key)}
                     onApply={(rect, all) => {
@@ -242,12 +236,14 @@ export function PptxCaseDetail({
 /** Zuschneiden eines Bildes, gezeigt wie importiert (mit Zuschnitt und Drehung aus PowerPoint). */
 function CropPanel({
   load,
+  whole,
   initial,
   sameSize,
   onApply,
   onCancel,
 }: {
   load: DetailPicture['load']
+  whole?: DetailPicture['whole']
   initial: CropRect
   sameSize: number
   onApply: (rect: CropRect, allSameSize: boolean) => void
@@ -292,7 +288,11 @@ function CropPanel({
         {sameSize > 1 && (
           <label className="text-text ml-2 flex cursor-pointer items-center gap-2 text-[12px]">
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-            {t('pptx.cropAll', { n: sameSize })}
+            {whole === 'page'
+              ? t('pptx.cropAllPages', { n: sameSize })
+              : whole === 'board'
+                ? t('pptx.cropAllBoards', { n: sameSize })
+                : t('pptx.cropAll', { n: sameSize })}
           </label>
         )}
         <span className="ml-auto flex gap-1.5">

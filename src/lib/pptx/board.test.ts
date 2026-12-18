@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_MARGIN, planBoard, visualBox } from './board'
+import { BOARD_MARGIN, dominantOfPixels, planBoard, visualBox } from './board'
 import type { PptxImage } from './read'
 
 const img = (box: PptxImage['box'], extra: Partial<PptxImage> = {}): PptxImage => ({
@@ -50,5 +50,14 @@ describe('Bildtafel (#44)', () => {
     ])!
     expect(plan.placements.map((p) => p.image.path)).toEqual(['unten', 'oben'])
     expect(plan.width).toBe(Math.round(100 * (1 + 2 * BOARD_MARGIN)))
+  })
+})
+
+describe('Vorherrschende Farbe (Tafel „wie auf der Folie“)', () => {
+  it('häufigste Farbgruppe, durchsichtige Punkte zählen nicht', () => {
+    const px = (r: number, g: number, b: number, a = 255) => [r, g, b, a]
+    const data = [...px(10, 20, 30), ...px(12, 22, 30), ...px(200, 0, 0), ...px(255, 255, 255, 0), ...px(255, 255, 255, 0), ...px(255, 255, 255, 0)]
+    expect(dominantOfPixels(data)).toBe('#0b151e')
+    expect(dominantOfPixels([0, 0, 0, 0])).toBeNull()
   })
 })

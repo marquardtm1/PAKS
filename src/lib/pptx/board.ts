@@ -7,7 +7,7 @@
  *
  * `planBoard` ist rein (getestet), `renderBoard` zeichnet im Browser.
  */
-import type { PptxBox, PptxImage } from './read'
+import { dominantGradientColor, type PptxBox, type PptxFill, type PptxImage } from './read'
 import { canvasToBlob, geometryOf, renderImage } from './render'
 import { isFullRect, toPixelRect, type CropRect } from '@/lib/stack/crop'
 
@@ -115,13 +115,14 @@ export async function renderBoard(
   items: readonly BoardInput[],
   blobOf: (image: PptxImage) => Blob | undefined,
   maxSize = BOARD_MAX,
+  background = BOARD_BACKGROUND,
 ): Promise<AnyCanvas | null> {
   const plan = planBoard(items, maxSize)
   if (!plan) return null
   const canvas = makeCanvas(plan.width, plan.height)
   const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
   if (!ctx) throw new Error('Canvas 2D nicht verfügbar.')
-  ctx.fillStyle = BOARD_BACKGROUND
+  ctx.fillStyle = background
   ctx.fillRect(0, 0, plan.width, plan.height)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -158,11 +159,11 @@ export async function boardInputs(
 export async function boardImage(
   inputs: readonly BoardInput[],
   blobOf: (image: PptxImage) => Blob | undefined,
-  opts: { maxSize?: number; userCrop?: CropRect } = {},
+  opts: { maxSize?: number; userCrop?: CropRect; background?: string } = {},
 ): Promise<{ canvas: AnyCanvas; fullWidth: number; fullHeight: number } | null> {
   const full = planBoard(inputs)
   if (!full) return null
-  const canvas = await renderBoard(inputs, blobOf, Math.min(BOARD_MAX, opts.maxSize ?? BOARD_MAX))
+  const canvas = await renderBoard(inputs, blobOf, Math.min(BOARD_MAX, opts.maxSize ?? BOARD_MAX), opts.background)
   if (!canvas) return null
   if (!opts.userCrop || isFullRect(opts.userCrop)) return { canvas, fullWidth: full.width, fullHeight: full.height }
   const px = toPixelRect(opts.userCrop, canvas.width, canvas.height)
@@ -177,7 +178,64 @@ export async function boardPng(
   inputs: readonly BoardInput[],
   blobOf: (image: PptxImage) => Blob | undefined,
   userCrop?: CropRect,
+  background?: string,
 ): Promise<Blob | null> {
-  const r = await boardImage(inputs, blobOf, { userCrop })
+  const r = await boardImage(inputs, blobOf, { userCrop, background })
   return r ? canvasToBlob(r.canvas, 'image/png') : null
+}
+
+/** Hintergrund der Tafel: Schwarz (Vorgabe) oder wie auf der Folie. */
+export type BoardBackground = 'black' | 'slide'
+
+/**
+ * Vorherrschende Farbe von Bildpunkten (RGBA): häufigste Farbgruppe
+ * (4 Bit je Kanal), deren Mittelwert; durchsichtige Punkte zählen nicht. Rein.
+ */
+export function dominantOfPixels(data: ArrayLike<number>): string | null {
+  const groups = new Map<number, { n: number; r: number; g: number; b: number }>()
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i + 3] < 128) continue
+    const key = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4)
+    const gr = groups.get(key) ?? { n: 0, r: 0, g: 0, b: 0 }
+    gr.n++
+    gr.r += data[i]
+    gr.g += data[i + 1]
+    gr.b += data[i + 2]
+    groups.set(key, gr)
+  }
+  let best: { n: number; r: number; g: number; b: number } | null = null
+  for (const gr of groups.values()) if (!best || gr.n > best.n) best = gr
+  if (!best) return null
+  const h = (v: number) => Math.round(v / best!.n).toString(16).padStart(2, '0')
+  return `#${h(best.r)}${h(best.g)}${h(best.b)}`
+}
+
+/** Vorherrschende Farbe eines Bildes (verkleinert dekodiert, nur im Speicher). */
+export async function dominantImageColor(blob: Blob): Promise<string | null> {
+  const bitmap = await createImageBitmap(blob)
+  const canvas = makeCanvas(64, 64)
+  const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+  ctx.drawImage(bitmap, 0, 0, 64, 64)
+  bitmap.close()
+  return dominantOfPixels(ctx.getImageData(0, 0, 64, 64).data)
+}
+
+/**
+ * Farbe des Folienhintergrunds für die Tafel: einfarbig wie auf der Folie,
+ * bei Verlauf oder Hintergrundbild die vorherrschende Farbe; nicht lesbar = Weiß.
+ */
+export async function slideBackgroundColor(
+  fill: PptxFill | undefined,
+  blobOfPath: (path: string, mime: string) => Blob | undefined,
+): Promise<string> {
+  if (!fill) return '#ffffff'
+  if (fill.kind === 'solid') return fill.color
+  if (fill.kind === 'gradient') return dominantGradientColor(fill.stops) ?? '#ffffff'
+  const blob = blobOfPath(fill.path, fill.mime)
+  if (!blob) return '#ffffff'
+  try {
+    return (await dominantImageColor(blob)) ?? '#ffffff'
+  } catch {
+    return '#ffffff'
+  }
 }
