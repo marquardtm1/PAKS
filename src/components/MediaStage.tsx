@@ -36,6 +36,8 @@ export interface MediaStageEditing {
   onCreate: (a: Annotation) => void
   /** Text-Markierungen setzen, bearbeiten, verschieben. */
   text?: TextEditing
+  /** Klick auf eine Markierung außerhalb des Zeichen-Modus (#47). */
+  onActivate?: (id: string) => void
 }
 
 /**
@@ -283,6 +285,7 @@ export function MediaStage({
           onSelect={editing?.onSelect ?? noop}
           onCreate={editing?.onCreate ?? noop}
           text={editing?.text}
+          onActivate={editing?.onActivate}
         />
       )}
     </div>

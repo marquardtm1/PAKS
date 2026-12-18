@@ -635,6 +635,11 @@ function LightboxView({
     }
     setSelectedAnnIds([id])
   }
+  // Klick ohne Ziehen auf eine Markierung im Bild (#47): Zeichnen mit
+  // „Auswählen“ einschalten und die Markierung auswählen — wie das Form-Symbol
+  // in der Liste. Nicht bei gesperrten Fällen und nur bei sichtbaren Markierungen.
+  const activateMarking =
+    !locked && !drawMode && annotationsVisible ? (id: string) => highlightFromList(id) : undefined
   // „Lösung"-Kennzeichen einer Form umschalten (eine Mutation, undo-fähig).
   const toggleSolution = (id: string) => {
     const found = locate(id)
@@ -981,6 +986,7 @@ function LightboxView({
               onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
               onCreate: addAnnotation,
               text: textEditing,
+              onActivate: activateMarking,
             }}
           />
         ) : hasCover ? (
@@ -1002,6 +1008,7 @@ function LightboxView({
               onSelect: (id) => setSelectedAnnIds(id ? [id] : []),
               onCreate: addAnnotation,
               text: textEditing,
+              onActivate: isImageCase ? activateMarking : undefined,
             }}
           />
         ) : (

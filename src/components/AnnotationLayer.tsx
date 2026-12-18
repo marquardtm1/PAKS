@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Annotation, AnnotationColor } from '@/lib/types'
 import { uid } from '@/lib/id'
 import { useT } from '@/i18n/useT'
@@ -91,6 +91,7 @@ export function AnnotationLayer({
   onSelect,
   onCreate,
   text,
+  onActivate,
   className,
 }: {
   annotations: Annotation[]
@@ -116,10 +117,49 @@ export function AnnotationLayer({
   onCreate: (a: Annotation) => void
   /** Text setzen, bearbeiten, verschieben (fehlt = Texte nur anzeigen). */
   text?: TextEditing
+  /**
+   * Außerhalb des Zeichen-Modus: Klick ohne Ziehen auf eine Markierung (#47,
+   * nur Großansicht). Fehlt = Markierungen sind dort nicht anklickbar.
+   */
+  onActivate?: (id: string) => void
   /** Wird auf das <svg> gelegt — vom Aufrufer zum Stapeln über dem Bild genutzt. */
   className?: string
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
+  // #47: Druck auf eine Markierung merken; beim Loslassen ohne nennenswerte
+  // Bewegung zählt es als Klick. Am Fenster gelauscht, weil Verschieben bei
+  // Zoom bzw. Blättern im Stapel den Zeiger auf die Bühne umlenkt.
+  const armed = useRef<{ id: string; x: number; y: number } | null>(null)
+  const onActivateRef = useRef(onActivate)
+  onActivateRef.current = onActivate
+  useEffect(() => {
+    const up = (e: PointerEvent) => {
+      const a = armed.current
+      armed.current = null
+      if (a && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= 4) onActivateRef.current?.(a.id)
+    }
+    const cancel = () => {
+      armed.current = null
+    }
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    return () => {
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+    }
+  }, [])
+  // Trefferfläche außerhalb des Zeichen-Modus: Zeiger als Hand, Druck merken,
+  // aber nicht abfangen — Verschieben und Blättern laufen weiter.
+  const activateProps = (id: string): HitProps | undefined =>
+    !drawMode && onActivate
+      ? {
+          onPointerDown: (e: React.PointerEvent) => {
+            if (e.button === 0) armed.current = { id, x: e.clientX, y: e.clientY }
+          },
+          style: { cursor: 'pointer', pointerEvents: 'visiblePainted' },
+          fill: 'none',
+        }
+      : undefined
   const [draft, setDraft] = useState<{ a: Point; b: Point } | null>(null)
   // Ziehen einer Text-Markierung: Vorschau-Versatz bis zum Loslassen.
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number } | null>(null)
@@ -258,6 +298,7 @@ export function AnnotationLayer({
                 halo={swUser(1.5)}
                 selected={selectedIds.includes(a.id)}
                 interactive={drawMode && !!text}
+                activate={activateProps(a.id)}
                 onPointerDown={(e) => textDrag.start(a.id, e)}
                 onPointerMove={textDrag.move}
                 onPointerUp={textDrag.end}
@@ -274,6 +315,7 @@ export function AnnotationLayer({
               contour={swUser(CONTOUR_PX)}
               selected={selectedIds.includes(a.id)}
               interactive={drawMode}
+              activate={activateProps(a.id)}
               onSelect={onSelect}
             />
           ),
@@ -322,6 +364,14 @@ interface Point {
   y: number
 }
 
+/** Ereignisse und Stil einer Trefferfläche. */
+interface HitProps {
+  onPointerDown: (e: React.PointerEvent) => void
+  style: React.CSSProperties
+  /** 'none' = nur der Rand trifft (Kreis/Rechteck außerhalb des Zeichen-Modus). */
+  fill?: string
+}
+
 /** Draft (zwei Rohpunkte) → vorläufige Annotation für die Live-Vorschau. */
 function draftToAnnotation(
   draft: { a: Point; b: Point },
@@ -365,6 +415,7 @@ function Shape({
   contour,
   selected,
   interactive,
+  activate,
   onSelect,
 }: {
   ann: Annotation
@@ -375,12 +426,14 @@ function Shape({
   contour: number
   selected: boolean
   interactive: boolean
+  /** Außerhalb des Zeichen-Modus anklickbar (#47). */
+  activate?: HitProps
   onSelect: (id: string | null) => void
 }) {
   const hex = colorHex(ann.color)
   const ink = contourColor(ann.color)
   const csw = sw + 2 * contour
-  const hitProps = interactive
+  const hitProps: Partial<HitProps> = interactive
     ? {
         onPointerDown: (e: React.PointerEvent) => {
           e.stopPropagation()
@@ -391,7 +444,8 @@ function Shape({
         // re-aktiviert sich hier, damit Formen weiter anklickbar bleiben.
         style: { cursor: 'pointer' as const, pointerEvents: 'visiblePainted' as const },
       }
-    : {}
+    : (activate ?? {})
+  const hit = interactive || !!activate
 
   // Texte zeichnet TextShape.
   if (ann.type === 'text') return null
@@ -422,7 +476,7 @@ function Shape({
         <polygon points={head} fill={ink} stroke={ink} strokeWidth={2 * contour} strokeLinejoin="round" />
         <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={hex} strokeWidth={sw} strokeLinecap="round" />
         <polygon points={head} fill={hex} />
-        {interactive && (
+        {hit && (
           <line
             x1={x1}
             y1={y1}
@@ -460,7 +514,7 @@ function Shape({
         )}
         <rect x={x} y={y} width={bw} height={bh} fill="none" stroke={ink} strokeWidth={csw} />
         <rect x={x} y={y} width={bw} height={bh} fill="none" stroke={hex} strokeWidth={sw} />
-        {interactive && (
+        {hit && (
           <rect
             x={x}
             y={y}
@@ -497,7 +551,7 @@ function Shape({
       )}
       <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke={ink} strokeWidth={csw} />
       <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke={hex} strokeWidth={sw} />
-      {interactive && (
+      {hit && (
         <ellipse
           cx={cx}
           cy={cy}
@@ -535,6 +589,7 @@ function TextShape({
   halo,
   selected,
   interactive,
+  activate,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -547,6 +602,8 @@ function TextShape({
   halo: number
   selected: boolean
   interactive: boolean
+  /** Außerhalb des Zeichen-Modus anklickbar (#47). */
+  activate?: HitProps
   onPointerDown: (e: React.PointerEvent) => void
   onPointerMove: (e: React.PointerEvent) => void
   onPointerUp: (e: React.PointerEvent) => void
@@ -616,6 +673,7 @@ function TextShape({
           }}
         />
       )}
+      {!interactive && activate && <rect {...rect} {...activate} fill="transparent" />}
     </g>
   )
 }
