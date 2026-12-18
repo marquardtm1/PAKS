@@ -37,7 +37,7 @@ export function PptxCaseCard({
   onSplitAfter,
   onDetails,
   wholes = [],
-  showImages = true,
+  imageShown = () => true,
 }: {
   draft: CaseDraft
   title: string
@@ -58,8 +58,8 @@ export function PptxCaseCard({
   onDetails?: () => void
   /** Bildtafeln bzw. ganze Folien dieses Falls (stehen vorn). */
   wholes?: WholePicture[]
-  /** Einzelbilder zeigen (bei „ganze Folie“ ohne weitere Serien nicht). */
-  showImages?: boolean
+  /** Einzelbilder dieser Folie zeigen (bei „Ganze Folie“ ohne weitere Serien nicht). */
+  imageShown?: (slide: number) => boolean
 }) {
   const t = useT()
   const first = draft.slides[0]
@@ -142,7 +142,7 @@ export function PptxCaseCard({
         className="bg-bg border-border text-text focus:border-accent mt-2 w-full rounded-[3px] border px-2 py-1 text-[13px] outline-none"
       />
 
-      {(wholes.length > 0 || (showImages && draft.images.length > 0) || draft.videos.length > 0) && (
+      {(wholes.length > 0 || draft.images.some((im) => imageShown(im.slide)) || draft.videos.length > 0) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {wholes.map((w) => (
             <span
@@ -154,7 +154,7 @@ export function PptxCaseCard({
               <span className="bg-surface text-text absolute bottom-0 left-0 rounded-tr-[3px] px-1 text-[10px]">{w.badge}</span>
             </span>
           ))}
-          {showImages && draft.images.map((im) => {
+          {draft.images.filter((im) => imageShown(im.slide)).map((im) => {
             const on = imageOn(im.key, im.image.path)
             const th = thumbs[thumbKey(im.image)]
             return (

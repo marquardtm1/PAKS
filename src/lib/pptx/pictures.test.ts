@@ -66,4 +66,13 @@ describe('Serien je „Übernehmen als“ (#44)', () => {
     expect(kinds(picturesOf(d, 'page', false, all, all))).toEqual(['page:1:page', 'page:2:page', 'video:2:v0'])
     expect(pictureCounts(picturesOf(d, 'page', true, all, all))).toEqual({ images: 5, videos: 1 })
   })
+
+  it('Folie ohne Seite im PDF: Einzelbilder', () => {
+    expect(kinds(picturesOf(d, 'page', false, all, all, (n) => n !== 1))).toEqual([
+      'image:1:0',
+      'image:1:1',
+      'page:2:page',
+      'video:2:v0',
+    ])
+  })
 })

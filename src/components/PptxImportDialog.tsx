@@ -10,6 +10,9 @@ import { formatBytes } from '@/lib/stack/limits'
 import { readMedia, readPresentation, type PptxDeck, type PptxImage, type PptxReadError } from '@/lib/pptx/read'
 import { picturesOf, pictureCounts, type Picture, type TakeAs } from '@/lib/pptx/pictures'
 import { boardImage, boardInputs, boardPng } from '@/lib/pptx/board'
+import { matchPdf, pageLongEdge, type PdfMatch } from '@/lib/pptx/pdfMatch'
+import { openPdf, type PdfDocument, type PdfOpenError } from '@/lib/pptx/pdf'
+import { toPixelRect } from '@/lib/stack/crop'
 import {
   frequentImagePaths,
   groupsFromJoins,
@@ -38,6 +41,11 @@ import { PptxCaseCard, type WholePicture } from './PptxCaseCard'
 import { PptxCaseDetail, type DetailPicture } from './PptxCaseDetail'
 import type { CropRect } from '@/lib/stack/crop'
 import type { NewCaseInput } from './CaseFormModal'
+
+type PdfState =
+  | { phase: 'reading'; name: string }
+  | { phase: 'error'; name: string; error: PdfOpenError }
+  | { phase: 'ready'; name: string; match: PdfMatch }
 
 type LoadState =
   | { phase: 'reading' }
@@ -173,6 +181,33 @@ export function PptxImportDialog({
   const [takeAs, setTakeAs] = useState<TakeAs>('images')
   const [extraSeries, setExtraSeries] = useState(false)
 
+  // ── PDF für „Ganze Folie“ ────────────────────────────────────────────────
+  const [pdf, setPdf] = useState<PdfState | null>(null)
+  const pdfInput = useRef<HTMLInputElement>(null)
+  const pdfDocRef = useRef<PdfDocument | null>(null)
+  useEffect(() => () => pdfDocRef.current?.destroy(), [])
+  const choosePdf = async (f: File) => {
+    if (!deck) return
+    pdfDocRef.current?.destroy()
+    pdfDocRef.current = null
+    setPageThumbs({})
+    setPdf({ phase: 'reading', name: f.name })
+    try {
+      const r = await openPdf(new Uint8Array(await f.arrayBuffer()))
+      if (!r.ok) {
+        setPdf({ phase: 'error', name: f.name, error: r.error })
+        return
+      }
+      pdfDocRef.current = r.doc
+      setPdf({ phase: 'ready', name: f.name, match: matchPdf(deck.slides, deck.slideSize, r.doc.pages) })
+    } catch {
+      setPdf({ phase: 'error', name: f.name, error: 'damaged' })
+    }
+  }
+  /** Zuordnung Folie → Seite, nur wenn das PDF passt und „Ganze Folie“ gewählt ist. */
+  const pageMap = takeAs === 'page' && pdf?.phase === 'ready' && pdf.match.ok ? pdf.match.pages : null
+  const pdfBlocked = takeAs === 'page' && !pageMap
+
   const changeMode = (m: GroupMode) => {
     setMode(m)
     setJoins(null)
@@ -186,11 +221,19 @@ export function PptxImportDialog({
       : t('pptx.fallbackRange', { file: fileName, from: numbers[0], to: numbers[numbers.length - 1] })
 
   const groups = useMemo(() => groupsFromJoins(slides.length, effectiveJoins), [slides, effectiveJoins])
-  const drafts = useMemo(
+  const baseDrafts = useMemo(
     () => buildDrafts(slides, groups, mode, choice, fallbackTitle),
     // fallbackTitle hängt nur an Dateiname und Sprache.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [slides, groups, mode, choice, fileName, locale],
+  )
+  // Mit „Ganze Folie“ bekommen Folien ohne Bild ihr Folienbild (Text zusätzlich im Feld).
+  const drafts = useMemo(
+    () =>
+      pageMap
+        ? baseDrafts.map((d) => (d.textOnly && d.slides.some((n) => pageMap.has(n)) ? { ...d, textOnly: false } : d))
+        : baseDrafts,
+    [baseDrafts, pageMap],
   )
   const summary = importSummary(drafts, caseOverrides, imageOverrides, frequent, textOnly)
 
@@ -203,8 +246,9 @@ export function PptxImportDialog({
         extraSeries,
         (im) => isImageOn(im.key, im.image.path, imageOverrides, frequent),
         (v) => isImageOn(v.key, v.video.path, imageOverrides, frequent),
+        (n) => pageMap?.has(n) ?? false,
       ),
-    [takeAs, extraSeries, imageOverrides, frequent],
+    [takeAs, extraSeries, imageOverrides, frequent, pageMap],
   )
   const pictureImages = drafts
     .filter((d) => isDraftSelected(d, caseOverrides, textOnly))
@@ -248,13 +292,84 @@ export function PptxImportDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardsWanted, mediaReady, blobOf])
 
+  // ── Folienbilder aus dem PDF ─────────────────────────────────────────────
+  /** Lange Kante des Folienbilds: schärfstes Bild der Folie in voller Auflösung (2000–4000). */
+  const pageEdge = (n: number) => {
+    const s = allSlides.find((x) => x.number === n)
+    if (!s || !deck) return 0
+    const images = s.images.flatMap((im) => {
+      const th = thumbs[thumbKey(im)]
+      return th ? [{ pixelWidth: im.quarterTurns % 2 ? th.height : th.width, boxWidth: im.box.w }] : []
+    })
+    return pageLongEdge(deck.slideSize, images)
+  }
+  const pageFull = (n: number) => {
+    const p = pdfDocRef.current?.pages[pageMap?.get(n) ?? -1]
+    const long = pageEdge(n)
+    if (!p) return { width: 0, height: 0 }
+    const f = long / Math.max(p.width, p.height)
+    return { width: Math.round(p.width * f), height: Math.round(p.height * f) }
+  }
+  /** Folie als Bild: lange Kante `longEdge`, optional mit eigenem Zuschnitt. */
+  const renderPage = async (n: number, longEdge: number, userCrop?: CropRect) => {
+    const doc = pdfDocRef.current
+    const index = pageMap?.get(n)
+    if (!doc || index === undefined) return null
+    const canvas = await doc.render(index, longEdge)
+    if (!userCrop) return canvas
+    const px = toPixelRect(userCrop, canvas.width, canvas.height)
+    const out = document.createElement('canvas')
+    out.width = px.w
+    out.height = px.h
+    out.getContext('2d')!.drawImage(canvas, px.x, px.y, px.w, px.h, 0, 0, px.w, px.h)
+    return out
+  }
+  const [pageThumbs, setPageThumbs] = useState<Record<number, string>>({})
+  const pageUrls = useRef<string[]>([])
+  useEffect(() => () => pageUrls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  useEffect(() => {
+    if (!pageMap) return
+    let cancelled = false
+    void (async () => {
+      for (const n of pageMap.keys()) {
+        if (cancelled) return
+        if (pageThumbs[n]) continue
+        const canvas = await renderPage(n, BOARD_THUMB)
+        if (!canvas || cancelled) continue
+        const url = URL.createObjectURL(await canvasToBlob(canvas, 'image/jpeg', 0.85))
+        pageUrls.current.push(url)
+        setPageThumbs((prev) => ({ ...prev, [n]: url }))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // pageThumbs nur lesen; renderPage hängt an pageMap.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageMap])
+
   /** Vorschau (volle Größe in width/height) eines Bildes der Serienliste. */
   const thumbOfPicture = (p: Picture): Thumb | undefined =>
-    p.kind === 'image' ? thumbs[thumbKey(p.image.image)] : p.kind === 'board' ? boardThumbs[boardSig(p)] : undefined
+    p.kind === 'image'
+      ? thumbs[thumbKey(p.image.image)]
+      : p.kind === 'board'
+        ? boardThumbs[boardSig(p)]
+        : p.kind === 'page' && pageThumbs[p.slide]
+          ? { url: pageThumbs[p.slide], ...pageFull(p.slide) }
+          : undefined
   /** Tafeln bzw. Folien eines Falls für die Karte. */
   const wholesOf = (d: CaseDraft): WholePicture[] =>
     picsOf(d).flatMap((p) =>
-      p.kind === 'board' ? [{ key: p.key, slide: p.slide, thumb: thumbOfPicture(p), badge: t('pptx.boardBadge') }] : [],
+      p.kind === 'board' || p.kind === 'page'
+        ? [
+            {
+              key: p.key,
+              slide: p.slide,
+              thumb: thumbOfPicture(p),
+              badge: p.kind === 'board' ? t('pptx.boardBadge') : t('pptx.pageBadge'),
+            },
+          ]
+        : [],
     )
   const tooMany = remaining !== null && summary.cases > remaining
 
@@ -302,12 +417,18 @@ export function PptxImportDialog({
     const items: MediaItem[] = []
     const hashes = new Set<string>()
     for (const p of picsOf(d)) {
-      if (p.kind === 'image' || p.kind === 'board') {
+      if (p.kind === 'image' || p.kind === 'board' || p.kind === 'page') {
         const stored =
           p.kind === 'image'
             ? await storeImage(p.image.image, crops[p.key])
             : await (async () => {
-                const blob = await boardPng(await boardInputs(p.images.map((x) => x.image), blobOf), blobOf, crops[p.key])
+                const blob =
+                  p.kind === 'board'
+                    ? await boardPng(await boardInputs(p.images.map((x) => x.image), blobOf), blobOf, crops[p.key])
+                    : await (async () => {
+                        const canvas = await renderPage(p.slide, pageEdge(p.slide), crops[p.key])
+                        return canvas ? canvasToBlob(canvas, 'image/png') : null
+                      })()
                 return blob ? mediaService.put(blob) : null
               })()
         if (!stored || hashes.has(stored.hash)) continue
@@ -338,7 +459,7 @@ export function PptxImportDialog({
   }
 
   const doImport = async () => {
-    if (busy || tooMany || summary.cases === 0) return
+    if (busy || tooMany || summary.cases === 0 || pdfBlocked) return
     const chosen = drafts.filter((d) => isDraftSelected(d, caseOverrides, textOnly))
     setBusy(true)
     setFailed(false)
@@ -376,6 +497,7 @@ export function PptxImportDialog({
     crops,
     takeAs,
     extraSeries,
+    pdf: pdf?.name ?? null,
   })
 
   // Bilder gleicher Größe (nach Zuschnitt aus PowerPoint und Drehung; auch
@@ -390,6 +512,8 @@ export function PptxImportDialog({
     for (const p of picsOf(d)) {
       const th = p.kind === 'board' ? thumbOfPicture(p) : undefined
       if (th) sizeByKey.set(p.key, `${th.width}x${th.height}`)
+      // Folien: alle gleich (Zuschnitt in Anteilen, Fußzeilen stehen überall gleich).
+      if (p.kind === 'page') sizeByKey.set(p.key, 'page')
     }
   }
   const sameSizeKeys = (key: string) => {
@@ -404,6 +528,21 @@ export function PptxImportDialog({
     const stored = new Set(pics.map((p) => p.key))
     const out: DetailPicture[] = []
     for (const n of d.slides) {
+      const page = pics.find((p) => p.slide === n && p.kind === 'page')
+      if (page) {
+        out.push({
+          key: page.key,
+          slide: n,
+          heading: t('pptx.pageHeading', { n }),
+          thumb: thumbOfPicture(page),
+          cropable: true,
+          load: async (maxSize) => {
+            const full = pageFull(n)
+            const canvas = await renderPage(n, Math.min(maxSize, pageEdge(n)))
+            return canvas ? { blob: await canvasToBlob(canvas, 'image/jpeg', 0.9), ...full } : null
+          },
+        })
+      }
       const whole = pics.find((p) => p.slide === n && p.kind === 'board') as BoardPicture | undefined
       if (whole) {
         out.push({
@@ -418,13 +557,16 @@ export function PptxImportDialog({
           },
         })
       }
-      for (const im of d.images.filter((x) => x.slide === n)) {
+      for (const im of page && !extraSeries ? [] : d.images.filter((x) => x.slide === n)) {
         const on = isImageOn(im.key, im.image.path, imageOverrides, frequent)
         out.push({
           key: im.key,
           slide: n,
           thumb: thumbs[thumbKey(im.image)],
-          toggle: { on, label: whole && !extraSeries ? t('pptx.onBoard') : t('pptx.imageTake') },
+          toggle: {
+            on,
+            label: whole && !extraSeries ? t('pptx.onBoard') : t('pptx.imageTake'),
+          },
           cropable: stored.has(im.key),
           load: async (maxSize) => {
             const blob = blobOf(im.image)
@@ -488,7 +630,7 @@ export function PptxImportDialog({
           <ModalButton
             variant="primary"
             muted={!check.checked}
-            disabled={!deck || busy || tooMany || summary.cases === 0}
+            disabled={!deck || busy || tooMany || summary.cases === 0 || pdfBlocked}
             onClick={check.guard(() => void doImport())}
           >
             {summary.cases > 0
@@ -620,6 +762,7 @@ export function PptxImportDialog({
                       [
                         ['images', t('pptx.takeImages'), null],
                         ['board', t('pptx.takeBoard'), t('pptx.takeBoardHint')],
+                        ['page', t('pptx.takePage'), t('pptx.takePageHint')],
                       ] as const
                     ).map(([m, label, hint]) => (
                       <label key={m} className="text-text flex cursor-pointer items-start gap-2">
@@ -636,6 +779,32 @@ export function PptxImportDialog({
                         </span>
                       </label>
                     ))}
+                    {takeAs === 'page' && (
+                      <div className="ml-6 flex flex-col gap-1.5">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => pdfInput.current?.click()}
+                            className="bg-surface border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px]"
+                          >
+                            {pdf ? t('pptx.pdfOther') : t('pptx.pdfChoose')}
+                          </button>
+                          {pdf && <span className="text-text text-[12px] break-all">{pdf.name}</span>}
+                        </span>
+                        <input
+                          ref={pdfInput}
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            e.target.value = ''
+                            if (f) void choosePdf(f)
+                          }}
+                        />
+                        <PdfStatus pdf={pdf} />
+                      </div>
+                    )}
                     {takeAs !== 'images' && (
                       <label className="text-text flex cursor-pointer items-start gap-2">
                         <input
@@ -741,6 +910,7 @@ export function PptxImportDialog({
                       thumbs={thumbs}
                       crops={crops}
                       wholes={wholesOf(d)}
+                      imageShown={(n) => extraSeries || !pageMap?.has(n)}
                       notesFieldId={choice.notesField}
                       pairs={mode === 'pairs'}
                       onSelect={(on) => setCaseOverrides({ ...caseOverrides, [d.key]: on })}
@@ -784,7 +954,7 @@ export function PptxImportDialog({
                 <p className="text-warning text-[12px] font-semibold">{t('pptx.sensitiveCount', { n: summary.sensitive })}</p>
               )}
               <RequiredCheckbox check={check} className="text-text text-[13px] leading-snug">
-                {t('pptx.check')}
+                {takeAs === 'images' ? t('pptx.check') : t('pptx.checkWhole')}
               </RequiredCheckbox>
               <p className="text-text-muted text-[12px] leading-relaxed">{t('pptx.checkHint')}</p>
               {askDeleteOriginal && (
@@ -809,5 +979,33 @@ export function PptxImportDialog({
         )}
       </div>
     </Modal>
+  )
+}
+
+/** Stand des gewählten PDF: lesen, Fehler, gesperrt mit Grund, Hinweise. */
+function PdfStatus({ pdf }: { pdf: PdfState | null }) {
+  const t = useT()
+  if (!pdf) return <p className="text-text-muted text-[12px] leading-snug">{t('pptx.pdfHint')}</p>
+  if (pdf.phase === 'reading') return <p className="text-text-muted text-[12px]">{t('pptx.pdfReading')}</p>
+  if (pdf.phase === 'error') return <p className="text-danger text-[12px] font-semibold">{t(`pptx.pdfError.${pdf.error}`)}</p>
+  const m = pdf.match
+  if (!m.ok) {
+    const text =
+      m.reason === 'count'
+        ? m.visible === m.all
+          ? t('pptx.pdfCount', { pages: m.pages, slides: m.all })
+          : t('pptx.pdfCountHidden', { pages: m.pages, visible: m.visible, all: m.all })
+        : m.reason === 'format'
+          ? t('pptx.pdfFormat', { page: m.page })
+          : t('pptx.pdfEmpty')
+    return <p className="text-danger text-[12px] leading-snug font-semibold">{text}</p>
+  }
+  return (
+    <div className="text-[12px] leading-snug">
+      <p className="text-success">{t(m.withHidden ? 'pptx.pdfOkHidden' : 'pptx.pdfOk', { n: m.pages.size })}</p>
+      {m.titleMissing.length > 0 && (
+        <p className="text-warning font-semibold">{t('pptx.pdfTitleMissing', { list: m.titleMissing.join(', ') })}</p>
+      )}
+    </div>
   )
 }

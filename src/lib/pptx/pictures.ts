@@ -6,7 +6,8 @@
  *   mit nur einem Bild bekommt dieses Bild (die Tafel wäre dasselbe).
  * - `page`: je Folie das Bild der ganzen Folie (aus dem PDF).
  * Bei Tafel und ganzer Folie optional „einzelne Bilder als weitere Serien“.
- * Videos kommen immer dazu. Rein (getestet).
+ * Videos kommen immer dazu. Folien ohne Seite im PDF (ausgeblendete, die
+ * nicht exportiert wurden) bekommen ihre Einzelbilder. Rein (getestet).
  */
 import type { PptxBox } from './read'
 import { readingOrder } from './read'
@@ -33,6 +34,7 @@ export function picturesOf(
   extraSeries: boolean,
   imageOn: (im: DraftImage) => boolean,
   videoOn: (v: DraftVideo) => boolean,
+  hasPage: (slide: number) => boolean = () => true,
 ): Picture[] {
   const out: Picture[] = []
   for (const n of d.slides) {
@@ -51,7 +53,7 @@ export function picturesOf(
             : []
           : [{ kind: 'video', key: video!.key, slide: n, video: video! }],
       )
-    if (takeAs === 'page') {
+    if (takeAs === 'page' && hasPage(n)) {
       out.push({ kind: 'page', key: pageKey(n), slide: n }, ...asPictures(extraSeries))
     } else if (takeAs === 'board' && images.length >= 2) {
       out.push({ kind: 'board', key: boardKey(n), slide: n, images }, ...asPictures(extraSeries))
