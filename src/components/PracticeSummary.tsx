@@ -13,9 +13,9 @@ import { OUTCOME_COLORS } from '@/lib/practice/outcomeColors'
 /**
  * Abschlussübersicht einer Übungssitzung — aufgabenneutral: zählt je
  * Ergebnis-Kategorie des Aufgabentyps und listet die nicht gewussten Fälle als
- * Kacheln (Klick öffnet die Vollbild-Ansicht). Im Karteikasten zusätzlich die
- * Verteilung der geübten Karten auf die Fächer (mit Veränderung) und die
- * Karten, die auf- bzw. abgestiegen sind. Wiederverwendbar für spätere
+ * Kacheln (Klick öffnet die Vollbild-Ansicht). Immer die Verteilung der
+ * Karten der Sitzung auf die Fächer; im Karteikasten mit Veränderung und den
+ * Karten, die auf- bzw. abgestiegen sind, nach freiem Üben ohne Veränderung. Wiederverwendbar für spätere
  * Übungsarten (z. B. Befund finden mit Treffer/Übersehen/Fehlalarm).
  */
 export function PracticeSummary({
@@ -25,6 +25,7 @@ export function PracticeSummary({
   sessionCaseIds,
   learning,
   boxes,
+  scheduled,
   onOpenCase,
   onRepeatFailed,
   canUndo,
@@ -39,6 +40,8 @@ export function PracticeSummary({
   /** Lernstand nach der Sitzung. */
   learning: Record<string, LearningState>
   boxes: BoxConfig
+  /** Geplantes Üben (Karteikasten)? Sonst frei: Fächer unverändert. */
+  scheduled: boolean
   /** Fall aus der Liste „nicht gewusst" öffnen (Liste + Position). */
   onOpenCase: (ids: string[], index: number) => void
   onRepeatFailed: () => void
@@ -52,7 +55,7 @@ export function PracticeSummary({
   const seconds = Math.round((summary.totalDurationMs % 60000) / 1000)
   const time = `${minutes}:${String(seconds).padStart(2, '0')}`
 
-  // Karteikasten: nur, wenn Antworten Fächer bestimmt haben.
+  // Fachwechsel: nur, wenn Antworten Fächer bestimmt haben (geplantes Üben).
   const moves = summary.moves.filter((m) => caseById.has(m.caseId))
   const up = moves.filter((m) => m.to > (m.from ?? 1))
   const down = moves.filter((m) => m.to < (m.from ?? 1))
@@ -63,6 +66,15 @@ export function PracticeSummary({
     delta[m.to] = (delta[m.to] ?? 0) + 1
     delta[m.from ?? 0] = (delta[m.from ?? 0] ?? 0) - 1
   }
+  // Stand des Karteikastens: immer, nach freiem Üben ohne Veränderung.
+  const boxBlock = sessionCases.length > 0 && (
+    <div className="bg-surface-2/40 border-border flex flex-col gap-2 rounded-[var(--radius-card)] border p-4">
+      <BoxTable stats={stats} delta={moves.length > 0 ? delta : undefined} hideDue />
+      {!scheduled && (
+        <p className="text-text-muted text-center text-[11px] opacity-80">{t('practice.summary.boxesFree')}</p>
+      )}
+    </div>
+  )
   const moveLabel = (m: BoxMove) =>
     `${m.from === null ? t('practice.boxNew') : m.from} → ${m.to}`
 
@@ -71,7 +83,10 @@ export function PracticeSummary({
       <h2 className="text-center text-xl font-semibold text-white">{t('practice.summary.title')}</h2>
 
       {summary.answers === 0 ? (
-        <p className="text-text-muted text-center">{t('practice.summary.empty')}</p>
+        <>
+          <p className="text-text-muted text-center">{t('practice.summary.empty')}</p>
+          {boxBlock}
+        </>
       ) : (
         <>
           <div className="text-text-muted flex flex-wrap justify-center gap-x-5 gap-y-1 text-[13px]">
@@ -102,11 +117,8 @@ export function PracticeSummary({
             {t('practice.summary.firstTry')}
           </p>
 
-          {moves.length > 0 && (
-            <div className="bg-surface-2/40 border-border rounded-[var(--radius-card)] border p-4">
-              <BoxTable stats={stats} delta={delta} hideDue />
-            </div>
-          )}
+          {boxBlock}
+
           {up.length > 0 && (
             <TileList
               heading={t('practice.summary.up', { n: up.length })}

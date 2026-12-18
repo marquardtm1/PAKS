@@ -291,6 +291,7 @@ export const de = {
   'practice.summary.skipped': '{n} nicht mehr drangekommen',
   'practice.summary.duration': 'Dauer {time}',
   'practice.summary.firstTry': 'Gezählt wird der erste Versuch je Fall; nur er bestimmt das Fach.',
+  'practice.summary.boxesFree': 'Freies Üben verändert die Fächer nicht.',
   'practice.summary.failed': 'Nicht gewusst ({n})',
   'practice.summary.up': 'Aufgestiegen ({n})',
   'practice.summary.down': 'Zurückgefallen ({n})',

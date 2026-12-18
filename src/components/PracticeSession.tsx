@@ -170,6 +170,7 @@ export function PracticeSession({
           sessionCaseIds={session.queue}
           learning={learning}
           boxes={config.boxes}
+          scheduled={scheduled}
           onOpenCase={onOpenCases}
           onRepeatFailed={() => onRepeat(summary.failedCaseIds.filter((id) => caseById.has(id)))}
           canUndo={session.answers.length > 0}
