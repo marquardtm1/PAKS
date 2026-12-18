@@ -7,7 +7,7 @@ import { mediaService } from '@/lib/persistence/mediaService'
 import type { MediaItem } from '@/lib/types'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import { formatBytes } from '@/lib/stack/limits'
-import { readMedia, readPresentation, type PptxDeck, type PptxReadError } from '@/lib/pptx/read'
+import { readMedia, readPresentation, readingOrder, type PptxBox, type PptxDeck, type PptxReadError } from '@/lib/pptx/read'
 import {
   frequentImagePaths,
   groupsFromJoins,
@@ -15,7 +15,7 @@ import {
   isEmptySlide,
   type GroupMode,
 } from '@/lib/pptx/group'
-import { buildDrafts, defaultFieldChoice, type CaseDraft, type FieldChoice } from '@/lib/pptx/toCases'
+import { buildDrafts, defaultFieldChoice, type CaseDraft, type DraftImage, type DraftVideo, type FieldChoice } from '@/lib/pptx/toCases'
 import {
   draftAllowed,
   importSummary,
@@ -25,7 +25,7 @@ import {
 } from '@/lib/pptx/selection'
 import { imageBlob, makeThumbs, thumbKey, type Thumb } from '@/lib/pptx/thumbs'
 import { canvasToBlob, needsRender, renderImage } from '@/lib/pptx/render'
-import { PPTX_MAX_BYTES, PPTX_WARN_BYTES } from '@/lib/pptx/limits'
+import { PPTX_MAX_BYTES, PPTX_WARN_BYTES, VIDEO_WARN_BYTES } from '@/lib/pptx/limits'
 import { useT, useLocale } from '@/i18n/useT'
 import { useReadableText } from '@/hooks/useReadableText'
 import { useRequiredCheck } from '@/hooks/useRequiredCheck'
@@ -207,23 +207,46 @@ export function PptxImportDialog({
   const [failed, setFailed] = useState(false)
   const cancelRef = useRef(false)
 
-  /** Ein Fall: Bilder zeichnen bzw. Original übernehmen und ablegen. */
+  /** Folienbild ablegen: Original, oder gezeichnet mit Zuschnitt/Drehung (PNG). */
+  const storeImage = async (im: DraftImage['image'], userCrop?: CropRect) => {
+    const bytes = mediaRef.current.get(im.path)
+    if (!bytes) return null
+    const original = imageBlob(bytes, im.mime)
+    const blob = needsRender(im, userCrop)
+      ? await canvasToBlob((await renderImage(original, im, { userCrop })).canvas, 'image/png')
+      : original
+    return mediaService.put(blob)
+  }
+
+  /** Ein Fall: Bilder und Videos je Folie in Leserichtung ablegen (Serien). */
   const buildCase = async (d: CaseDraft): Promise<NewCaseInput> => {
     const items: MediaItem[] = []
     const hashes = new Set<string>()
-    for (const im of d.images) {
-      if (!isImageOn(im.key, im.image.path, imageOverrides, frequent)) continue
-      const bytes = mediaRef.current.get(im.image.path)
-      if (!bytes) continue
-      const original = imageBlob(bytes, im.image.mime)
-      const userCrop = crops[im.key]
-      const blob = needsRender(im.image, userCrop)
-        ? await canvasToBlob((await renderImage(original, im.image, { userCrop })).canvas, 'image/png')
-        : original
-      const stored = await mediaService.put(blob)
-      if (hashes.has(stored.hash)) continue
-      hashes.add(stored.hash)
-      items.push(buildItem({ kind: 'image', media: stored.hash, mime: stored.mime }))
+    type Entry = { box: PptxBox; image?: DraftImage; video?: DraftVideo }
+    const entries = d.slides.flatMap((n) =>
+      readingOrder<Entry>([
+        ...d.images.filter((x) => x.slide === n).map((image) => ({ box: image.image.box, image })),
+        ...d.videos.filter((x) => x.slide === n).map((video) => ({ box: video.video.box, video })),
+      ]),
+    )
+    for (const { image: im, video: v } of entries) {
+      if (im) {
+        if (!isImageOn(im.key, im.image.path, imageOverrides, frequent)) continue
+        const stored = await storeImage(im.image, crops[im.key])
+        if (!stored || hashes.has(stored.hash)) continue
+        hashes.add(stored.hash)
+        items.push(buildItem({ kind: 'image', media: stored.hash, mime: stored.mime }))
+      } else if (v && bytesRef.current) {
+        if (!isImageOn(v.key, v.video.path, imageOverrides, frequent)) continue
+        // Videos erst jetzt entpacken (können groß sein).
+        const data = (await readMedia(bytesRef.current, [v.video.path])).get(v.video.path)
+        if (!data) continue
+        const stored = await mediaService.put(new Blob([data as BlobPart], { type: v.video.mime }))
+        if (hashes.has(stored.hash)) continue
+        hashes.add(stored.hash)
+        const poster = v.video.poster ? await storeImage(v.video.poster) : null
+        items.push(buildItem({ kind: 'video', media: stored.hash, mime: v.video.mime, poster: poster?.hash }))
+      }
     }
     const tags: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(groupValues)) if (v.length) tags[k] = v
@@ -274,6 +297,11 @@ export function PptxImportDialog({
   }
   const sameSizeImages = (size: string | null) => (size ? allImages.filter((x) => sizeOf(x) === size) : [])
   const detail = detailKey ? drafts.find((d) => d.key === detailKey) : undefined
+  // Gewählte Videos ab 50 MB (Hinweis wie im Fall-Formular).
+  const bigVideos = drafts
+    .filter((d) => isDraftSelected(d, caseOverrides, textOnly))
+    .flatMap((d) => d.videos)
+    .filter((v) => isImageOn(v.key, v.video.path, imageOverrides, frequent) && v.video.size > VIDEO_WARN_BYTES).length
   const fields = orderedFields(fieldDefs)
   const fieldName = (id: string | null) => fields.find((f) => f.id === id)?.name ?? ''
   const questionDef = fields.find((f) => f.id === choice.questionField)
@@ -571,6 +599,9 @@ export function PptxImportDialog({
                     ? t('pptx.tooMany', { selected: summary.cases, n: remaining, over: summary.cases - remaining })
                     : t('plan.importRemaining', { n: remaining, free: t('plan.tier.free') })}
                 </p>
+              )}
+              {bigVideos > 0 && (
+                <p className="text-warning text-[12px]">{t('pptx.bigVideos', { n: bigVideos, size: formatBytes(VIDEO_WARN_BYTES, locale) })}</p>
               )}
               {summary.sensitive > 0 && (
                 <p className="text-warning text-[12px] font-semibold">{t('pptx.sensitiveCount', { n: summary.sensitive })}</p>

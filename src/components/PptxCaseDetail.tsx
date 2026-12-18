@@ -4,7 +4,9 @@ import { FULL_RECT, PROPOSED_CROP, isFullRect, type CropRect } from '@/lib/stack
 import type { CaseDraft, DraftImage } from '@/lib/pptx/toCases'
 import { thumbKey, imageBlob, type Thumb } from '@/lib/pptx/thumbs'
 import { canvasToBlob, renderImage } from '@/lib/pptx/render'
-import { useT } from '@/i18n/useT'
+import { useLocale, useT } from '@/i18n/useT'
+import { formatBytes } from '@/lib/stack/limits'
+import { VIDEO_WARN_BYTES } from '@/lib/pptx/limits'
 import { CropEditor } from './CropEditor'
 
 /** Größe, in der ein Bild zum Zuschneiden gezeigt wird (lange Kante). */
@@ -82,6 +84,7 @@ export function PptxCaseDetail({
   onBack: () => void
 }) {
   const t = useT()
+  const locale = useLocale()
   const [editing, setEditing] = useState<string | null>(null)
   const fieldName = (id: string) => fieldDefs.find((f) => f.id === id)?.name ?? id
   const notes = notesFieldId ? draft.fields[notesFieldId] : undefined
@@ -176,6 +179,32 @@ export function PptxCaseDetail({
           })}
         </div>
       )}
+
+      {draft.videos.map((v) => {
+        const on = imageOn(v.key, v.video.path)
+        const thumb = v.video.poster ? thumbs[thumbKey(v.video.poster)] : undefined
+        return (
+          <div key={v.key} className="border-border bg-surface-2 flex flex-wrap items-start gap-3 rounded-[var(--radius-card)] border p-3">
+            <span className="relative bg-black">
+              <CroppedThumb thumb={thumb} className="max-h-32" dim={!on} />
+              <span className="absolute inset-0 flex items-center justify-center text-2xl text-white">▶</span>
+            </span>
+            <div className="flex flex-col gap-1.5 text-[13px]">
+              <label className="text-text flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={on} onChange={(e) => onToggleImage(v.key, e.target.checked)} />
+                {t('pptx.videoTake')}
+              </label>
+              <span className="text-text-muted text-[12px]">
+                {formatBytes(v.video.size, locale)} · {t('pptx.slideOne', { n: v.slide })}
+              </span>
+              {v.video.size > VIDEO_WARN_BYTES && (
+                <span className="text-warning text-[12px]">{t('pptx.videoBig', { size: formatBytes(VIDEO_WARN_BYTES, locale) })}</span>
+              )}
+              <span className="text-text-muted text-[12px]">{t('pptx.videoHint')}</span>
+            </div>
+          </div>
+        )
+      })}
 
       {fields.map(([id, text]) => (
         <div key={id}>

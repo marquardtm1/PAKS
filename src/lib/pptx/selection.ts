@@ -24,7 +24,7 @@ export function isDraftSelected(d: CaseDraft, overrides: Record<string, boolean>
   return overrides[d.key] ?? draftDefault(d, textOnly)
 }
 
-/** Bild übernehmen? Vorgabe: ja, außer es kommt auf vielen Folien vor (Logo). */
+/** Bild oder Video übernehmen? Vorgabe: ja, außer ein Bild kommt auf vielen Folien vor (Logo). */
 export function isImageOn(key: string, path: string, overrides: Record<string, boolean>, frequent: ReadonlySet<string>): boolean {
   return overrides[key] ?? !frequent.has(path)
 }
@@ -49,7 +49,7 @@ export function importSummary(
     if (!isDraftSelected(d, caseOverrides, textOnly)) continue
     sum.cases++
     sum.images += d.images.filter((i) => isImageOn(i.key, i.image.path, imageOverrides, frequent)).length
-    sum.videos += d.videos.length
+    sum.videos += d.videos.filter((v) => isImageOn(v.key, v.video.path, imageOverrides, frequent)).length
     if (d.sensitive) sum.sensitive++
   }
   return sum

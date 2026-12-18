@@ -58,6 +58,12 @@ describe('Auswahl im PowerPoint-Import (#44)', () => {
     expect(importSummary(drafts, {}, {}, new Set(['logo.png']), 'case')).toEqual({ cases: 2, images: 1, videos: 0, sensitive: 1 })
     expect(importSummary(drafts, { '2-2': true }, {}, new Set(), 'skip')).toEqual({ cases: 2, images: 3, videos: 0, sensitive: 0 })
   })
+
+  it('Videos zählen, abgewählte nicht', () => {
+    const video = { path: 'm.mp4', mime: 'video/mp4', size: 1, box: { x: 0, y: 0, w: 1, h: 1 } }
+    const drafts = [draft('1-1', { videos: [{ key: '1:v0', slide: 1, video }, { key: '1:v1', slide: 1, video: { ...video, path: 'n.mp4' } }] })]
+    expect(importSummary(drafts, {}, { '1:v1': false }, new Set(), 'case').videos).toBe(1)
+  })
 })
 
 describe('Bildgeometrie (#44)', () => {

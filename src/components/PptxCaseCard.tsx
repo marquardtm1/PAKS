@@ -149,15 +149,23 @@ export function PptxCaseCard({
             )
           })}
           {draft.videos.map((v) => {
+            const on = imageOn(v.key, v.video.path)
             const th = v.video.poster ? thumbs[thumbKey(v.video.poster)] : undefined
             return (
-              <span
+              <button
                 key={v.key}
-                className="border-border relative flex h-16 min-w-16 items-center justify-center overflow-hidden rounded-[3px] border bg-black"
+                type="button"
+                onClick={() => onToggleImage(v.key, !on)}
+                title={on ? t('pptx.videoOn') : t('pptx.videoOff')}
+                aria-pressed={on}
+                className={[
+                  'relative flex h-16 min-w-16 items-center justify-center overflow-hidden rounded-[3px] border bg-black',
+                  on ? 'border-border' : 'border-danger border-dashed',
+                ].join(' ')}
               >
-                {th && <img src={th.url} alt="" className="h-16 w-auto" />}
-                <span className="absolute inset-0 flex items-center justify-center text-xl text-white">▶</span>
-              </span>
+                {th && <img src={th.url} alt="" className={['h-16 w-auto', on ? '' : 'opacity-30'].join(' ')} />}
+                <span className="absolute inset-0 flex items-center justify-center text-xl text-white">{on ? '▶' : '✕'}</span>
+              </button>
             )
           })}
         </div>
