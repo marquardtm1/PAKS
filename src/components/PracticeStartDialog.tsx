@@ -8,6 +8,7 @@ import { boxConfigOf } from '@/lib/practice/leitner'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
 import { Modal, ModalButton } from './Modal'
 import { PracticeRepeatSelect } from './PracticeRepeatSelect'
+import { GearIcon } from './toolbar/icons'
 import type { RepeatPolicy } from '@/lib/practice/session'
 
 /** Was der Start-Dialog an die Sitzung übergibt. */
@@ -172,9 +173,10 @@ export function PracticeStartDialog({
               type="button"
               onClick={onOpenSettings}
               title={t('practice.start.boxSettingsTitle')}
-              className="text-accent hover:text-text text-xs normal-case tracking-normal font-normal underline-offset-2 hover:underline"
+              aria-label={t('practice.start.boxSettingsTitle')}
+              className="text-text-muted hover:text-text hover:bg-surface-2 -my-1 inline-flex size-6 items-center justify-center rounded-[var(--radius-card)] transition-colors"
             >
-              {t('practice.start.boxSettings')}
+              <GearIcon size={16} />
             </button>
           }
         />
@@ -320,7 +322,7 @@ export function BoxTable({
   const max = Math.max(1, ...cols.map((c) => c.total))
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="mb-0.5 flex items-baseline gap-3">
+      <div className="mb-0.5 flex items-center gap-2">
         <span className="text-text text-xs font-semibold tracking-[0.08em] uppercase">
           {t('practice.start.boxes')}
         </span>
