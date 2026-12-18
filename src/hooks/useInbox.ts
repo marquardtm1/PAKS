@@ -1,3 +1,4 @@
+import { isPresentationName } from '@/lib/pptx/limits'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore, type UndoEffect } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
@@ -28,6 +29,7 @@ import type { NewCaseInput } from '@/components/CaseFormModal'
 export type InboxJob =
   | { id: string; kind: 'form'; entry: InboxEntry; register: 'case' | 'video' }
   | { id: string; kind: 'import'; entries: InboxEntry[] }
+  | { id: string; kind: 'presentation'; entry: InboxEntry }
 
 /** Wartezeit zwischen den zwei Durchläufen der Stabilitätsprüfung. */
 const STABLE_WAIT_MS = 1500
@@ -52,19 +54,24 @@ function deviceId(): string {
 }
 
 const isImageEntry = (e: InboxEntry) => e.file.type.startsWith('image/')
+const isPresentationEntry = (e: InboxEntry) => isPresentationName(e.name)
 
-/** Dialog-Folge: Bilder zuerst (eins → Formular, mehrere → Import), dann je Video ein Formular. */
+/**
+ * Dialog-Folge: Bilder zuerst (eins → Formular, mehrere → Import), dann je
+ * Video ein Formular, dann je Präsentation der PowerPoint-Import (#44).
+ */
 function buildJobs(entries: InboxEntry[]): InboxJob[] {
   const images = entries.filter(isImageEntry)
-  const videos = entries.filter((e) => !isImageEntry(e))
+  const videos = entries.filter((e) => !isImageEntry(e) && !isPresentationEntry(e))
   const jobs: InboxJob[] = []
   if (images.length === 1) jobs.push({ id: uid(), kind: 'form', entry: images[0], register: 'case' })
   else if (images.length > 1) jobs.push({ id: uid(), kind: 'import', entries: images })
   for (const v of videos) jobs.push({ id: uid(), kind: 'form', entry: v, register: 'video' })
+  for (const p of entries.filter(isPresentationEntry)) jobs.push({ id: uid(), kind: 'presentation', entry: p })
   return jobs
 }
 
-const jobEntries = (job: InboxJob) => (job.kind === 'form' ? [job.entry] : job.entries)
+const jobEntries = (job: InboxJob) => (job.kind === 'import' ? job.entries : [job.entry])
 
 type OpenMode = 'auto' | 'manual' | 'none'
 /** Vorrang beim Nachholen einer Prüfung: manuell vor automatisch vor nur zählen. */
@@ -182,7 +189,8 @@ export function useInbox({
       const fresh: InboxEntry[] = []
       const inStock: InboxEntry[] = []
       for (const entry of result.entries) {
-        const hash = await hashOf(entry)
+        // Präsentationen liegen nie selbst im Bestand (nur ihre Bilder).
+        const hash = isPresentationEntry(entry) ? null : await hashOf(entry)
         ;(hash && referenced.has(hash) ? inStock : fresh).push(entry)
       }
       setWaiting(fresh)

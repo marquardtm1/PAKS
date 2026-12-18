@@ -1,3 +1,4 @@
+import { LEGACY_EXTENSIONS, PPTX_EXTENSIONS, isLegacyPresentationName, isPresentationName } from '@/lib/pptx/limits'
 import { useEffect, useRef, useState } from 'react'
 import type { Settings, TagGroup } from '@/lib/types'
 import { uid } from '@/lib/id'
@@ -52,6 +53,7 @@ export function BatchImportModal({
   remaining = null,
   onImport,
   onAsStack,
+  onPresentation,
   onClose,
 }: {
   tagGroups: TagGroup[]
@@ -65,6 +67,8 @@ export function BatchImportModal({
   onImport: (cases: NewCaseInput[]) => void
   /** „Alle als Stapel in einem Fall“: zum Stapel-Import mit diesen Dateien wechseln. */
   onAsStack?: (files: File[]) => void
+  /** Eine PowerPoint-Präsentation (auch alte .ppt) gewählt: zum PowerPoint-Import wechseln (#44). */
+  onPresentation?: (file: File) => void
   onClose: () => void
 }) {
   const [items, setItems] = useState<BatchItem[]>([])
@@ -76,6 +80,11 @@ export function BatchImportModal({
 
   async function addFiles(fileList: FileList | readonly File[] | null | undefined) {
     if (!fileList) return
+    const presentation = Array.from(fileList).find((f) => isPresentationName(f.name) || isLegacyPresentationName(f.name))
+    if (presentation && onPresentation) {
+      onPresentation(presentation)
+      return
+    }
     const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'))
     if (!files.length) return
     const newItems = files.map((f) => {
@@ -255,7 +264,7 @@ export function BatchImportModal({
         >
           <input
             type="file"
-            accept="image/*"
+            accept={onPresentation ? `image/*,${[...PPTX_EXTENSIONS, ...LEGACY_EXTENSIONS].join(',')}` : 'image/*'}
             multiple
             className="hidden"
             onChange={(e) => void addFiles(e.target.files)}

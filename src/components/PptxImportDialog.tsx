@@ -49,6 +49,8 @@ const selectClass =
 /** Ergebnis des Imports: fertige Fall-Eingaben (Dateien schon abgelegt). */
 export interface PptxImportResult {
   cases: NewCaseInput[]
+  /** Nur aus dem Eingang: die Präsentation danach dort löschen. */
+  deleteOriginal: boolean
 }
 
 /**
@@ -62,6 +64,7 @@ export function PptxImportDialog({
   fieldDefs,
   tagGroups,
   remaining = null,
+  askDeleteOriginal = false,
   onImport,
   onClose,
 }: {
@@ -70,6 +73,8 @@ export function PptxImportDialog({
   tagGroups: TagGroup[]
   /** Noch freie eigene Fälle im Tarif; null = unbegrenzt. */
   remaining?: number | null
+  /** Aus dem Eingang (#40): fragen, ob die Präsentation danach gelöscht wird (vorgewählt). */
+  askDeleteOriginal?: boolean
   onImport: (result: PptxImportResult) => void
   onClose: () => void
 }) {
@@ -77,6 +82,7 @@ export function PptxImportDialog({
   const locale = useLocale()
   const readable = useReadableText()
   const check = useRequiredCheck()
+  const [deleteOriginal, setDeleteOriginal] = useState(true)
   const fileName = cleanFilename(file.name)
 
   // ── Lesen ────────────────────────────────────────────────────────────────
@@ -277,7 +283,7 @@ export function PptxImportDialog({
         setProgress({ n: i + 1, total: chosen.length })
         cases.push(await buildCase(chosen[i]))
       }
-      onImport({ cases })
+      onImport({ cases, deleteOriginal: askDeleteOriginal && deleteOriginal })
       onClose()
     } catch {
       setFailed(true)
@@ -610,6 +616,17 @@ export function PptxImportDialog({
                 {t('pptx.check')}
               </RequiredCheckbox>
               <p className="text-text-muted text-[12px] leading-relaxed">{t('pptx.checkHint')}</p>
+              {askDeleteOriginal && (
+                <label className="text-text flex cursor-pointer items-start gap-2 text-[13px] leading-snug">
+                  <input
+                    type="checkbox"
+                    checked={deleteOriginal}
+                    onChange={(e) => setDeleteOriginal(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>{t('pptx.deleteOriginal')}</span>
+                </label>
+              )}
               {progress && (
                 <p className="text-text text-[13px]" role="status">
                   {t('pptx.importing', { n: progress.n, total: progress.total })}

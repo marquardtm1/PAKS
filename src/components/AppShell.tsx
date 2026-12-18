@@ -38,6 +38,7 @@ import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
+import { isLegacyPresentationName } from '@/lib/pptx/limits'
 import { PptxImportDialog } from './PptxImportDialog'
 import {
   StackImportDialog,
@@ -914,6 +915,15 @@ export function AppShell() {
             setImportFiles([])
             setStackSource({ kind: 'images', files })
           }}
+          onPresentation={(file) => {
+            if (isLegacyPresentationName(file.name)) {
+              notify(t('pptx.error.legacy'), 'warning')
+              return
+            }
+            setImportOpen(false)
+            setImportFiles([])
+            setPptxFile(file)
+          }}
           onClose={() => {
             setImportOpen(false)
             setImportFiles([])
@@ -1027,6 +1037,21 @@ export function AppShell() {
             setInboxStack(null)
             inbox.close()
           }}
+        />
+      )}
+      {inbox.job?.kind === 'presentation' && (
+        <PptxImportDialog
+          key={inbox.job.id}
+          file={inbox.job.entry.file}
+          fieldDefs={snapshot.fieldDefs}
+          tagGroups={snapshot.tagGroups}
+          remaining={caseLimit.remaining}
+          askDeleteOriginal
+          onImport={(r) => {
+            const file = inbox.job?.kind === 'presentation' ? inbox.job.entry.file : null
+            inbox.submit(r.cases, { usedFiles: file ? [file] : [], deleteOriginals: r.deleteOriginal })
+          }}
+          onClose={inbox.close}
         />
       )}
       {inbox.job?.kind === 'import' && inboxStack?.jobId !== inbox.job.id && (
