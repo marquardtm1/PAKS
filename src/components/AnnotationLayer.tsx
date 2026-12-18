@@ -296,6 +296,7 @@ export function AnnotationLayer({
                 h={naturalH}
                 long={long}
                 halo={swUser(1.5)}
+                contour={swUser(CONTOUR_PX)}
                 selected={selectedIds.includes(a.id)}
                 interactive={drawMode && !!text}
                 activate={activateProps(a.id)}
@@ -572,7 +573,7 @@ const TEXT_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 /** Schrift-Eigenschaften einer Text-Markierung in Bild-Einheiten (wächst mit dem Bild). */
 function textStyle(size: number, long: number) {
   const fs = resolveTextSize(size) * long
-  return { fs, pad: fs * 0.22, outline: fs * 0.16 }
+  return { fs, pad: fs * 0.22 }
 }
 
 /**
@@ -587,6 +588,7 @@ function TextShape({
   h,
   long,
   halo,
+  contour,
   selected,
   interactive,
   activate,
@@ -600,6 +602,8 @@ function TextShape({
   h: number
   long: number
   halo: number
+  /** Kontur je Seite in Bild-Einheiten (bildschirm-konstant, wie bei den Formen). */
+  contour: number
   selected: boolean
   interactive: boolean
   /** Außerhalb des Zeichen-Modus anklickbar (#47). */
@@ -611,7 +615,9 @@ function TextShape({
 }) {
   const textRef = useRef<SVGTextElement>(null)
   const [box, setBox] = useState<{ w: number; h: number } | null>(null)
-  const { fs, pad, outline } = textStyle(ann.size ?? 0, long)
+  const { fs, pad } = textStyle(ann.size ?? 0, long)
+  // paint-order: Kontur unter der Füllung → sichtbar ist die äußere Hälfte.
+  const outline = 2 * contour
   const label = ann.label ?? ''
   // Maße des Textes (für Kasten, Auswahl-Rahmen und Trefferfläche).
   useLayoutEffect(() => {
