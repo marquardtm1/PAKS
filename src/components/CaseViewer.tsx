@@ -6,8 +6,8 @@ import { WheelStepper, applySliceNav, stackKey } from '@/lib/stack/navigation'
 import { StackStage, type StackTool } from './StackStage'
 import { StackTools } from './StackTools'
 import { SeriesBar } from './SeriesBar'
-import { colorHex, computeAnnotationIndices, hasLabel, swatchEdge } from '@/lib/annotations'
-import { AnnShapeIcon } from './Lightbox'
+import { colorHex, computeAnnotationIndices, hasLabel } from '@/lib/annotations'
+import { AnnColorDot, AnnShapeIcon } from './Lightbox'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { fieldsWithRole, titleRoleOf } from '@/lib/practice/roles'
 import { withPersonalNote } from '@/lib/fields'
@@ -51,6 +51,8 @@ export interface SlideshowViewerOptions {
   cine?: { on: boolean; fps: number; mode: CineMode; running: boolean }
   /** Bedienelemente ausgeblendet (Maus still): Serienleiste und Stapel-Werkzeuge mit. */
   controlsHidden?: boolean
+  /** Nicht angehalten: ein Video spielt, bei Pause (Leertaste) hält es an. */
+  playing?: boolean
 }
 
 export function CaseViewer({
@@ -97,6 +99,15 @@ export function CaseViewer({
     setSlice(coverSliceIndex(c.items[next]))
   }
   // Film (Diashow): gilt für die gezeigte Serie, wenn sie ein Stapel ist.
+  // Diashow: Video hält mit der Show an und läuft mit ihr weiter (nicht nach dem Ende neu).
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const videoPlaying = slideshow?.playing
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || videoPlaying === undefined) return
+    if (!videoPlaying) v.pause()
+    else if (v.paused && !v.ended) void v.play().catch(() => {})
+  }, [videoPlaying, item?.id])
   const cine = slideshow?.cine
   useCine({
     running: !!cine?.on && cine.running && itemIsStack,
@@ -272,13 +283,7 @@ export function CaseViewer({
             {labeled.map(({ a, slice: s, n }) => (
               <li key={a.id} className="flex items-baseline gap-2 text-[15px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
-                <span
-                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{
-                    background: colorHex(a.color),
-                    boxShadow: swatchEdge(a.color) ? `0 0 0 1px ${swatchEdge(a.color)}` : undefined,
-                  }}
-                />
+                <AnnColorDot color={a.color} />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
                 <span>{a.label}</span>
               </li>
@@ -295,6 +300,7 @@ export function CaseViewer({
             {unlabeled.map(({ a, slice: s, n }) => (
               <li key={a.id} className="flex items-center gap-1.5 text-[13px]" style={{ color: readable(colorHex(a.color)) }}>
                 {sliceButton(s)}
+                <AnnColorDot color={a.color} />
                 <AnnShapeIcon type={a.type} />
                 {typeof n === 'number' && <span className="text-[12px] font-bold tabular-nums">{n}</span>}
               </li>
@@ -381,6 +387,7 @@ export function CaseViewer({
         ) : item?.kind === 'video' ? (
           <div className="absolute inset-0 flex items-center justify-center px-6">
             <video
+              ref={videoRef}
               src={videoUrl ?? undefined}
               poster={coverUrl ?? undefined}
               // Diashow: einmal stumm abspielen; die Länge bestimmt die Dauer mit.

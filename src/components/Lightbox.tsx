@@ -732,6 +732,7 @@ function LightboxView({
           className="hover:bg-surface-2/60 inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors"
           style={{ color: hex }}
         >
+          <AnnColorDot color={a.color} />
           <AnnShapeIcon type={a.type} />
           {typeof n === 'number' && (
             <span className="text-[12px] font-bold tabular-nums">{n}</span>
@@ -1160,6 +1161,21 @@ function LightboxView({
 
 /** Form-Symbol für die „Markierungen"-Liste (erbt die Farbe über currentColor). */
 /** Form-Symbol einer Markierung (Pfeil, Kreis, Rechteck) — auch in der Übung. */
+/**
+ * Farbpunkt einer Markierung in Listen: echte Farbe mit grauem Ring, damit
+ * Schwarz und Weiß auf hellem wie dunklem Grund unterscheidbar bleiben (die
+ * Schrift daneben ist für die Lesbarkeit aufgehellt bzw. abgedunkelt).
+ */
+export function AnnColorDot({ color }: { color: Annotation['color'] }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-2.5 shrink-0 rounded-full"
+      style={{ background: colorHex(color), boxShadow: '0 0 0 1px #8b949e' }}
+    />
+  )
+}
+
 export function AnnShapeIcon({ type }: { type: Annotation['type'] }) {
   if (type === 'arrow') return <ArrowIcon />
   if (type === 'circle') return <CircleIcon />

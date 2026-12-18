@@ -25,16 +25,20 @@ export function Radio({
   onChange,
   disabled = false,
   hint,
+  title,
   children,
 }: {
   checked: boolean
   onChange: () => void
   disabled?: boolean
   hint?: string
+  /** Tooltip mit Erklärung und Beispiel. */
+  title?: string
   children: React.ReactNode
 }) {
   return (
     <label
+      title={title}
       className={[
         'flex items-start gap-2',
         disabled ? 'cursor-default opacity-40' : 'cursor-pointer',

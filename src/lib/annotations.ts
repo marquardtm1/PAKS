@@ -164,7 +164,7 @@ export function computeAnnotationIndices(
 }
 
 /** Breite der Kontur um Formen auf dem Bildschirm (CSS-px je Seite, #46). */
-export const CONTOUR_PX = 1.5
+export const CONTOUR_PX = 0.75
 
 /**
  * Konturfarbe einer Markierung (#46): dunkel um helle und bunte Farben, hell

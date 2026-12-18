@@ -195,9 +195,10 @@ function SlideshowView({
         el?.blur?.()
         if (canPause) dispatch({ type: 'togglePause' })
       } else if (e.key === 'Enter') {
+        // Aufdecken; schon aufgedeckt → nächster Fall (wie →).
         e.preventDefault()
         el?.blur?.()
-        dispatch({ type: 'reveal' })
+        dispatch({ type: state.revealed ? 'next' : 'reveal' })
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
         dispatch({ type: 'next' })
@@ -223,7 +224,7 @@ function SlideshowView({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [state.finished, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps, toggleFullscreen])
+  }, [state.finished, state.revealed, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps, toggleFullscreen])
 
   // Strg/Cmd+Rad zoomt ins Bild (wie in der Übung) und zählt als Eingreifen.
   useEffect(() => {
@@ -249,6 +250,7 @@ function SlideshowView({
       onVideoMs: (ms) => setVideoMs((m) => (m[pos] === ms ? m : { ...m, [pos]: ms })),
       cine: { on: cineOn, fps, mode: cfg.slideshowCineMode, running: !state.paused },
       controlsHidden,
+      playing: !state.paused,
       // Kategorien erst nach dem Aufdecken, vor den Feldern.
       answerExtra:
         chips.length > 0 ? (
@@ -288,7 +290,11 @@ function SlideshowView({
   return (
     <div
       ref={rootRef}
-      className={['theme-dark fixed inset-0 z-50 flex flex-col bg-black', controlsHidden ? 'cursor-none' : ''].join(' ')}
+      // Mauszeiger mit ausblenden — auch über Bild und Bühne, die einen eigenen Zeiger setzen.
+      className={[
+        'theme-dark fixed inset-0 z-50 flex flex-col bg-black',
+        controlsHidden ? 'cursor-none [&_*]:cursor-none!' : '',
+      ].join(' ')}
     >
       {/* Kopfzeile (blendet sich aus; Platz bleibt, damit das Bild nicht springt) */}
       <div data-keep-controls className={['flex shrink-0 items-center gap-3 px-5 py-3.5', fade].join(' ')}>
@@ -355,18 +361,31 @@ function SlideshowView({
       {/* Fußleiste mit fester Höhe: Aufdecken bzw. „Pausiert“, darunter Pause/Weiter,
           Fortschritt über die ganze Show und Restzeit. */}
       <div data-keep-controls className={['flex h-[88px] shrink-0 flex-col justify-end gap-2.5 px-5 pb-4', fade].join(' ')}>
-        <div className="flex h-8 items-center justify-center gap-3">
+        <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-3">
+          {/* Tastenlegende: die wichtigsten Tasten, blendet mit der Fußleiste aus. */}
+          <span className="text-text-muted min-w-0 truncate text-[11px]">
+            {[
+              t('slideshow.keysEnter'),
+              t('slideshow.keysCase'),
+              canPause ? t('slideshow.keysPause') : null,
+              t('slideshow.keysEsc'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
           {state.paused ? (
             <span className="text-text text-[13px]">{t('slideshow.paused')}</span>
-          ) : !state.revealed ? (
+          ) : (
             <button
               type="button"
-              onClick={() => dispatch({ type: 'reveal' })}
+              onClick={() => dispatch({ type: state.revealed ? 'next' : 'reveal' })}
               className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1 text-[13px] transition-colors"
             >
-              {t('slideshow.reveal')} <span className="text-text-muted ml-1 text-[11px]">Enter</span>
+              {state.revealed ? t('slideshow.next') : t('slideshow.reveal')}{' '}
+              <span className="text-text-muted ml-1 text-[11px]">Enter</span>
             </button>
-          ) : null}
+          )}
+          <span />
         </div>
         <div className="flex items-center gap-3">
           {canPause && (
@@ -408,8 +427,9 @@ function SlideshowView({
 }
 
 /**
- * Fortschrittsbalken über die ganze Diashow, wie bei einem Video: ein
- * Abschnitt je Fall, der aktuelle füllt sich, bis zum Aufdecken mit
+ * Fortschrittsbalken über die ganze Diashow: ein Abschnitt je Fall mit Lücke
+ * dazwischen (springt nur zu Fallanfängen, daher nicht wie ein Videobalken),
+ * der überfahrene hebt sich ab, der aktuelle füllt sich, bis zum Aufdecken mit
  * Teilstrich. Klick springt, Ziehen blättert; der Tooltip nennt nur die Nummer.
  */
 function ShowProgress({
@@ -443,7 +463,8 @@ function ShowProgress({
   }
   // Bis zum aktuellen Fall gefüllt; ohne Füllstand („Nur per Taste“) bis einschließlich Position.
   const done = (pos + (fill ?? 1)) / n
-  const seg = 100 / n
+  // Abschnitte mit Lücken, solange sie breit genug bleiben; sonst durchgehend.
+  const segmented = n > 1 && n <= 120
   return (
     <div
       ref={ref}
@@ -475,26 +496,46 @@ function ShowProgress({
         if (!dragging.current) setHover(null)
       }}
     >
-      <div className="bg-border/60 absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
-        <div
-          className="bg-accent absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear"
-          style={{ width: `${done * 100}%` }}
-        />
-        {/* Trennstriche zwischen den Fällen (bei sehr vielen Fällen weggelassen). */}
-        {n > 1 && n <= 120 && (
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent calc(${seg}% - 2px), black calc(${seg}% - 2px), black ${seg}%)`,
-            }}
-          />
-        )}
-      </div>
-      {revealMark !== null && (
-        <div
-          className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-white"
-          style={{ left: `${((pos + revealMark) / n) * 100}%` }}
-        />
+      {segmented ? (
+        // Ein Abschnitt je Fall mit Lücke dazwischen; der überfahrene hebt sich ab.
+        <div className="absolute inset-x-0 top-1/2 flex h-2 -translate-y-1/2 items-center gap-[3px]">
+          {Array.from({ length: n }, (_, i) => {
+            const part = i < pos ? 1 : i > pos ? 0 : (fill ?? 1)
+            const hot = hover?.seg === i
+            return (
+              <div
+                key={i}
+                className={[
+                  'relative min-w-0 flex-1 overflow-hidden rounded-[2px] transition-[height,background-color] duration-100',
+                  hot ? 'bg-text-muted h-2' : 'bg-border/60 h-1',
+                ].join(' ')}
+              >
+                <div
+                  className="bg-accent absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear"
+                  style={{ width: `${part * 100}%` }}
+                />
+                {i === pos && revealMark !== null && (
+                  <div className="absolute inset-y-0 w-0.5 bg-white" style={{ left: `${revealMark * 100}%` }} />
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <>
+          <div className="bg-border/60 absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
+            <div
+              className="bg-accent absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear"
+              style={{ width: `${done * 100}%` }}
+            />
+          </div>
+          {revealMark !== null && (
+            <div
+              className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-white"
+              style={{ left: `${((pos + revealMark) / n) * 100}%` }}
+            />
+          )}
+        </>
       )}
       {hover && (
         <div

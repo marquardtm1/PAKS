@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Case, Settings } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { Modal, ModalButton } from './Modal'
@@ -69,12 +69,29 @@ export function SlideshowStartDialog({
   const fps = parseIn(fpsText, CINE_FPS_RANGE.min, CINE_FPS_RANGE.max)
   const valid = (!auto || duration !== null) && (!hasStacks || !cine || fps !== null)
   const canStart = shown.length > 0 && valid
+  // Was fehlt (in der Reihenfolge des Dialogs); ein Klick auf den grauen Knopf
+  // zeigt den Hinweis an dieser Stelle (Muster der Pflicht-Häkchen).
+  const problem: 'scope' | 'duration' | 'fps' | null =
+    shown.length === 0 ? 'scope' : auto && duration === null ? 'duration' : hasStacks && cine && fps === null ? 'fps' : null
+  const [nudge, setNudge] = useState<{ what: 'scope' | 'duration' | 'fps'; n: number } | null>(null)
+  const shownProblem = nudge && nudge.what === problem ? problem : null
+  const durationRef = useRef<HTMLInputElement>(null)
+  const fpsRef = useRef<HTMLInputElement>(null)
+  const scopeRef = useRef<HTMLDivElement>(null)
   // Grau nur, wenn nicht schon die ganze Gruppe „Stapel“ grau ist (sonst doppelt abgedunkelt).
   const cineDim = hasStacks && !cine
   const timingOff = !cine || !auto
 
   const start = () => {
-    if (!canStart) return
+    if (problem) {
+      setNudge({ what: problem, n: (nudge?.n ?? 0) + 1 })
+      const target = problem === 'duration' ? durationRef.current : problem === 'fps' ? fpsRef.current : null
+      if (target) {
+        target.focus()
+        target.select()
+      } else scopeRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
+      return
+    }
     onStart(shown, {
       slideshowOrder: order,
       slideshowAuto: auto,
@@ -104,7 +121,7 @@ export function SlideshowStartDialog({
       footer={
         <>
           <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
-          <ModalButton variant="primary" disabled={!canStart} onClick={start}>
+          <ModalButton variant="primary" muted={!canStart} onClick={start}>
             {t('slideshowStart.go', { n: shown.length })}
           </ModalButton>
         </>
@@ -121,6 +138,7 @@ export function SlideshowStartDialog({
         }}
       >
         <Group label={t('slideshowStart.scope')}>
+          <div ref={scopeRef} className="flex flex-col gap-1.5">
           {hasSelection && (
             <Radio checked={scope === 'selection'} onChange={() => setScope('selection')}>
               {t('practice.start.sourceSelection', { n: selectionCases.length })}
@@ -132,8 +150,14 @@ export function SlideshowStartDialog({
           <Radio checked={scope === 'all'} onChange={() => setScope('all')}>
             {t('practice.start.sourceAll', { n: allCases.length })}
           </Radio>
+          </div>
           {skipped > 0 && (
             <p className="text-text-muted text-xs leading-relaxed">{t('slideshowStart.skipped', { n: skipped })}</p>
+          )}
+          {shown.length === 0 && (
+            <FixHint show={shownProblem === 'scope'} n={nudge?.n}>
+              {t('slideshowStart.nothing')}
+            </FixHint>
           )}
         </Group>
 
@@ -162,14 +186,20 @@ export function SlideshowStartDialog({
             <input
               type="text"
               inputMode="numeric"
+              ref={durationRef}
               value={durationText}
               disabled={!auto}
               onChange={(e) => setDurationText(e.target.value.trim())}
               aria-invalid={auto && duration === null}
-              className={inputClass}
+              className={[inputClass, shownProblem === 'duration' ? 'outline-danger outline-2 outline' : ''].join(' ')}
             />
             {t('slideshowStart.seconds', { min: DURATION_RANGE.min, max: DURATION_RANGE.max })}
           </label>
+          {shownProblem === 'duration' && (
+            <FixHint show n={nudge?.n}>
+              {t('slideshowStart.fixDuration', { min: DURATION_RANGE.min, max: DURATION_RANGE.max })}
+            </FixHint>
+          )}
           <label className={['text-text flex cursor-pointer items-center gap-2', auto ? '' : 'opacity-50'].join(' ')}>
             <input type="checkbox" checked={timer} disabled={!auto} onChange={(e) => setTimer(e.target.checked)} />
             {t('slideshowStart.timer')}
@@ -232,11 +262,12 @@ export function SlideshowStartDialog({
               <input
                 type="text"
                 inputMode="numeric"
+                ref={fpsRef}
                 value={fpsText}
                 disabled={!cine}
                 onChange={(e) => setFpsText(e.target.value.trim())}
                 aria-invalid={cine && fps === null}
-                className={inputClass}
+                className={[inputClass, shownProblem === 'fps' ? 'outline-danger outline-2 outline' : ''].join(' ')}
               />
               {t('slideshowStart.fpsUnit', { min: CINE_FPS_RANGE.min, max: CINE_FPS_RANGE.max })}
             </label>
@@ -247,8 +278,14 @@ export function SlideshowStartDialog({
               {t('slideshowStart.bounce')}
             </Radio>
           </div>
+          {shownProblem === 'fps' && (
+            <FixHint show n={nudge?.n}>
+              {t('slideshowStart.fixFps', { min: CINE_FPS_RANGE.min, max: CINE_FPS_RANGE.max })}
+            </FixHint>
+          )}
           <div className="flex flex-col gap-1.5">
             <Radio
+              title={t('slideshowStart.onePassTitle')}
               checked={stackTiming === 'onePass'}
               disabled={hasStacks && timingOff}
               onChange={() => setStackTiming('onePass')}
@@ -256,6 +293,7 @@ export function SlideshowStartDialog({
               {t('slideshowStart.onePass')}
             </Radio>
             <Radio
+              title={t('slideshowStart.durationRulesTitle')}
               checked={stackTiming === 'duration'}
               disabled={hasStacks && timingOff}
               onChange={() => setStackTiming('duration')}
@@ -266,8 +304,23 @@ export function SlideshowStartDialog({
           {!hasStacks && <p className="text-text-muted text-xs">{t('slideshowStart.noStacks')}</p>}
         </Group>
 
-        {shown.length === 0 && <p className="text-text text-[13px]">{t('slideshowStart.nothing')}</p>}
       </div>
     </Modal>
+  )
+}
+
+/** Hinweis an der Stelle, die noch fehlt; rot erst nach einem Klick auf „Starten“. */
+function FixHint({ show, n, children }: { show: boolean; n?: number; children: React.ReactNode }) {
+  return (
+    <p
+      key={show ? n : 'idle'}
+      role={show ? 'alert' : undefined}
+      className={[
+        'text-[12px] leading-relaxed',
+        show ? 'text-danger animate-[required-nudge_0.35s_ease-out] font-medium' : 'text-text-muted',
+      ].join(' ')}
+    >
+      {children}
+    </p>
   )
 }
