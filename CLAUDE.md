@@ -467,6 +467,11 @@ Fälle als Präsentation ausgeben, vollständig client-side (etwa mit **PptxGenJ
 - **Vorlagen:** eigene Folienvorlagen nur eingeschränkt; schlichtes Standard-Design.
 - **Lizenz:** nur **eigene Fälle**. Paket-Fälle sind ausgenommen (AGB C9.1), außer ein Paket erlaubt die Nutzung in Vorträgen ausdrücklich — dann mit **Quellenangabe** (Paketname, Autor, Lizenz). Setzt eine entsprechende Angabe in `PackageMeta` voraus (vor dem Bauen klären). Private Felder und Lernstand gehen nie mit; ob der Export über `stripForSharing()` läuft, beim Bauen festlegen (eigene Präsentation, aber Weitergabe an Publikum).
 
+### 46. Schwarz als Markierungsfarbe — ❌ OFFEN (Backlog 2026-12-18)
+`AnnotationColor` additiv um `'black'` erweitern (wie Weiß #20, Blau #23; bestehende Markierungen unberührt), Eintrag in `ANNOTATION_COLORS`.
+- **Kontur hell statt dunkel:** Text-Markierungen haben eine dunkle Kontur (`TEXT_BACKDROP = 'outline'`); bei Schwarz braucht die Kontur eine **helle** Farbe, sonst ist die Markierung auf dunklem Bild unsichtbar. Dasselbe für die **Formen** (Pfeil, Kreis, Rechteck): sie haben heute keine Kontur — für Schwarz eine helle Kontur unter dem Strich ergänzen (Pfeilkopf-Marker eingeschlossen).
+- Mitziehen: Nummern-Abzeichen (`IndexBadge`, `contrastInk` → weiße Ziffer), Farbpunkt in der Werkzeugleiste mit sichtbarem Rand im Dunkelmodus, Schrift in Seitenpanel/Liste über `useReadableText()` (Schwarz auf dunklem Panel aufhellen), Regler-Marken bei Stapeln, Sprachschlüssel `annotation.color.black`.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
