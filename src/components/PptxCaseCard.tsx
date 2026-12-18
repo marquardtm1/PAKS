@@ -2,6 +2,8 @@ import { useT } from '@/i18n/useT'
 import type { CaseDraft } from '@/lib/pptx/toCases'
 import type { Thumb } from '@/lib/pptx/thumbs'
 import { thumbKey } from '@/lib/pptx/thumbs'
+import type { CropRect } from '@/lib/stack/crop'
+import { CroppedThumb } from './PptxCaseDetail'
 
 /**
  * Ein künftiger Fall in der Vorschau des PowerPoint-Imports (#44): Auswahl,
@@ -17,6 +19,7 @@ export function PptxCaseCard({
   allowed,
   imageOn,
   thumbs,
+  crops,
   notesFieldId,
   pairs,
   onSelect,
@@ -32,6 +35,7 @@ export function PptxCaseCard({
   allowed: boolean
   imageOn: (key: string, path: string) => boolean
   thumbs: Record<string, Thumb>
+  crops: Record<string, CropRect>
   notesFieldId: string | null
   /** Folienpaare: erste Folie als Frage kennzeichnen. */
   pairs: boolean
@@ -139,11 +143,7 @@ export function PptxCaseCard({
                   on ? 'border-border' : 'border-danger border-dashed',
                 ].join(' ')}
               >
-                {th ? (
-                  <img src={th.url} alt="" className={['h-16 w-auto', on ? '' : 'opacity-30'].join(' ')} />
-                ) : (
-                  <span className="text-text-muted px-2 text-[11px]">…</span>
-                )}
+                <CroppedThumb thumb={th} crop={crops[im.key]} dim={!on} />
                 {!on && <span className="text-danger absolute inset-0 flex items-center justify-center text-xl">✕</span>}
               </button>
             )

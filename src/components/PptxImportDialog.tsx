@@ -23,7 +23,7 @@ import {
   isImageOn,
   type TextOnlyMode,
 } from '@/lib/pptx/selection'
-import { imageBlob, makeThumbs, type Thumb } from '@/lib/pptx/thumbs'
+import { imageBlob, makeThumbs, thumbKey, type Thumb } from '@/lib/pptx/thumbs'
 import { canvasToBlob, needsRender, renderImage } from '@/lib/pptx/render'
 import { PPTX_MAX_BYTES, PPTX_WARN_BYTES } from '@/lib/pptx/limits'
 import { useT, useLocale } from '@/i18n/useT'
@@ -33,6 +33,8 @@ import { useDraftDirty } from '@/hooks/useDraftDirty'
 import { Modal, ModalButton } from './Modal'
 import { RequiredCheckbox } from './RequiredCheckbox'
 import { PptxCaseCard } from './PptxCaseCard'
+import { PptxCaseDetail } from './PptxCaseDetail'
+import type { CropRect } from '@/lib/stack/crop'
 import type { NewCaseInput } from './CaseFormModal'
 
 type LoadState =
@@ -151,6 +153,9 @@ export function PptxImportDialog({
   const [caseOverrides, setCaseOverrides] = useState<Record<string, boolean>>({})
   const [imageOverrides, setImageOverrides] = useState<Record<string, boolean>>({})
   const [titles, setTitles] = useState<Record<string, string>>({})
+  /** Eigener Zuschnitt je Bild („Folie:Index“), Anteile des gezeigten Bildes. */
+  const [crops, setCrops] = useState<Record<string, CropRect>>({})
+  const [detailKey, setDetailKey] = useState<string | null>(null)
 
   const changeMode = (m: GroupMode) => {
     setMode(m)
@@ -211,8 +216,9 @@ export function PptxImportDialog({
       const bytes = mediaRef.current.get(im.image.path)
       if (!bytes) continue
       const original = imageBlob(bytes, im.image.mime)
-      const blob = needsRender(im.image)
-        ? await canvasToBlob((await renderImage(original, im.image)).canvas, 'image/png')
+      const userCrop = crops[im.key]
+      const blob = needsRender(im.image, userCrop)
+        ? await canvasToBlob((await renderImage(original, im.image, { userCrop })).canvas, 'image/png')
         : original
       const stored = await mediaService.put(blob)
       if (hashes.has(stored.hash)) continue
@@ -257,7 +263,17 @@ export function PptxImportDialog({
     }
   }
 
-  const dirty = useDraftDirty({ mode, joins, choice, textOnly, groupValues, fileTag, caseOverrides, imageOverrides, titles })
+  const dirty = useDraftDirty({ mode, joins, choice, textOnly, groupValues, fileTag, caseOverrides, imageOverrides, titles, crops })
+
+  // Bilder gleicher Größe (nach Zuschnitt aus PowerPoint und Drehung), für
+  // „Für alle Bilder dieser Größe“: PACS-Beschriftungen stehen meist gleich.
+  const allImages = useMemo(() => drafts.flatMap((d) => d.images), [drafts])
+  const sizeOf = (im: { image: Parameters<typeof thumbKey>[0] }) => {
+    const th = thumbs[thumbKey(im.image)]
+    return th ? `${th.width}x${th.height}` : null
+  }
+  const sameSizeImages = (size: string | null) => (size ? allImages.filter((x) => sizeOf(x) === size) : [])
+  const detail = detailKey ? drafts.find((d) => d.key === detailKey) : undefined
   const fields = orderedFields(fieldDefs)
   const fieldName = (id: string | null) => fields.find((f) => f.id === id)?.name ?? ''
   const questionDef = fields.find((f) => f.id === choice.questionField)
@@ -331,7 +347,33 @@ export function PptxImportDialog({
           </p>
         )}
 
-        {deck && (
+        {deck && detail && (
+          <PptxCaseDetail
+            draft={detail}
+            title={titles[detail.key] ?? detail.title}
+            fieldDefs={fieldDefs}
+            notesFieldId={choice.notesField}
+            thumbs={thumbs}
+            media={mediaRef.current}
+            crops={crops}
+            sameSizeCount={(im) => sameSizeImages(sizeOf(im)).length}
+            imageOn={(key, path) => isImageOn(key, path, imageOverrides, frequent)}
+            onTitle={(v) => setTitles({ ...titles, [detail.key]: v })}
+            onToggleImage={(key, on) => setImageOverrides({ ...imageOverrides, [key]: on })}
+            onCrop={(im, rect, all) => {
+              const targets = all ? sameSizeImages(sizeOf(im)) : [im]
+              const next = { ...crops }
+              for (const x of targets) {
+                if (rect) next[x.key] = rect
+                else delete next[x.key]
+              }
+              setCrops(next)
+            }}
+            onBack={() => setDetailKey(null)}
+          />
+        )}
+
+        {deck && !detail && (
           <>
             <div className="text-[13px] leading-relaxed">
               <p className="text-text">
@@ -493,11 +535,13 @@ export function PptxImportDialog({
                       allowed={draftAllowed(d, textOnly)}
                       imageOn={(key, path) => isImageOn(key, path, imageOverrides, frequent)}
                       thumbs={thumbs}
+                      crops={crops}
                       notesFieldId={choice.notesField}
                       pairs={mode === 'pairs'}
                       onSelect={(on) => setCaseOverrides({ ...caseOverrides, [d.key]: on })}
                       onTitle={(v) => setTitles({ ...titles, [d.key]: v })}
                       onToggleImage={(key, on) => setImageOverrides({ ...imageOverrides, [key]: on })}
+                      onDetails={() => setDetailKey(d.key)}
                       onSplitAfter={(n) => {
                         const i = slides.findIndex((s) => s.number === n)
                         if (i >= 0) setJoin(i, false)
