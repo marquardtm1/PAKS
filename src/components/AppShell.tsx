@@ -14,6 +14,7 @@ import { StartupStorageDialog } from './StartupStorageDialog'
 import { AccountStartDialog } from './AccountStartDialog'
 import { AnonymizationDialog } from './AnonymizationDialog'
 import { ConflictDialog } from './ConflictDialog'
+import { BackupChoiceHost } from './BackupChoiceHost'
 // Hinweis: Der Datenschutz-Erststart-Hinweis ist jetzt in den StartupStorageDialog
 // gefaltet (ein kombinierter Dialog), kein separates Banner mehr.
 import { Sidebar } from './Sidebar'
@@ -929,6 +930,7 @@ export function AppShell() {
       {conflict && (
         <ConflictDialog conflict={conflict} onResolve={resolveConflict} />
       )}
+      <BackupChoiceHost />
 
       {/* Start-Dialog (Weg B nicht verbunden): Willkommen (frisch) bzw. Warnung
           (echte Daten nur im Browser). Entscheidet/zeigt sich selbst. */}

@@ -232,6 +232,11 @@ interface StoreValue {
    * verbundenen Sync-Ordner angekommen ist.
    */
   flushToFolder: () => Promise<boolean>
+  /**
+   * Wann der Browser-Stand zuletzt geändert wurde (ISO; null = unbekannt) —
+   * für Auswahl-Dialoge, die zwei Stände gegenüberstellen.
+   */
+  localChangedAt: () => string | null
 }
 
 /** Optionen einer Datenänderung. */
@@ -398,6 +403,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Debounced Persistenz: schnelle aufeinanderfolgende Änderungen werden zu
   // einem Schreibvorgang zusammengefasst.
+  const localChangedAt = useCallback(() => localSavedAtRef.current, [])
+
   const schedulePersist = useCallback((next: Snapshot) => {
     // Jede Änderung markiert „lokal zuletzt geändert" — Vergleichszeit gegen die
     // Datei-savedAt im Konflikt-Dialog.
@@ -1013,6 +1020,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         syncDir,
         checkExternalChanges,
         flushToFolder,
+        localChangedAt,
       }}
     >
       {children}
