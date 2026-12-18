@@ -49,6 +49,8 @@ export interface SlideshowViewerOptions {
   answerExtra?: React.ReactNode
   /** Stapel als Film: an/aus, Geschwindigkeit, Art; läuft nur, solange nicht angehalten. */
   cine?: { on: boolean; fps: number; mode: CineMode; running: boolean }
+  /** Bedienelemente ausgeblendet (Maus still): Serienleiste und Stapel-Werkzeuge mit. */
+  controlsHidden?: boolean
 }
 
 export function CaseViewer({
@@ -323,11 +325,20 @@ export function CaseViewer({
             items={c.items}
             active={series}
             onSelect={goSeries}
-            className="absolute top-3 bottom-3 left-3 z-10 w-[5rem]"
+            className={[
+              'absolute top-3 bottom-3 left-3 z-10 w-[5rem] transition-opacity duration-300',
+              slideshow?.controlsHidden ? 'pointer-events-none opacity-0' : '',
+            ].join(' ')}
           />
         )}
         {(itemIsStack || slideshow?.wheelToggle) && (
-          <div className="absolute top-3 right-3 z-10">
+          <div
+            data-keep-controls
+            className={[
+              'absolute top-3 right-3 z-10 transition-opacity duration-300',
+              slideshow?.controlsHidden ? 'pointer-events-none opacity-0' : '',
+            ].join(' ')}
+          >
             <StackTools
               tool={itemIsStack ? stackTool : undefined}
               onTool={setStackTool}

@@ -9,6 +9,7 @@ import { CaseViewer, type SlideshowViewerOptions } from './CaseViewer'
 import { PanelIcon } from './CaseSidePanel'
 import { type MediaStageHandle } from './MediaStage'
 import { SurfaceThemeContext } from '@/hooks/useReadableText'
+import { useIdleHide } from '@/hooks/useIdleHide'
 import { buildOrder, firstShowableSeries } from '@/lib/slideshow/cases'
 import { initialShow, planCase, showReducer, type CasePlan } from '@/lib/slideshow/timeline'
 import { formatRemaining, progressView, segmentAt } from '@/lib/slideshow/progress'
@@ -28,7 +29,11 @@ const TICK_MS = 100
  * Tasten: Leertaste Pause/Weiter · Enter aufdecken · ← / → Fall (hebt eine
  * Pause auf) · ↑/↓ Pos1/Ende Schichten · Bild↑/↓ Serie · Rad: mit „Stapel
  * durchblättern“ (S) Schichten, sonst Fall · C Film an/aus · + / −
- * Geschwindigkeit · I Infos · Strg+Rad Zoom · B/V Werkzeug · Esc beenden.
+ * Geschwindigkeit · I Infos · F Vollbild · Strg+Rad Zoom · B/V Werkzeug ·
+ * Esc beenden und Vollbild verlassen (fängt der Browser das Esc ab und
+ * verlässt nur das Vollbild, beendet ein zweites Esc).
+ * Vollbild beim Start; Bedienelemente und Mauszeiger blenden sich nach
+ * kurzer Zeit ohne Maus aus (bei „Restzeit zeigen“ bleibt unten eine Linie).
  * Wer selbst eingreift (Blättern, Rad, Zoom, Verschieben, Serienwechsel),
  * hält Timer und Film gemeinsam an.
  */
@@ -89,6 +94,30 @@ function SlideshowView({
     () => planCase(cfg, { videoMs: videoMs[pos] ?? 0, stackPassMs }),
     [cfg, videoMs, pos, stackPassMs],
   )
+  // Bedienelemente ausblenden, solange es läuft (pausiert/Ende: sichtbar).
+  const controlsHidden = useIdleHide(!state.paused && !state.finished)
+
+  // Vollbild beim Start (der Klick bzw. Enter im Start-Dialog erlaubt es),
+  // beim Beenden wieder verlassen — außer, es war schon vor der Diashow an.
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onChange)
+    const wasFullscreen = !!document.fullscreenElement
+    if (!wasFullscreen) {
+      // Browser lehnt ab (z. B. ohne Benutzergeste): ohne Vollbild weiter.
+      void document.documentElement.requestFullscreen?.().catch(() => {})
+    }
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (!wasFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    }
+  }, [])
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void document.documentElement.requestFullscreen?.().catch(() => {})
+  }, [])
+
   // Anhalten ergibt nur Sinn, wenn etwas läuft: Timer oder Film.
   const canPause = auto || filmHere
   const view = progressView(state, plan, auto)
@@ -181,6 +210,9 @@ function SlideshowView({
       } else if ((e.key === '+' || e.key === '-' || e.key === '=') && anyStack) {
         e.preventDefault()
         changeFps(e.key === '-' ? -1 : 1)
+      } else if (key === 'f') {
+        e.preventDefault()
+        toggleFullscreen()
       } else if (key === 'i') {
         e.preventDefault()
         setPanelOpen((v) => !v)
@@ -188,7 +220,7 @@ function SlideshowView({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [state.finished, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps])
+  }, [state.finished, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps, toggleFullscreen])
 
   // Strg/Cmd+Rad zoomt ins Bild (wie in der Übung) und zählt als Eingreifen.
   useEffect(() => {
@@ -213,6 +245,7 @@ function SlideshowView({
       onInteract: interact,
       onVideoMs: (ms) => setVideoMs((m) => (m[pos] === ms ? m : { ...m, [pos]: ms })),
       cine: { on: cineOn, fps, mode: cfg.slideshowCineMode, running: !state.paused },
+      controlsHidden,
       // Kategorien erst nach dem Aufdecken, vor den Feldern.
       answerExtra:
         chips.length > 0 ? (
@@ -223,7 +256,7 @@ function SlideshowView({
           </div>
         ) : undefined,
     }
-  }, [c, tagGroups, stackScroll, anyStack, toggleStackScroll, interact, pos, cineOn, fps, cfg, state.paused])
+  }, [c, tagGroups, stackScroll, anyStack, toggleStackScroll, interact, pos, cineOn, fps, cfg, state.paused, controlsHidden])
 
   if (state.finished || !c) {
     return (
@@ -247,10 +280,15 @@ function SlideshowView({
     )
   }
 
+  const fade = ['transition-opacity duration-300', controlsHidden ? 'pointer-events-none opacity-0' : ''].join(' ')
+
   return (
-    <div ref={rootRef} className="theme-dark fixed inset-0 z-50 flex flex-col bg-black">
-      {/* Kopfzeile */}
-      <div className="flex shrink-0 items-center gap-3 px-5 py-3.5">
+    <div
+      ref={rootRef}
+      className={['theme-dark fixed inset-0 z-50 flex flex-col bg-black', controlsHidden ? 'cursor-none' : ''].join(' ')}
+    >
+      {/* Kopfzeile (blendet sich aus; Platz bleibt, damit das Bild nicht springt) */}
+      <div data-keep-controls className={['flex shrink-0 items-center gap-3 px-5 py-3.5', fade].join(' ')}>
         <span className="text-text-muted text-xs tabular-nums">
           {t('slideshow.position', { pos: pos + 1, total: n })}
         </span>
@@ -285,6 +323,13 @@ function SlideshowView({
               {t('viewer.panel')}
             </span>
           </HeaderButton>
+          <HeaderButton
+            onClick={toggleFullscreen}
+            pressed={isFullscreen}
+            title={isFullscreen ? t('slideshow.fullscreenExitTitle') : t('slideshow.fullscreenTitle')}
+          >
+            {t('slideshow.fullscreen')}
+          </HeaderButton>
           <HeaderButton onClick={onClose} title={t('slideshow.closeTitle')}>
             {t('slideshow.end')}
           </HeaderButton>
@@ -306,7 +351,7 @@ function SlideshowView({
 
       {/* Fußleiste mit fester Höhe: Aufdecken bzw. „Pausiert“, darunter Pause/Weiter,
           Fortschritt über die ganze Show und Restzeit. */}
-      <div className="flex h-[88px] shrink-0 flex-col justify-end gap-2.5 px-5 pb-4">
+      <div data-keep-controls className={['flex h-[88px] shrink-0 flex-col justify-end gap-2.5 px-5 pb-4', fade].join(' ')}>
         <div className="flex h-8 items-center justify-center gap-3">
           {state.paused ? (
             <span className="text-text text-[13px]">{t('slideshow.paused')}</span>
@@ -346,6 +391,15 @@ function SlideshowView({
           )}
         </div>
       </div>
+      {/* Ausgeblendet: bei „Restzeit zeigen“ bleibt unten eine dünne Linie. */}
+      {controlsHidden && auto && cfg.slideshowTimer && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5">
+          <div
+            className="bg-accent h-full transition-[width] duration-100 ease-linear"
+            style={{ width: `${((pos + (view.fill ?? 1)) / n) * 100}%` }}
+          />
+        </div>
+      )}
     </div>
   )
 }
