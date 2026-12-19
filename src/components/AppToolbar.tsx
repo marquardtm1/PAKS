@@ -17,6 +17,7 @@ import { LockBadge } from './PlanLock'
 import { MenuButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
 import {
   DuplicateIcon,
+  PresentationIcon,
   GearIcon,
   ImportIcon,
   InboxIcon,
@@ -54,6 +55,10 @@ export interface AppToolbarProps {
   inboxCount: number | null
   onOpenInbox: () => void
   onFindDuplicates: () => void
+  /** Als PowerPoint exportieren (#45). */
+  onExportPptx: () => void
+  /** Darf der Tarif exportieren? (Sonst Schloss am Eintrag.) */
+  canExportPptx: boolean
   onPractice: () => void
   /** Heute fällig / neu im aktuellen Set; null = ohne Wiederholungsplan (Tarif). */
   practiceCounts: { due: number; fresh: number } | null
@@ -232,6 +237,14 @@ export function AppToolbar(props: AppToolbarProps) {
     label: t('sidebar.duplicates'),
     icon: <DuplicateIcon size={15} />,
     onSelect: props.onFindDuplicates,
+  })
+  caseItems.push({
+    kind: 'item',
+    id: 'pptx-export',
+    label: t('pptxExport.menu'),
+    icon: <PresentationIcon size={15} />,
+    badge: props.canExportPptx ? undefined : <LockBadge feature="pptxExport" />,
+    onSelect: props.onExportPptx,
   })
 
   const packageItems: MenuEntry[] = [

@@ -1235,4 +1235,8 @@ export const en: Record<MessageKey, string | null> = {
   'pptxExport.missing': null,
   'pptxExport.saved': null,
   'pptxExport.failed': null,
+  'plan.feature.pptxExport': null,
+  'pptxExport.menu': null,
+  'pptxExport.lightbox': null,
+  'pptxExport.lightboxTitle': null,
 }

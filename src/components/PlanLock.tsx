@@ -18,6 +18,7 @@ const FEATURE_NAME: Record<Feature, MessageKey> = {
   scheduledPractice: 'plan.feature.scheduledPractice',
   packageCreate: 'plan.feature.packageCreate',
   packageInstall: 'plan.feature.packageInstall',
+  pptxExport: 'plan.feature.pptxExport',
 }
 
 const TIER_NAME: Record<PlanTierKey, MessageKey> = {

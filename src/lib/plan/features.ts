@@ -21,7 +21,8 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 // Bewusst NIE gesperrt (Datensicherheit): Sicherung speichern/laden,
 // Sync-Ordner, Löschen, Rückgängig. Frei auch ohne Konto: freies Üben,
 // Diashow. Ab Gratis (Entscheidung 2026-12-16): eigene Felder, Markierungen,
-// Pakete installieren.
+// Pakete installieren. PowerPoint-Export (#45) ganz Plus, auch für einen
+// einzelnen Fall (Entscheidung 2026-12-19).
 
 /** Rang ohne Konto: nur ansehen. */
 export const GUEST_RANK = -1
@@ -47,12 +48,15 @@ export type Feature =
   | 'packageCreate'
   /** Pakete installieren, aktualisieren, Gelöschte wiederherstellen; Deinstallieren ist frei. */
   | 'packageInstall'
+  /** Fälle als PowerPoint-Präsentation exportieren (#45). */
+  | 'pptxExport'
 
 export const FEATURE_MIN_RANK: Record<Feature, number> = {
   inbox: 2,
   scheduledPractice: 2,
   packageCreate: 2,
   packageInstall: FREE_RANK,
+  pptxExport: 2,
 }
 
 /**

@@ -38,6 +38,7 @@ import type { TextEdit, TextEditing, ToolKind } from './AnnotationLayer'
 import { uid } from '@/lib/id'
 import { MediaStage, type MediaStageHandle } from './MediaStage'
 import { TagChip } from './TagChip'
+import { PresentationIcon } from './toolbar/icons'
 import { SurfaceThemeContext, useReadableText } from '@/hooks/useReadableText'
 
 /** Eintrag der Liste „Markierungen“: Form, Schicht, Index (wie das Bild-Badge). */
@@ -87,6 +88,7 @@ function LightboxView({
   onIndexChange,
   onEdit,
   onDelete,
+  onExportPptx,
   onAnnotationsChange,
   onUndo,
   canUndo,
@@ -108,6 +110,8 @@ function LightboxView({
   onIndexChange: (i: number) => void
   onEdit: (c: Case) => void
   onDelete: (id: string) => void
+  /** Als PowerPoint exportieren (#45); fehlt = kein Knopf (z. B. in der Übung). */
+  onExportPptx?: (c: Case) => void
   /** Annotationen eines Frames (Serie + Schicht) persistieren (über updateCase → Dual-Write/Undo). */
   onAnnotationsChange: (id: string, frame: FrameRef, annotations: Annotation[]) => void
   /** „Stapel durchblättern“: Mausrad blättert bei Stapeln die Schichten. */
@@ -904,6 +908,18 @@ function LightboxView({
           >
             {t('viewer.edit')}
           </button>
+          {onExportPptx && (
+            <button
+              type="button"
+              onClick={() => onExportPptx(c)}
+              title={t('pptxExport.lightboxTitle')}
+              aria-label={t('pptxExport.lightboxTitle')}
+              className="bg-surface-2 border-border text-text hover:border-accent flex shrink-0 items-center gap-1.5 rounded-[var(--radius-card)] border px-2.5 py-1.5 text-[13px] transition-colors"
+            >
+              <PresentationIcon size={15} />
+              <span className="hidden sm:inline">{t('pptxExport.lightbox')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

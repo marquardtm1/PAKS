@@ -24,6 +24,7 @@ import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
 import { SlideshowStartDialog } from './SlideshowStartDialog'
+import { PptxExportDialog } from './PptxExportDialog'
 import type { SlideshowSettings } from '@/lib/slideshow/settings'
 import { PracticeSession } from './PracticeSession'
 import { PackageCreateDialog } from './PackageCreateDialog'
@@ -76,6 +77,7 @@ export function AppShell() {
   const gate = useFeatureGate()
   const canSchedule = useCan('scheduledPractice')
   const canCreatePackage = useCan('packageCreate')
+  const canExportPptx = useCan('pptxExport')
   const caseLimit = useCaseLimit()
   const {
     status,
@@ -140,6 +142,8 @@ export function AppShell() {
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
   const [packageCreateOpen, setPackageCreateOpen] = useState(false)
+  // PowerPoint-Export (#45): offen, optional mit einem Fall aus der Großansicht.
+  const [pptxExport, setPptxExport] = useState<{ single?: Case } | null>(null)
   const [packageInstall, setPackageInstall] = useState<PackageInstallIntent | null>(null)
   // Neuer Fall wartet auf das Anonymisierungs-Häkchen (withAddCase).
   const [pendingAdd, setPendingAdd] = useState<(() => void) | null>(null)
@@ -260,7 +264,7 @@ export function AppShell() {
     viewerIndex !== null || addOpen || editCase !== null ||
     settingsOpen || importOpen || stackSource !== null || duplicatesOpen || conflict !== null ||
     slideshowCases !== null || slideshowSetupOpen || practiceSetupOpen || practiceRun !== null ||
-    packageCreateOpen || packageInstall !== null
+    packageCreateOpen || packageInstall !== null || pptxExport !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -623,6 +627,10 @@ export function AppShell() {
         inboxCount={inbox.active ? inbox.count : null}
         onOpenInbox={inbox.open}
         onFindDuplicates={() => setDuplicatesOpen(true)}
+        onExportPptx={() => {
+          if (gate('pptxExport')) setPptxExport({})
+        }}
+        canExportPptx={canExportPptx}
         onPractice={() => setPracticeSetupOpen(true)}
         practiceCounts={practiceCounts}
         onSlideshow={openSlideshow}
@@ -730,6 +738,9 @@ export function AppShell() {
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
           onDelete={deleteCase}
+          onExportPptx={(c) => {
+            if (gate('pptxExport')) setPptxExport({ single: c })
+          }}
           onAnnotationsChange={(id, frame, annotations) =>
             updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
           }
@@ -759,6 +770,22 @@ export function AppShell() {
             notify(text, 'success')
           }}
           onClose={() => setPackageCreateOpen(false)}
+        />
+      )}
+
+      {pptxExport && (
+        <PptxExportDialog
+          snapshot={snapshot}
+          singleCase={pptxExport.single}
+          viewCases={visibleCases}
+          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
+          onRemember={(chosen) => updateSettings(chosen)}
+          onDone={(text) => {
+            setPptxExport(null)
+            notify(text, 'success')
+          }}
+          onClose={() => setPptxExport(null)}
         />
       )}
 

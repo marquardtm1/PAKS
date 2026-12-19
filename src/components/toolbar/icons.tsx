@@ -76,6 +76,15 @@ export function DuplicateIcon(p: P) {
   )
 }
 
+export function PresentationIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <path d="M12 16v4M8 20h8" />
+    </Svg>
+  )
+}
+
 export function UndoIcon(p: P) {
   return (
     <Svg {...p}>

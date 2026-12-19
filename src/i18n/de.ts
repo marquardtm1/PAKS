@@ -1296,6 +1296,10 @@ export const de = {
   'pptxExport.missing': '{n} Bild(er) wurden nicht gefunden und fehlen in der Präsentation. Trotzdem speichern?',
   'pptxExport.saved': 'Präsentation mit {n} Folien gespeichert.',
   'pptxExport.failed': 'Die Präsentation konnte nicht erstellt werden: {error}',
+  'plan.feature.pptxExport': 'Als PowerPoint exportieren',
+  'pptxExport.menu': 'Als PowerPoint exportieren …',
+  'pptxExport.lightbox': 'PowerPoint',
+  'pptxExport.lightboxTitle': 'Diesen Fall als PowerPoint exportieren',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de
