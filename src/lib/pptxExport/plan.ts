@@ -580,3 +580,19 @@ function dedupeWarnings(list: PlanWarning[]): PlanWarning[] {
   })
 }
 
+
+/** Hinweis ab dieser geschätzten Dateigröße; ab SIZE_MAX_BYTES wird abgelehnt (alles liegt im Arbeitsspeicher). */
+export const SIZE_HINT_BYTES = 300 * 1024 * 1024
+export const SIZE_MAX_BYTES = 1.5 * 1024 * 1024 * 1024
+
+/** Alle Dateien, die die Präsentation enthält (je einmal). */
+export function planMedia(plan: ExportPlan): string[] {
+  const out = new Set<string>()
+  for (const s of plan.slides) {
+    for (const p of s.pictures) {
+      if (p.image) out.add(p.image)
+      if (p.video) out.add(p.video)
+    }
+  }
+  return [...out]
+}

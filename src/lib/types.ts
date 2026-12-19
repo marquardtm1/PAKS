@@ -1,4 +1,5 @@
 import type { SlideshowOrderMode, SlideshowSettings } from '@/lib/slideshow/settings'
+import type { PptxExportSettings } from '@/lib/pptxExport/settings'
 /**
  * Domänen-Datenmodell von PAKS.
  *
@@ -384,7 +385,7 @@ export type SortDir = 'asc' | 'desc'
 export type SlideshowOrder = SlideshowOrderMode
 
 /** App-Einstellungen (klein; landen mit im Snapshot). */
-export interface Settings extends SlideshowSettings {
+export interface Settings extends SlideshowSettings, PptxExportSettings {
   /** Datenschutz-/USB-Warnhinweis vom Nutzer bestätigt. */
   disclaimerAccepted: boolean
   /**

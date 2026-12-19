@@ -30,6 +30,7 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@/i18n/translate'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 import { boxConfigOf, migrateLearning, validBoxDays } from '@/lib/practice/leitner'
 import { DEFAULT_SLIDESHOW_SETTINGS, normalizeSlideshowSettings } from '@/lib/slideshow/settings'
+import { DEFAULT_PPTX_EXPORT_SETTINGS, normalizePptxExportSettings } from '@/lib/pptxExport/settings'
 
 /**
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
@@ -85,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sortDir: 'desc',
   searchCaseSensitive: false,
   ...DEFAULT_SLIDESHOW_SETTINGS,
+  ...DEFAULT_PPTX_EXPORT_SETTINGS,
   practiceBoxDays: [1, 2, 4, 8, 16],
   practiceOnFail: 'first',
   practiceOrder: 'mixed',
@@ -278,6 +280,7 @@ export function normalizeSettings(raw: unknown): Settings {
     practiceRepeat: isPracticeRepeat(raw.practiceRepeat) ? raw.practiceRepeat : DEFAULT_SETTINGS.practiceRepeat,
     practiceRepeatTimes: intIn(raw.practiceRepeatTimes, 2, 9, DEFAULT_SETTINGS.practiceRepeatTimes),
     ...normalizeSlideshowSettings(raw),
+    ...normalizePptxExportSettings(raw),
   }
 }
 

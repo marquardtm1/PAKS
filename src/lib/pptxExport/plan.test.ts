@@ -10,6 +10,7 @@ import {
   fitText,
   framesOf,
   gridBoxes,
+  planMedia,
   type Para,
   type PlanContext,
   type PlanOptions,
@@ -250,6 +251,11 @@ describe('Folienplan', () => {
     expect(warnings).toEqual([{ kind: 'video-not-embeddable', caseId: v.id, title: 'V' }])
     const off = buildPlan([ec(v)], options({ videos: false }), ctx)
     expect(off.slides[0].pictures[0].kind).toBe('image')
+  })
+
+  it('nennt jede Datei der Präsentation einmal', () => {
+    const plan = buildPlan([ec(c)], options({ layout: 'quiz' }), ctx)
+    expect(planMedia(plan).sort()).toEqual(['hash-a', 'hash-b'])
   })
 
   it('Titelfolie', () => {
