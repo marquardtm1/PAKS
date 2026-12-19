@@ -3,7 +3,7 @@ import type { Annotation, AnnotationColor } from '@/lib/types'
 import { uid } from '@/lib/id'
 import { useT } from '@/i18n/useT'
 import {
-  annotationAnchor,
+  badgeCenter,
   buildAnnotation,
   clamp01,
   arrowHeadPoints,
@@ -768,21 +768,8 @@ function IndexBadge({
   fontSize: number
   n: number
 }) {
-  const anchor = annotationAnchor(ann)
-  let cx = anchor.x * w
-  let cy = anchor.y * h
-  if (ann.type === 'arrow') {
-    // Vom Pfeilkopf weg, entlang des Schafts nach außen versetzen.
-    const dx = (ann.x1 - ann.x2) * w
-    const dy = (ann.y1 - ann.y2) * h
-    const len = Math.hypot(dx, dy) || 1
-    cx += (dx / len) * r * 1.6
-    cy += (dy / len) * r * 1.6
-  } else if (ann.type !== 'text') {
-    // Obere rechte Ecke nach außen (rechts/oben).
-    cx += r
-    cy -= r
-  }
+  // Vom Pfeilkopf weg bzw. aus der oberen rechten Ecke heraus.
+  const { x: cx, y: cy } = badgeCenter(ann, w, h, r)
   return (
     <g style={{ pointerEvents: 'none' }}>
       <circle

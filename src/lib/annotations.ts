@@ -198,6 +198,28 @@ export function arrowHeadPoints(x1: number, y1: number, x2: number, y2: number, 
   return [tip, [bx - uy * 2 * sw, by + ux * 2 * sw], [bx + uy * 2 * sw, by - ux * 2 * sw]]
 }
 
+/**
+ * Mitte des Nummern-Abzeichens in Bild-Einheiten (w × h), Radius r: am Anker
+ * der Markierung, beim Pfeil entlang des Schafts vom Kopf weg, bei Kreis und
+ * Rechteck nach rechts oben aus der Ecke heraus.
+ */
+export function badgeCenter(ann: Annotation, w: number, h: number, r: number): { x: number; y: number } {
+  const anchor = annotationAnchor(ann)
+  let cx = anchor.x * w
+  let cy = anchor.y * h
+  if (ann.type === 'arrow') {
+    const dx = (ann.x1 - ann.x2) * w
+    const dy = (ann.y1 - ann.y2) * h
+    const len = Math.hypot(dx, dy) || 1
+    cx += (dx / len) * r * 1.6
+    cy += (dy / len) * r * 1.6
+  } else if (ann.type !== 'text') {
+    cx += r
+    cy -= r
+  }
+  return { x: cx, y: cy }
+}
+
 /** Lesbare Schriftfarbe AUF der Annotationsfarbe (für die Badge-Ziffer). */
 export function contrastInk(c: AnnotationColor): string {
   return c === 'white' || c === 'yellow' ? '#0d1117' : '#ffffff'
