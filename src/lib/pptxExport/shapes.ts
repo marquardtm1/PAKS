@@ -7,12 +7,14 @@
  * Bezug: 1920 px auf 13,333 Zoll = 144 px je Zoll, also 1 px = 0,5 pt.
  * Text-Markierungen wachsen mit dem Bild (Anteil der langen Bildkante).
  *
- * Ohne Kontur (Entscheidung Nutzer 2026-12-19): ein Schein ohne Versatz
- * wirkte in PowerPoint wie ein Schatten. Eingebrannt bleibt die Kontur wie
- * in PAKS (burn.ts).
+ * Formen ohne Kontur (Entscheidung Nutzer 2026-12-19): ein Schein ohne
+ * Versatz wirkte in PowerPoint wie ein Schatten. Text behält eine echte
+ * Schriftkontur (dünn, dunkel; bei Schwarz hell), damit er lesbar bleibt.
+ * Eingebrannt bleibt die Kontur wie in PAKS (burn.ts).
  */
 import type { Annotation } from '@/lib/types'
 import {
+  CONTOUR_PX,
   badgeCenter,
   colorHex,
   computeAnnotationIndices,
@@ -54,6 +56,8 @@ export type ShapeSpec =
       text: string
       fontPt: number
       color: string
+      outlineColor: string
+      outlinePt: number
     }
   | { kind: 'badge'; x: number; y: number; d: number; fill: string; ink: string; edge: string; n: number; fontPt: number }
 
@@ -118,6 +122,8 @@ export function annotationShapes(annotations: Annotation[], box: Box, naturalW: 
         text,
         fontPt,
         color: hex,
+        outlineColor: a.color === 'black' ? '#FFFFFF' : '#000000',
+        outlinePt: 2 * CONTOUR_PX * PT_PER_SCREEN_PX,
       })
     }
   }

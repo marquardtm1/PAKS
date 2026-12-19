@@ -37,6 +37,11 @@ describe('Markierungen als PowerPoint-Formen', () => {
     expect(shapes[0]).toMatchObject({ kind: 'text', text: 'Nekrose', x: 1, y: 1 })
     if (shapes[0].kind !== 'text') throw new Error()
     expect(shapes[0].fontPt).toBeCloseTo(28.8, 1)
+    // Text behält eine dünne Schriftkontur: dunkel, bei Schwarz hell.
+    expect(shapes[0]).toMatchObject({ outlineColor: '#000000' })
+    expect(shapes[0].outlinePt).toBeCloseTo(0.75, 2)
+    const black = annotationShapes([{ ...t, color: 'black' }], box, 800, 400)[0]
+    expect(black).toMatchObject({ outlineColor: '#FFFFFF' })
   })
 
   it('Nummern nur bei mehreren gleichen beschrifteten Formen', () => {

@@ -357,6 +357,7 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, s: ShapeSpec) {
       fontSize: s.fontPt,
       bold: true,
       color: hex6(s.color),
+      outline: { color: hex6(s.outlineColor), size: s.outlinePt },
       margin: 0,
       valign: 'top',
       wrap: false,
