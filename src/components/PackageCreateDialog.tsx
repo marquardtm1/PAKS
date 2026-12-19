@@ -53,6 +53,7 @@ export function PackageCreateDialog({
   const [author, setAuthor] = useState(authored[0]?.author ?? '')
   const [description, setDescription] = useState('')
   const [license, setLicense] = useState(t('package.licenseOwn'))
+  const [presentationUse, setPresentationUse] = useState(false)
   const [freeTags, setFreeTags] = useState(true)
   const [excludedGroups, setExcludedGroups] = useState<Set<string>>(() => new Set())
   const check = useRequiredCheck()
@@ -69,6 +70,7 @@ export function PackageCreateDialog({
       setAuthor(prev.author)
       setDescription(prev.description)
       setLicense(prev.license)
+      setPresentationUse(prev.presentationUse === true)
     } else {
       setVersion(FIRST_VERSION)
     }
@@ -111,6 +113,7 @@ export function PackageCreateDialog({
     description,
     license,
     createdAt: 0,
+    ...(presentationUse ? { presentationUse: true } : {}),
   }
   const problems = validateMeta(meta)
   const nothing = !isTemplate && preview.cases.length === 0
@@ -155,6 +158,7 @@ export function PackageCreateDialog({
     author,
     description,
     license,
+    presentationUse,
     freeTags,
     excludedGroups,
   })
@@ -235,6 +239,20 @@ export function PackageCreateDialog({
               <option value={t('package.licenseOwn')} />
             </datalist>
             <span className="text-text-muted text-[11px] leading-relaxed">{t('package.create.licenseHint')}</span>
+            {!isTemplate && (
+              <label className="text-text mt-1 flex items-start gap-2 text-xs leading-relaxed">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={presentationUse}
+                  onChange={(e) => setPresentationUse(e.target.checked)}
+                />
+                <span>
+                  {t('package.create.presentationUse')}
+                  <span className="text-text-muted block text-[11px]">{t('package.create.presentationUseHint')}</span>
+                </span>
+              </label>
+            )}
           </div>
         </div>
 

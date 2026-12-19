@@ -215,6 +215,14 @@ describe('Aktualisieren', () => {
     expect(applyInstall(s, v2, NOW).packages[0].excludedSourceIds).toEqual([])
   })
 
+  it('„Nutzung in Vorträgen erlaubt“ folgt der installierten Version', () => {
+    const allowed = { ...v1, meta: { ...v1.meta, presentationUse: true } }
+    const s = applyInstall(userSnapshot(), allowed, NOW)
+    expect(s.packages[0].presentationUse).toBe(true)
+    const updated = applyInstall(s, v2, NOW + 1)
+    expect(updated.packages[0].presentationUse).toBeUndefined()
+  })
+
   it('gleiche Version und Rückstufung werden erkannt', () => {
     const s = applyInstall(userSnapshot(), v2, NOW)
     expect(planInstall(s, v2).mode).toBe('same')

@@ -185,6 +185,7 @@ export function parsePackage(raw: unknown): PackageFile {
     description: str(m.description),
     license: str(m.license),
     createdAt: typeof m.createdAt === 'number' ? m.createdAt : 0,
+    ...(m.presentationUse === true ? { presentationUse: true } : {}),
   }
   if (!meta.id || validateMeta(meta).length > 0) {
     throw new PackageError('invalid', 'Paketangaben fehlen oder sind ungültig.')

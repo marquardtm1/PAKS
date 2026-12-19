@@ -155,6 +155,11 @@ export interface PackageMeta {
   license: string
   /** Epoch-ms, zu dem diese Version erstellt wurde. */
   createdAt: number
+  /**
+   * Der Autor erlaubt, die Fälle in Vorträgen zu zeigen (PowerPoint-Export
+   * #45, dann mit Quellenangabe). Fehlt = nicht erlaubt. Additiv.
+   */
+  presentationUse?: boolean
 }
 
 /** Ein installiertes Paket. */

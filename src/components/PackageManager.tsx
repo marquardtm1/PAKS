@@ -71,7 +71,10 @@ export function PackageManager({
                 .filter(Boolean)
                 .join(' · ')}
             </div>
-            <div className="text-text-muted text-[11px]">{t('package.install.license', { license: p.license })}</div>
+            <div className="text-text-muted text-[11px]">
+              {t('package.install.license', { license: p.license })} ·{' '}
+              {t(p.presentationUse ? 'package.presentationUse.yes' : 'package.presentationUse.no')}
+            </div>
             {p.description && (
               <p className="text-text text-xs leading-relaxed whitespace-pre-wrap">{p.description}</p>
             )}

@@ -342,6 +342,7 @@ function normalizePackage(raw: Record<string, unknown>): PackageInfo {
     description: str(raw.description),
     license: str(raw.license),
     createdAt: num(raw.createdAt, installedAt),
+    ...(raw.presentationUse === true ? { presentationUse: true } : {}),
     installedAt,
     ...(typeof raw.updatedAt === 'number' ? { updatedAt: raw.updatedAt } : {}),
     excludedSourceIds: Array.isArray(raw.excludedSourceIds)

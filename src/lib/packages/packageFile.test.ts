@@ -169,6 +169,12 @@ describe('paket.json prüfen', () => {
     expect(() => parsePackage(dup)).toThrow(/eindeutig/)
   })
 
+  it('„Nutzung in Vorträgen erlaubt“: nur true zählt, fehlt sonst', () => {
+    expect(parsePackage({ ...valid(), meta: { ...meta, presentationUse: true } }).meta.presentationUse).toBe(true)
+    expect(parsePackage({ ...valid(), meta: { ...meta, presentationUse: 'ja' } }).meta).not.toHaveProperty('presentationUse')
+    expect(parsePackage(valid()).meta).not.toHaveProperty('presentationUse')
+  })
+
   it('Fälle werden vereinheitlicht; Herkunft im Paket ist immer neutral', () => {
     const file = parsePackage(valid())
     expect(file.cases[0]).toMatchObject({ fields: {}, items: [], freeTags: [], origin: { kind: 'own' } })
