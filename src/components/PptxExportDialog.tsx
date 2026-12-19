@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Case } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import { useT } from '@/i18n/useT'
+import type { MessageKey } from '@/i18n/de'
 import { Modal, ModalButton } from './Modal'
 import { Group, Radio } from './DialogControls'
 import { useDraftDirty } from '@/hooks/useDraftDirty'
@@ -172,7 +173,10 @@ export function PptxExportDialog({
     }
   }, [plan])
 
-  const caseSlides = plan.slides.filter((s) => s.kind === 'case').length
+  const picturesTotal = plan.slides.reduce((n, s) => n + s.pictures.length, 0)
+  /** Einzahl/Mehrzahl über getrennte Schlüssel …One/…Other. */
+  const plural = (n: number, one: MessageKey, other: MessageKey, params: Record<string, string | number> = {}) =>
+    t(n === 1 ? one : other, { n, ...params })
   const nothing = prepared.cases.length === 0
   const tooBig = size !== null && size > SIZE_MAX_BYTES && !shrink
   const blocked = nothing || tooBig
@@ -199,7 +203,7 @@ export function PptxExportDialog({
     setError(null)
     const ctrl = new AbortController()
     abortRef.current = ctrl
-    setProgress({ done: 0, total: 0, packing: false })
+    setProgress({ done: 0, total: picturesTotal, packing: false })
     try {
       const { writePptx } = await import('@/lib/pptxExport/write')
       const result = await writePptx(plan, {
@@ -272,7 +276,7 @@ export function PptxExportDialog({
           <>
             <ModalButton onClick={close}>{t('common.cancel')}</ModalButton>
             <ModalButton variant="primary" muted={blocked} onClick={create}>
-              {t('pptxExport.create', { n: plan.slides.length })}
+              {plural(plan.slides.length, 'pptxExport.createOne', 'pptxExport.createOther')}
             </ModalButton>
           </>
         )
@@ -329,7 +333,9 @@ export function PptxExportDialog({
               </details>
             )}
             {videoRefs.length > 0 && (
-              <p className="text-text-muted text-xs leading-relaxed">{t('pptxExport.videoRefs', { n: videoRefs.length })}</p>
+              <p className="text-text-muted text-xs leading-relaxed">
+                {plural(videoRefs.length, 'pptxExport.videoRefsOne', 'pptxExport.videoRefsOther')}
+              </p>
             )}
             {nothing && (
               <p
@@ -472,7 +478,8 @@ export function PptxExportDialog({
           <Group label={t('pptxExport.summary')}>
             <ul className="text-text-muted flex list-disc flex-col gap-1 pl-5 text-xs leading-relaxed">
               <li>
-                {t('pptxExport.summarySlides', { cases: prepared.cases.length, slides: plan.slides.length, caseSlides })}
+                {plural(prepared.cases.length, 'pptxExport.summaryCasesOne', 'pptxExport.summaryCasesOther')},{' '}
+                {plural(plan.slides.length, 'pptxExport.summarySlidesOne', 'pptxExport.summarySlidesOther')}
               </li>
               <li>
                 {size === null
@@ -486,10 +493,14 @@ export function PptxExportDialog({
                 </li>
               )}
               {warnCount('video-not-embeddable') > 0 && (
-                <li>{t('pptxExport.warnVideo', { n: warnCount('video-not-embeddable') })}</li>
+                <li>{plural(warnCount('video-not-embeddable'), 'pptxExport.warnVideoOne', 'pptxExport.warnVideoOther')}</li>
               )}
-              {warnCount('video-no-poster') > 0 && <li>{t('pptxExport.warnNoPoster', { n: warnCount('video-no-poster') })}</li>}
-              {warnCount('text-to-notes') > 0 && <li>{t('pptxExport.warnText', { n: warnCount('text-to-notes') })}</li>}
+              {warnCount('video-no-poster') > 0 && (
+                <li>{plural(warnCount('video-no-poster'), 'pptxExport.warnNoPosterOne', 'pptxExport.warnNoPosterOther')}</li>
+              )}
+              {warnCount('text-to-notes') > 0 && (
+                <li>{plural(warnCount('text-to-notes'), 'pptxExport.warnTextOne', 'pptxExport.warnTextOther')}</li>
+              )}
               <li>{t('pptxExport.neverLearning')}</li>
             </ul>
           </Group>
