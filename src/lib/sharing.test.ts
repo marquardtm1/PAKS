@@ -59,6 +59,7 @@ describe('stripForSharing — Pakete', () => {
           mime: 'image/png',
           annotations: [
             { id: 'a1', type: 'circle' as const, color: 'red' as const, x: 0.1, y: 0.1, w: 0.2, h: 0.2, label: 'Befund', solution: true },
+            { id: 't1', type: 'text' as const, color: 'white' as const, x: 0.5, y: 0.6, size: 0.022, label: 'Ödem' },
           ],
         },
         { id: 'r', kind: 'video-ref' as const, path: 'C:\\Users\\ich\\Videos\\fall.mp4' },
@@ -85,7 +86,7 @@ describe('stripForSharing — Pakete', () => {
     expect(JSON.stringify(out)).not.toContain('Users')
   })
 
-  it('Markierungen gehen vollständig mit, inkl. Lösung und Beschriftung', () => {
+  it('Markierungen gehen vollständig mit, inkl. Lösung, Beschriftung und Text', () => {
     const out = stripForSharing({ cases: [own], fieldDefs: [], tagGroups: groups })
     expect(out.cases[0].items[0].annotations).toEqual(own.items[0].annotations)
   })
@@ -98,6 +99,20 @@ describe('stripForSharing — Pakete', () => {
     expect(out.tagGroups.map((g) => g.id)).toEqual(['g1'])
     expect(out.cases[0].groupValues).toEqual({ g1: ['Gehirn'] })
     expect(out.cases[0].freeTags).toEqual([])
+  })
+
+  it('Paket-Fälle nur mit ausdrücklicher Erlaubnis, private Felder auch dann weg', () => {
+    const fieldDefs = [def('public'), def('secret', { private: true })]
+    const pkg = {
+      ...createCase({ title: 'T', fields: { public: 'ja', secret: 'Patientenbezug' } }),
+      id: 'p1',
+      origin: { kind: 'package' as const, packageId: 'pk', packageVersion: '1.0', sourceId: 's' },
+    }
+    expect(stripForSharing({ cases: [pkg], fieldDefs }).excluded).toEqual([{ id: 'p1', title: 'T', reason: 'package' }])
+    const out = stripForSharing({ cases: [pkg], fieldDefs }, { allowPackageCase: (x) => x.id === 'p1' })
+    expect(out.excluded).toEqual([])
+    expect(out.cases[0].origin).toEqual({ kind: 'own' })
+    expect(JSON.stringify(out)).not.toContain('Patientenbezug')
   })
 
   it('nennt die zurückgehaltenen privaten Felder', () => {

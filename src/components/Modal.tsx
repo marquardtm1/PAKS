@@ -1,12 +1,18 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '@/i18n/useT'
 import { openModals } from './modalStack'
+import { dismissAction } from '@/lib/dialogDismiss'
 
 /**
  * Generischer Modal-Rahmen: abgedunkeltes Overlay, Panel mit Kopfzeile +
- * Schließen-Button, Esc und Klick auf den Hintergrund schließen. Liegen zwei
- * Modals übereinander (z. B. Paket installieren aus den Einstellungen), schließt
- * Esc nur das oberste.
+ * Schließen-Button. Schließen nur über die Knöpfe, × oder Esc — ein Klick
+ * neben den Dialog bewirkt nichts (Nutzertest 2026-12-18). Liegen zwei Modals
+ * übereinander (z. B. Paket installieren aus den Einstellungen), schließt Esc
+ * nur das oberste.
+ *
+ * Kein Datenverlust (lib/dialogDismiss.ts): mit `dirty` fragen Esc und × erst
+ * „Änderungen verwerfen?“ („Weiter bearbeiten“ ist Vorgabe). Eigene Knöpfe wie
+ * „Abbrechen“ im Fuß rufen onClose direkt auf und fragen nicht.
  */
 export function Modal({
   title,
@@ -15,6 +21,7 @@ export function Modal({
   footer,
   maxWidth = 540,
   dismissable = true,
+  dirty = false,
 }: {
   title: string
   onClose: () => void
@@ -22,13 +29,24 @@ export function Modal({
   footer?: ReactNode
   maxWidth?: number
   /**
-   * Wenn false: Esc und Hintergrundklick schließen NICHT, und der ×-Knopf fehlt
+   * Wenn false: Esc schließt NICHT, und der ×-Knopf fehlt
    * — Schließen nur über die explizit angebotenen Aktionsknöpfe. Für den
    * Erststart-Dialog (Datenschutz muss bewusst quittiert werden).
    */
   dismissable?: boolean
+  /** Ungespeicherte Änderungen: Schließen über Esc und × fragt erst. */
+  dirty?: boolean
 }) {
   const t = useT()
+  const [confirming, setConfirming] = useState(false)
+  const requestClose = () => {
+    if (dismissAction(dirty) === 'confirm') setConfirming(true)
+    else onClose()
+  }
+  const requestCloseRef = useRef(requestClose)
+  useEffect(() => {
+    requestCloseRef.current = requestClose
+  })
   const token = useRef({}).current
   useEffect(() => {
     openModals.push(token)
@@ -41,19 +59,17 @@ export function Modal({
   useEffect(() => {
     if (!dismissable) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openModals[openModals.length - 1] === token) onClose()
+      if (e.key !== 'Escape' || openModals[openModals.length - 1] !== token) return
+      // Esc in der Rückfrage = weiter bearbeiten.
+      if (confirming) setConfirming(false)
+      else requestCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose, dismissable, token])
+  }, [dismissable, token, confirming])
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-5"
-      onClick={(e) => {
-        if (dismissable && e.target === e.currentTarget) onClose()
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-5">
       <div
         className="bg-surface border-border flex max-h-[92vh] w-full flex-col overflow-hidden rounded-[var(--radius-modal)] border"
         style={{ maxWidth }}
@@ -63,7 +79,7 @@ export function Modal({
           {dismissable && (
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label={t('common.close')}
               className="text-text-muted hover:text-text px-1.5 text-xl leading-none"
             >
@@ -78,6 +94,43 @@ export function Modal({
           </div>
         )}
       </div>
+      {confirming && (
+        <DiscardConfirm onKeepEditing={() => setConfirming(false)} onDiscard={onClose} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Rückfrage „Änderungen verwerfen?“ über dem Dialog. „Weiter bearbeiten“ hat den
+ * Fokus (Enter); Esc bedeutet ebenfalls weiter bearbeiten, ein Klick daneben nichts.
+ */
+function DiscardConfirm({ onKeepEditing, onDiscard }: { onKeepEditing: () => void; onDiscard: () => void }) {
+  const t = useT()
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-5">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="discard-title"
+        aria-describedby="discard-text"
+        className="bg-surface border-border w-full max-w-[400px] rounded-[var(--radius-modal)] border shadow-xl"
+      >
+        <div className="px-5 pt-4 pb-3">
+          <h2 id="discard-title" className="text-[15px] font-semibold">
+            {t('common.discardTitle')}
+          </h2>
+          <p id="discard-text" className="text-text-muted mt-1.5 text-[13px] leading-relaxed">
+            {t('common.discardText')}
+          </p>
+        </div>
+        <div className="border-border flex justify-end gap-2 border-t px-5 py-3.5">
+          <ModalButton onClick={onDiscard}>{t('common.discard')}</ModalButton>
+          <ModalButton variant="primary" onClick={onKeepEditing} autoFocus>
+            {t('common.keepEditing')}
+          </ModalButton>
+        </div>
+      </div>
     </div>
   )
 }
@@ -89,24 +142,37 @@ export function ModalButton({
   children,
   style,
   disabled = false,
+  muted = false,
+  autoFocus = false,
 }: {
   variant?: 'default' | 'primary'
   onClick?: () => void
   children: ReactNode
   style?: React.CSSProperties
   disabled?: boolean
+  /**
+   * Grau, aber anklickbar — für Knöpfe hinter einem Pflicht-Häkchen
+   * (useRequiredCheck): der Klick zeigt den Hinweis am Häkchen.
+   */
+  muted?: boolean
+  /** Beim Erscheinen fokussieren (z. B. „Weiter bearbeiten“ in der Rückfrage). */
+  autoFocus?: boolean
 }) {
   return (
     <button
       type="button"
+      autoFocus={autoFocus}
       onClick={onClick}
       disabled={disabled}
-      style={disabled ? undefined : style}
+      aria-disabled={muted || undefined}
+      style={disabled || muted ? undefined : style}
       className={[
         'inline-flex items-center gap-1.5 rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors',
         disabled
           ? 'bg-surface-2 border-border text-text-muted cursor-default opacity-60'
-          : variant === 'primary'
+          : muted
+            ? 'bg-surface-2 border-border text-text-muted hover:text-text cursor-pointer'
+            : variant === 'primary'
             ? 'bg-accent border-accent hover:bg-accent-hover text-white'
             : 'bg-surface-2 border-border text-text hover:border-accent',
       ].join(' ')}

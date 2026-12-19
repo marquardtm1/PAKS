@@ -1,573 +1,591 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Case, FieldDef, Settings, SlideshowOrder, TagGroup } from '@/lib/types'
-import { filledVisibleFields } from '@/lib/fields'
-import { FieldsPanel } from './FieldTexts'
-import { caseChips } from '@/lib/tags'
-import { coverHash } from '@/lib/caseMedia'
-import { useMediaUrl } from '@/hooks/useMediaUrl'
-import { TagChip } from './TagChip'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
+import type { PersonalNotes } from '@/lib/filter'
 import { useT } from '@/i18n/useT'
+import { caseChips } from '@/lib/tags'
+import { isStack, sliceCount } from '@/lib/caseMedia'
+import { TagChip } from './TagChip'
+import { CaseViewer, type SlideshowViewerOptions } from './CaseViewer'
+import { PanelIcon } from './CaseSidePanel'
+import { type MediaStageHandle } from './MediaStage'
+import { SurfaceThemeContext } from '@/hooks/useReadableText'
+import { useIdleHide } from '@/hooks/useIdleHide'
+import { buildOrder, firstShowableSeries } from '@/lib/slideshow/cases'
+import { initialShow, planCase, showReducer, type CasePlan } from '@/lib/slideshow/timeline'
+import { formatRemaining, progressView, segmentAt } from '@/lib/slideshow/progress'
+import { cinePassMs } from '@/lib/slideshow/cine'
+import { CINE_FPS_RANGE } from '@/lib/slideshow/settings'
+
+/** Zeitgeber der Diashow (ms); der Balken gleitet per CSS dazwischen. */
+const TICK_MS = 100
 
 /**
- * Diashow — zentraler Lern-Modus, eigener Vollbild-Modus (baut auf der Optik der
- * Lightbox auf). Läuft über das beim Öffnen eingefrorene, bild-only Set des
- * aktuell gefilterten/sortierten Bestands.
+ * Diashow (#36) auf der gemeinsamen Bildbühne der Übung (CaseViewer): Fall-
+ * Infos im Seitenpanel, zwei Phasen (erst Bild und Frage-Felder, dann
+ * Markierungen, Titel, Kategorien und übrige Felder) oder alles sofort,
+ * automatisch mit Dauer je Fall oder nur per Taste. Ablauf im reinen Reducer
+ * (lib/slideshow/timeline.ts), Einstellungen aus dem Start-Dialog.
  *
- * Zwei unabhängige Sichtbarkeits-Begriffe halten den „Aufdecken"-Mechanismus
- * sauber:
- *  - metaMode ('visible' | 'hidden'): persistente Wahl für die ganze Show.
- *  - revealed: transient pro Bild, nur in 'hidden' relevant; wird bei jeder
- *    Navigation zurückgesetzt (nächstes Bild ist wieder verborgen).
- *
- * Space-Regel (eindeutig nach Zustand): ist gerade etwas zu enthüllen
- * (hidden & !revealed) → aufdecken + Auto pausieren; sonst → Play/Pause.
+ * Tasten: Leertaste Pause/Weiter · Enter aufdecken · ← / → Fall (hebt eine
+ * Pause auf) · ↑/↓ Pos1/Ende Schichten · Bild↑/↓ Serie · Rad: mit „Stapel
+ * durchblättern“ (S) Schichten, sonst Fall · C Film an/aus · + / −
+ * Geschwindigkeit · I Infos · F Vollbild · Strg+Rad Zoom · B/V Werkzeug ·
+ * Esc beenden und Vollbild verlassen (fängt der Browser das Esc ab und
+ * verlässt nur das Vollbild, beendet ein zweites Esc).
+ * Vollbild beim Start; Bedienelemente und Mauszeiger blenden sich nach
+ * kurzer Zeit ohne Maus aus (bei „Restzeit zeigen“ bleibt unten eine Linie).
+ * Wer selbst eingreift (Blättern, Rad, Zoom, Verschieben, Serienwechsel),
+ * hält Timer und Film gemeinsam an.
  */
-export function Slideshow({
+export function Slideshow(props: React.ComponentProps<typeof SlideshowView>) {
+  return (
+    <SurfaceThemeContext value="dark">
+      <SlideshowView {...props} />
+    </SurfaceThemeContext>
+  )
+}
+
+function SlideshowView({
   cases,
   tagGroups,
   fieldDefs,
   settings,
+  personalNotes,
   updateSettings,
   onClose,
 }: {
+  /** Zeigbare Fälle (Start-Dialog), beim Start eingefroren. */
   cases: Case[]
   tagGroups: TagGroup[]
   fieldDefs: FieldDef[]
   settings: Settings
+  personalNotes: PersonalNotes
   updateSettings: (patch: Partial<Settings>) => void
   onClose: () => void
 }) {
   const t = useT()
   const n = cases.length
-
-  // Persistierte Modus-Wahl liegt in den Settings; Änderungen schreiben direkt
-  // durch (gemerkt fürs nächste Mal).
-  const orderMode = settings.slideshowOrder
-  const metaMode: 'visible' | 'hidden' = settings.slideshowMetaHidden
-    ? 'hidden'
-    : 'visible'
-  const intervalSec = settings.slideshowIntervalSec
-  const autoDrill = settings.slideshowAutoDrill
-
-  // order = Permutation der Indizes (grid = Identität, shuffle = Mischung). pos =
-  // Position darin. So gilt „jeder Fall einmal vor Wiederholung" automatisch.
-  const [order, setOrder] = useState<number[]>(() => buildOrder(orderMode, n))
-  const [pos, setPos] = useState(0)
-  const [revealed, setRevealed] = useState(false)
-  // Immer pausiert starten (auch nach einem früheren Auto-Lauf + Esc): die Show
-  // soll beim Öffnen nie mitten im Lauf sein.
-  const [playing, setPlaying] = useState(false)
-  // true, sobald das Set einmal komplett durchgesehen ist (Ende erreicht) →
-  // anhalten statt endlos loopen.
-  const [finished, setFinished] = useState(false)
-  const [notesOpen, setNotesOpen] = useState(settings.notesExpandedByDefault)
-
+  // Reihenfolge und Anzeige-Art gelten für die ganze Show (Werte beim Start).
+  const [order] = useState(() => buildOrder(settings.slideshowOrder, n))
+  const [cfg] = useState(() => settings)
+  const auto = cfg.slideshowAuto
+  const [state, dispatch] = useReducer(showReducer, undefined, () =>
+    initialShow(n, cfg.slideshowReveal === 'immediate'),
+  )
+  const [panelOpen, setPanelOpen] = useState(settings.notesExpandedByDefault)
+  // Länge des Videos je Position (bestimmt die Dauer mit, sobald bekannt).
+  const [videoMs, setVideoMs] = useState<Record<number, number>>({})
   const rootRef = useRef<HTMLDivElement>(null)
-  const wheelLockRef = useRef(0)
+  const stageRef = useRef<MediaStageHandle>(null)
 
-  // Reihenfolge-Modus (oder Set-Größe) gewechselt → Permutation neu bauen und an
-  // den Anfang springen (Bild wieder verborgen, Durchlauf zurückgesetzt).
+  // Film (Stapel): an/aus (C) und Geschwindigkeit (+/−) gemerkt wie im Start-Dialog.
+  const [cineOn, setCineOn] = useState(cfg.slideshowCine)
+  const [fps, setFps] = useState(cfg.slideshowCineFps)
+
+  const pos = state.pos
+  const c = cases[order[pos] ?? 0]
+  const firstItem = c ? c.items[Math.max(0, firstShowableSeries(c))] : undefined
+  const stackCount = isStack(firstItem) ? sliceCount(firstItem) : 0
+  // Läuft hier ein Film? (Stapel der ersten Serie mit mehr als einer Schicht)
+  const filmHere = cineOn && stackCount > 1
+  const stackPassMs =
+    filmHere && cfg.slideshowStackTiming === 'onePass' ? cinePassMs(stackCount, fps, cfg.slideshowCineMode) : 0
+  const plan: CasePlan = useMemo(
+    () => planCase(cfg, { videoMs: videoMs[pos] ?? 0, stackPassMs }),
+    [cfg, videoMs, pos, stackPassMs],
+  )
+  // Bedienelemente ausblenden, solange es läuft (pausiert/Ende: sichtbar).
+  const controlsHidden = useIdleHide(!state.paused && !state.finished)
+
+  // Vollbild beim Start, wenn im Start-Dialog gewählt (der Klick bzw. Enter
+  // dort erlaubt es); beim Beenden wieder verlassen — außer, es war schon vor
+  // der Diashow an. Auch im Fenster gestartet schaltet F um.
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement)
   useEffect(() => {
-    setOrder(buildOrder(orderMode, n))
-    setPos(0)
-    setRevealed(false)
-    setFinished(false)
-  }, [orderMode, n])
-
-  const caseIndex = order[pos] ?? 0
-  const current: Case | undefined = cases[caseIndex]
-  const metaShown = metaMode === 'visible' || revealed
-
-  // ── Navigation ────────────────────────────────────────────────────────────
-  // Weiter: nächste Position. Am Ende des Durchlaufs NICHT loopen, sondern
-  // anhalten (finished) — bei Shuffle gilt das nach einem vollständigen Durchlauf.
-  const advance = () => {
-    setRevealed(false)
-    if (pos + 1 < order.length) {
-      setPos(pos + 1)
-    } else {
-      setPlaying(false)
-      setFinished(true)
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onChange)
+    const wasFullscreen = !!document.fullscreenElement
+    if (!wasFullscreen && cfg.slideshowFullscreen) {
+      // Browser lehnt ab (z. B. ohne Benutzergeste): ohne Vollbild weiter.
+      void document.documentElement.requestFullscreen?.().catch(() => {})
     }
-  }
-  const back = () => {
-    if (pos === 0) return
-    setRevealed(false)
-    setFinished(false)
-    setPos(pos - 1)
-  }
-
-  // Von vorn beginnen (nach „fertig" oder per Knopf): bei Shuffle frisch mischen.
-  const restart = () => {
-    setOrder(buildOrder(orderMode, n))
-    setPos(0)
-    setRevealed(false)
-    setFinished(false)
-  }
-
-  // Manuelle Navigation pausiert den Auto-Modus (lokal).
-  const navManual = (dir: 1 | -1) => {
-    setPlaying(false)
-    if (dir === 1) advance()
-    else back()
-  }
-
-  const reveal = () => setRevealed(true)
-
-  // Explizites Play/Pause. Ist die Show fertig, beginnt Play von vorn.
-  const togglePlay = () => {
-    if (finished) {
-      restart()
-      setPlaying(true)
-      return
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (!wasFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     }
-    setPlaying(!playing)
-  }
-
-  // ── Auto-Timer ──────────────────────────────────────────────────────────────
-  // tickRef trägt stets die frische Logik; das Intervall wird nur bei
-  // playing/intervalSec neu gesetzt (nicht bei jedem pos-Wechsel).
-  const tickRef = useRef<() => void>(() => {})
-  tickRef.current = () => {
-    // Aufdeck-Drill: in 'hidden' erst auflösen, beim nächsten Tick weiter.
-    if (autoDrill && metaMode === 'hidden' && !revealed) {
-      setRevealed(true)
-    } else {
-      advance()
-    }
-  }
-  useEffect(() => {
-    if (!playing) return
-    const ms = Math.max(2, Math.min(30, intervalSec)) * 1000
-    const id = setInterval(() => tickRef.current(), ms)
-    return () => clearInterval(id)
-  }, [playing, intervalSec])
-
-  // ── Tastatur ────────────────────────────────────────────────────────────────
-  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  keyRef.current = (e: KeyboardEvent) => {
-    // Leertaste IMMER zuerst und bedingungslos abfangen: preventDefault am
-    // document (Bubble-Phase) unterbindet die native Aktion JEDES fokussierten
-    // Bedienelements — also auch das Öffnen des Intervall-Dropdowns oder ein
-    // erneutes Auslösen des zuletzt geklickten Knopfes. Damit steuert Space immer
-    // die Diashow, egal worauf der Fokus liegt.
-    if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') {
-      e.preventDefault()
-      // Die eine Regel: gibt es etwas aufzudecken → aufdecken + pausieren;
-      // sonst Play/Pause.
-      if (metaMode === 'hidden' && !revealed) {
-        reveal()
-        setPlaying(false)
-      } else {
-        togglePlay()
-      }
-      return
-    }
-    if (e.key === 'Escape') {
-      onClose()
-      return
-    }
-    // Übrige Tasten (Pfeile, h): in einem fokussierten Formularfeld (Intervall-
-    // Select) die nativen Tasten lassen.
-    const el = document.activeElement
-    if (
-      el &&
-      (el.tagName === 'SELECT' ||
-        el.tagName === 'INPUT' ||
-        el.tagName === 'TEXTAREA')
-    ) {
-      return
-    }
-    if (e.key === 'ArrowLeft') {
-      navManual(-1)
-    } else if (e.key === 'ArrowRight') {
-      navManual(1)
-    } else if (e.key === 'h' || e.key === 'H') {
-      toggleMeta()
-    }
-  }
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => keyRef.current(e)
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
+    // Nur beim Start: cfg ist für die Dauer der Show eingefroren.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void document.documentElement.requestFullscreen?.().catch(() => {})
   }, [])
 
-  // ── Mausrad (wie Lightbox: blanker Wheel blättert, mit Cooldown) ────────────
+  // Anhalten ergibt nur Sinn, wenn etwas läuft: Timer oder Film.
+  const canPause = auto || filmHere
+  const view = progressView(state, plan, auto)
+  const anyStack = useMemo(() => cases.some((x) => x.items.some(isStack)), [cases])
+  const stackScroll = settings.stackScroll
+
+  // Zeitgeber: nur automatisch, nicht pausiert, nicht am Ende.
+  const planRef = useRef(plan)
+  planRef.current = plan
+  const running = auto && !state.paused && !state.finished
+  useEffect(() => {
+    if (!running) return
+    let last = performance.now()
+    const id = window.setInterval(() => {
+      const now = performance.now()
+      // Ausgebremster Hintergrund-Tab springt nicht ganze Fälle weiter.
+      const dt = Math.min(now - last, 250)
+      last = now
+      dispatch({ type: 'tick', dt, plan: planRef.current })
+    }, TICK_MS)
+    return () => window.clearInterval(id)
+  }, [running])
+
+  const canPauseRef = useRef(canPause)
+  canPauseRef.current = canPause
+  const interact = useCallback(() => {
+    if (canPauseRef.current) dispatch({ type: 'interact' })
+  }, [])
+  const toggleCine = useCallback(() => {
+    setCineOn(!cineOn)
+    updateSettings({ slideshowCine: !cineOn })
+  }, [cineOn, updateSettings])
+  const changeFps = useCallback(
+    (delta: number) => {
+      const next = Math.min(CINE_FPS_RANGE.max, Math.max(CINE_FPS_RANGE.min, fps + delta))
+      if (next === fps) return
+      setFps(next)
+      updateSettings({ slideshowCineFps: next })
+    },
+    [fps, updateSettings],
+  )
+  const toggleStackScroll = useCallback(
+    () => updateSettings({ stackScroll: !stackScroll }),
+    [updateSettings, stackScroll],
+  )
+
+  // Tastatur.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
+      if (state.finished) {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          dispatch({ type: 'restart' })
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          dispatch({ type: 'go', pos: n - 1 })
+        }
+        return
+      }
+      const key = e.key.toLowerCase()
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault()
+        // Nicht den zuletzt geklickten Knopf erneut auslösen.
+        el?.blur?.()
+        if (canPause) dispatch({ type: 'togglePause' })
+      } else if (e.key === 'Enter') {
+        // Aufdecken; schon aufgedeckt → nächster Fall (wie →).
+        e.preventDefault()
+        el?.blur?.()
+        dispatch({ type: state.revealed ? 'next' : 'reveal' })
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        dispatch({ type: 'next' })
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        dispatch({ type: 'prev' })
+      } else if (key === 's' && anyStack) {
+        e.preventDefault()
+        toggleStackScroll()
+      } else if (key === 'c' && anyStack) {
+        e.preventDefault()
+        toggleCine()
+      } else if ((e.key === '+' || e.key === '-' || e.key === '=') && anyStack) {
+        e.preventDefault()
+        changeFps(e.key === '-' ? -1 : 1)
+      } else if (key === 'f') {
+        e.preventDefault()
+        toggleFullscreen()
+      } else if (key === 'i') {
+        e.preventDefault()
+        setPanelOpen((v) => !v)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [state.finished, state.revealed, canPause, n, anyStack, onClose, toggleStackScroll, toggleCine, changeFps, toggleFullscreen])
+
+  // Strg/Cmd+Rad zoomt ins Bild (wie in der Übung) und zählt als Eingreifen.
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) return
-      const target = e.target as HTMLElement
-      if (target.closest('[data-scrollable]')) return
-      if (Math.abs(e.deltaY) < 1) return
-      e.preventDefault()
-      const now = Date.now()
-      if (now < wheelLockRef.current) return
-      wheelLockRef.current = now + 250
-      navManual(e.deltaY > 0 ? 1 : -1)
+      if (!(e.ctrlKey || e.metaKey)) return
+      stageRef.current?.zoomWheel(e)
+      interact()
     }
     root.addEventListener('wheel', onWheel, { passive: false })
     return () => root.removeEventListener('wheel', onWheel)
-  })
+  }, [interact, state.finished])
 
-  const toggleMeta = () => {
-    const nextHidden = metaMode === 'visible'
-    updateSettings({ slideshowMetaHidden: nextHidden })
-    // Beim Wechsel in 'hidden' das aktuelle Bild wieder verbergen.
-    if (nextHidden) setRevealed(false)
+  const viewerOptions: SlideshowViewerOptions = useMemo(() => {
+    const chips = c ? caseChips(c, tagGroups) : []
+    return {
+      initialSeries: c ? Math.max(0, firstShowableSeries(c)) : 0,
+      wheelSlices: stackScroll,
+      wheelToggle: anyStack ? { on: stackScroll, onToggle: toggleStackScroll } : undefined,
+      onWheelCase: (dir) => dispatch({ type: dir > 0 ? 'next' : 'prev' }),
+      onInteract: interact,
+      onVideoMs: (ms) => setVideoMs((m) => (m[pos] === ms ? m : { ...m, [pos]: ms })),
+      cine: { on: cineOn, fps, mode: cfg.slideshowCineMode, running: !state.paused },
+      controlsHidden,
+      playing: !state.paused,
+      // Kategorien erst nach dem Aufdecken, vor den Feldern.
+      answerExtra:
+        chips.length > 0 ? (
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {chips.map((chip, i) => (
+              <TagChip key={i} chip={chip} />
+            ))}
+          </div>
+        ) : undefined,
+    }
+  }, [c, tagGroups, stackScroll, anyStack, toggleStackScroll, interact, pos, cineOn, fps, cfg, state.paused, controlsHidden])
+
+  if (state.finished || !c) {
+    return (
+      <div
+        ref={rootRef}
+        className="theme-dark fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-black"
+      >
+        <h2 className="text-2xl font-semibold text-white">{t('slideshow.finished')}</h2>
+        <p className="text-text-muted text-sm">
+          {n === 1 ? t('slideshow.endCasesOne') : t('slideshow.endCasesOther', { count: n })}
+        </p>
+        <div className="flex gap-3">
+          <HeaderButton onClick={() => dispatch({ type: 'restart' })} title={t('slideshow.restartTitle')}>
+            {t('slideshow.restart')}
+          </HeaderButton>
+          <HeaderButton onClick={onClose} title={t('slideshow.closeTitle')}>
+            {t('slideshow.end')}
+          </HeaderButton>
+        </div>
+      </div>
+    )
   }
 
-  if (!current) return null
-
-  const chips = metaShown ? caseChips(current, tagGroups) : []
-  const fieldEntries = metaShown ? filledVisibleFields(current, fieldDefs) : []
-  const hasNotes = fieldEntries.length > 0
-  const concealed = metaMode === 'hidden' && !revealed
+  const fade = ['transition-opacity duration-300', controlsHidden ? 'pointer-events-none opacity-0' : ''].join(' ')
 
   return (
     <div
       ref={rootRef}
-      onMouseDown={(e) => {
-        // Diashow-Chrome (Knöpfe) soll keinen Fokus fangen, damit Leertaste/Pfeile
-        // global bei der Diashow bleiben und nicht versehentlich den zuletzt
-        // geklickten Knopf erneut auslösen. Klicks feuern trotzdem; Textauswahl in
-        // den Notizen (kein <button>) bleibt unberührt.
-        const target = e.target as HTMLElement
-        if (target.closest('button')) e.preventDefault()
-      }}
-      className="fixed inset-0 z-50 flex flex-col bg-black/95"
+      // Mauszeiger mit ausblenden — auch über Bild und Bühne, die einen eigenen Zeiger setzen.
+      className={[
+        'theme-dark fixed inset-0 z-50 flex flex-col bg-black',
+        controlsHidden ? 'cursor-none [&_*]:cursor-none!' : '',
+      ].join(' ')}
     >
-      {/* Kopfzeile: Fortschritt links, Titel mittig (nur wenn Metadaten gezeigt),
-          Schließen rechts. */}
-      <div className="flex shrink-0 items-center gap-3 px-5 py-3.5">
-        <span className="text-text-muted flex-1 text-xs tabular-nums">
-          {pos + 1} / {n}
+      {/* Kopfzeile (blendet sich aus; Platz bleibt, damit das Bild nicht springt) */}
+      <div data-keep-controls className={['flex shrink-0 items-center gap-3 px-5 py-3.5', fade].join(' ')}>
+        <span className="text-text-muted text-xs tabular-nums">
+          {t('slideshow.position', { pos: pos + 1, total: n })}
         </span>
-        <h2 className="max-w-[55%] flex-1 text-center text-lg font-semibold break-words whitespace-normal text-white">
-          {metaShown ? current.title || t('viewer.untitled') : ''}
-        </h2>
-        <div className="flex flex-1 items-center justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('slideshow.closeLabel')}
-            title={t('slideshow.closeTitle')}
-            className="text-text-muted hover:text-text shrink-0 px-1.5 text-2xl leading-none"
+        {stackCount > 1 && (
+          <div className="flex items-center gap-1" title={t('slideshow.filmTitle')}>
+            <HeaderButton onClick={toggleCine} pressed={cineOn} title={t('slideshow.filmToggleTitle')}>
+              {cineOn ? t('slideshow.filmOn') : t('slideshow.filmOff')}
+            </HeaderButton>
+            {cineOn && (
+              <>
+                <HeaderButton onClick={() => changeFps(-1)} title={t('slideshow.slowerTitle')}>
+                  −
+                </HeaderButton>
+                <span className="text-text w-[6.5rem] text-center text-xs tabular-nums">
+                  {t('slideshow.fps', { n: fps })}
+                </span>
+                <HeaderButton onClick={() => changeFps(1)} title={t('slideshow.fasterTitle')}>
+                  +
+                </HeaderButton>
+              </>
+            )}
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <HeaderButton
+            onClick={() => setPanelOpen((v) => !v)}
+            title={panelOpen ? t('viewer.panelHide') : t('viewer.panelShow')}
+            pressed={panelOpen}
           >
-            ×
-          </button>
+            <span className="inline-flex items-center gap-1.5">
+              <PanelIcon />
+              {t('viewer.panel')}
+            </span>
+          </HeaderButton>
+          <HeaderButton
+            onClick={toggleFullscreen}
+            pressed={isFullscreen}
+            title={isFullscreen ? t('slideshow.fullscreenExitTitle') : t('slideshow.fullscreenTitle')}
+          >
+            {t('slideshow.fullscreen')}
+          </HeaderButton>
+          <HeaderButton onClick={onClose} title={t('slideshow.closeTitle')}>
+            {t('slideshow.end')}
+          </HeaderButton>
         </div>
       </div>
 
-      {/* Bildbereich mit Navigationspfeilen. Im verborgenen Zustand deckt ein
-          Klick auf das Bild auf (aktiver Abruf: erst überlegen, dann auflösen). */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center px-16">
-        <NavArrow side="left" onClick={() => navManual(-1)} />
+      <CaseViewer
+        key={pos}
+        c={c}
+        revealed={state.revealed}
+        fieldDefs={fieldDefs}
+        settings={settings}
+        personalNote={personalNotes[c.id]?.text}
+        stageRef={stageRef}
+        stageKey={String(pos)}
+        panelOpen={panelOpen}
+        slideshow={viewerOptions}
+      />
 
-        <button
-          type="button"
-          onClick={concealed ? reveal : undefined}
-          aria-label={concealed ? t('slideshow.revealLabel') : undefined}
-          className={[
-            'flex h-full w-full items-center justify-center',
-            concealed ? 'cursor-pointer' : 'cursor-default',
-          ].join(' ')}
-        >
-          <SlideImage
-            hash={coverHash(current)}
-            alt={metaShown ? current.title : t('slideshow.imageAlt')}
-          />
-        </button>
-
-        <NavArrow side="right" onClick={() => navManual(1)} />
-
-        {/* Aufdecken gehört zur Bild-Ebene und liegt ABSOLUT über dem Bild —
-            erscheint/verschwindet ohne die Bedienleiste zu verschieben. */}
-        {concealed && !finished && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-1.5">
+      {/* Fußleiste mit fester Höhe: Aufdecken bzw. „Pausiert“, darunter Pause/Weiter,
+          Fortschritt über die ganze Show und Restzeit. */}
+      <div data-keep-controls className={['flex h-[88px] shrink-0 flex-col justify-end gap-2.5 px-5 pb-4', fade].join(' ')}>
+        <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-3">
+          {/* Tastenlegende: die wichtigsten Tasten, blendet mit der Fußleiste aus. */}
+          <span className="text-text-muted min-w-0 truncate text-[11px]">
+            {[
+              t('slideshow.keysEnter'),
+              t('slideshow.keysCase'),
+              canPause ? t('slideshow.keysPause') : null,
+              t('slideshow.keysEsc'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {state.paused ? (
+            <span className="text-text text-[13px]">{t('slideshow.paused')}</span>
+          ) : (
             <button
               type="button"
-              onClick={reveal}
-              className="bg-accent border-accent hover:bg-accent-hover pointer-events-auto rounded-[var(--radius-card)] border px-4 py-1.5 text-[13px] font-medium text-white shadow-lg transition-colors"
+              onClick={() => dispatch({ type: state.revealed ? 'next' : 'reveal' })}
+              className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1 text-[13px] transition-colors"
             >
-              {t('slideshow.reveal')}
+              {state.revealed ? t('slideshow.next') : t('slideshow.reveal')}{' '}
+              <span className="text-text-muted ml-1 text-[11px]">Enter</span>
             </button>
-            <span className="text-text-muted text-[12px]">
-              {t('slideshow.revealHint')}
-            </span>
-          </div>
-        )}
-
-        {/* „Fertig"-Hinweis am Ende des Sets — dezent, mit Neustart/Beenden. */}
-        {finished && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/70">
-            <div className="text-center">
-              <div className="text-lg font-semibold text-white">{t('slideshow.finished')}</div>
-              <div className="text-text-muted mt-1 text-[13px]">
-                {t(n === 1 ? 'slideshow.endOne' : 'slideshow.endOther', { count: n })}
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={restart}
-                className="bg-accent border-accent hover:bg-accent-hover rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors"
-              >
-                {t('slideshow.restart')}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
-              >
-                {t('slideshow.end')}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Metadaten (nur wenn gezeigt): Chips + aufklappbare Notizen — wie Lightbox. */}
-      {metaShown && (chips.length > 0 || hasNotes) && (
-        <div className="mx-auto w-full max-w-[1000px] shrink-0 px-5 pb-2">
-          {chips.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 py-2">
-              {chips.map((chip, i) => (
-                <TagChip key={i} chip={chip} />
-              ))}
-            </div>
           )}
-          <FieldsPanel
-            entries={fieldEntries}
-            open={notesOpen}
-            onToggle={() => setNotesOpen((v) => !v)}
-            maxHeightClass="max-h-[24vh]"
+          <span />
+        </div>
+        <div className="flex items-center gap-3">
+          {canPause && (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'togglePause' })}
+              title={state.paused ? t('slideshow.resumeTitle') : t('slideshow.pauseTitle')}
+              aria-label={state.paused ? t('slideshow.resumeTitle') : t('slideshow.pauseTitle')}
+              className="text-text hover:bg-surface-2 inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-card)]"
+            >
+              {state.paused ? <PlayIcon /> : <PauseIcon />}
+            </button>
+          )}
+          <ShowProgress
+            n={n}
+            pos={pos}
+            fill={view.fill}
+            revealMark={view.revealMark}
+            onGo={(p) => dispatch({ type: 'go', pos: p })}
+          />
+          {auto && cfg.slideshowTimer && (
+            <span className="text-text-muted w-10 shrink-0 text-right text-xs tabular-nums">
+              {view.remainingMs !== null ? formatRemaining(view.remainingMs) : ''}
+            </span>
+          )}
+        </div>
+      </div>
+      {/* Ausgeblendet: bei „Restzeit zeigen“ bleibt unten eine dünne Linie. */}
+      {controlsHidden && auto && cfg.slideshowTimer && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5">
+          <div
+            className="bg-accent h-full transition-[width] duration-100 ease-linear"
+            style={{ width: `${((pos + (view.fill ?? 1)) / n) * 100}%` }}
           />
         </div>
       )}
-
-      <ControlBar
-        playing={playing}
-        onTogglePlay={togglePlay}
-        intervalSec={intervalSec}
-        onIntervalChange={(s) => updateSettings({ slideshowIntervalSec: s })}
-        orderMode={orderMode}
-        onOrderChange={(o) => updateSettings({ slideshowOrder: o })}
-        metaHidden={metaMode === 'hidden'}
-        onToggleMeta={toggleMeta}
-        autoDrill={autoDrill}
-        onAutoDrillChange={(d) => updateSettings({ slideshowAutoDrill: d })}
-      />
     </div>
   )
 }
 
-/** Untere Bedienleiste: die drei Optionen + Play/Pause + Intervall. Das Aufdecken
- *  liegt bewusst NICHT hier, sondern als Overlay auf der Bild-Ebene (kein Sprung). */
-function ControlBar({
-  playing,
-  onTogglePlay,
-  intervalSec,
-  onIntervalChange,
-  orderMode,
-  onOrderChange,
-  metaHidden,
-  onToggleMeta,
-  autoDrill,
-  onAutoDrillChange,
+/**
+ * Fortschrittsbalken über die ganze Diashow: ein Abschnitt je Fall mit Lücke
+ * dazwischen (springt nur zu Fallanfängen, daher nicht wie ein Videobalken),
+ * der überfahrene hebt sich ab, der aktuelle füllt sich, bis zum Aufdecken mit
+ * Teilstrich. Klick springt, Ziehen blättert; der Tooltip nennt nur die Nummer.
+ */
+function ShowProgress({
+  n,
+  pos,
+  fill,
+  revealMark,
+  onGo,
 }: {
-  playing: boolean
-  onTogglePlay: () => void
-  intervalSec: number
-  onIntervalChange: (s: number) => void
-  orderMode: SlideshowOrder
-  onOrderChange: (o: SlideshowOrder) => void
-  metaHidden: boolean
-  onToggleMeta: () => void
-  autoDrill: boolean
-  onAutoDrillChange: (d: boolean) => void
+  n: number
+  pos: number
+  /** Füllstand des aktuellen Abschnitts (null = nur Position). */
+  fill: number | null
+  revealMark: number | null
+  onGo: (pos: number) => void
 }) {
   const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState<{ x: number; seg: number } | null>(null)
+  const dragging = useRef(false)
+  const lastGo = useRef(-1)
+  const at = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect()
+    const x = Math.min(1, Math.max(0, (clientX - r.left) / r.width))
+    return { x, seg: segmentAt(x, n) }
+  }
+  const go = (seg: number) => {
+    if (seg === lastGo.current) return
+    lastGo.current = seg
+    onGo(seg)
+  }
+  // Bis zum aktuellen Fall gefüllt; ohne Füllstand („Nur per Taste“) bis einschließlich Position.
+  const done = (pos + (fill ?? 1)) / n
+  // Abschnitte mit Lücken, solange sie breit genug bleiben; sonst durchgehend.
+  const segmented = n > 1 && n <= 120
   return (
-    <div className="border-border/60 bg-surface/80 shrink-0 border-t backdrop-blur">
-      <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-center gap-x-5 gap-y-2 px-5 py-2.5 text-[13px]">
-        {/* Auto/Manuell + Intervall */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            aria-pressed={playing}
-            title={playing ? t('slideshow.pause') : t('slideshow.autoPlay')}
-            className="bg-surface-2 border-border text-text hover:border-accent inline-flex h-[30px] w-[30px] items-center justify-center rounded-[var(--radius-card)] border transition-colors"
-          >
-            {playing ? <PauseIcon /> : <PlayIcon />}
-          </button>
-          <label className="text-text-muted flex items-center gap-1.5">
-            <span>{t('slideshow.interval')}</span>
-            <select
-              value={intervalSec}
-              onChange={(e) => {
-                onIntervalChange(Number(e.target.value))
-                // Fokus nicht am Select kleben lassen — sonst fingen Pfeiltasten
-                // dort an, den Wert zu ändern.
-                e.currentTarget.blur()
-              }}
-              className="bg-bg border-border text-text focus:border-accent rounded-[var(--radius-card)] border px-1.5 py-1 outline-none"
-            >
-              {[2, 3, 5, 8, 10, 15, 20, 30].map((s) => (
-                <option key={s} value={s}>
-                  {t('slideshow.intervalOption', { n: s })}
-                </option>
-              ))}
-            </select>
-          </label>
+    <div
+      ref={ref}
+      role="slider"
+      tabIndex={-1}
+      aria-label={t('slideshow.progressLabel')}
+      aria-valuemin={1}
+      aria-valuemax={n}
+      aria-valuenow={pos + 1}
+      aria-valuetext={t('slideshow.position', { pos: pos + 1, total: n })}
+      className="relative h-5 min-w-0 flex-1 cursor-pointer touch-none"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        dragging.current = true
+        lastGo.current = -1
+        const h = at(e.clientX)
+        setHover(h)
+        go(h.seg)
+      }}
+      onPointerMove={(e) => {
+        const h = at(e.clientX)
+        setHover(h)
+        if (dragging.current) go(h.seg)
+      }}
+      onPointerUp={() => {
+        dragging.current = false
+      }}
+      onPointerLeave={() => {
+        if (!dragging.current) setHover(null)
+      }}
+    >
+      {segmented ? (
+        // Ein Abschnitt je Fall mit Lücke dazwischen; der überfahrene hebt sich ab.
+        <div className="absolute inset-x-0 top-1/2 flex h-2 -translate-y-1/2 items-center gap-[3px]">
+          {Array.from({ length: n }, (_, i) => {
+            const part = i < pos ? 1 : i > pos ? 0 : (fill ?? 1)
+            const hot = hover?.seg === i
+            return (
+              <div
+                key={i}
+                className={[
+                  'relative min-w-0 flex-1 overflow-hidden rounded-[2px] transition-[height,background-color] duration-100',
+                  hot ? 'bg-text-muted h-2' : 'bg-border/60 h-1',
+                ].join(' ')}
+              >
+                <div
+                  className="bg-accent absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear"
+                  style={{ width: `${part * 100}%` }}
+                />
+                {i === pos && revealMark !== null && (
+                  <div className="absolute inset-y-0 w-0.5 bg-white" style={{ left: `${revealMark * 100}%` }} />
+                )}
+              </div>
+            )
+          })}
         </div>
-
-        <Divider />
-
-        {/* Reihenfolge */}
-        <Segmented
-          label={t('slideshow.order')}
-          value={orderMode}
-          onChange={onOrderChange}
-          options={[
-            { value: 'grid', label: t('slideshow.orderGrid') },
-            { value: 'shuffle', label: t('slideshow.orderShuffle') },
-          ]}
-        />
-
-        <Divider />
-
-        {/* Metadaten */}
-        <Segmented
-          label={t('slideshow.meta')}
-          value={metaHidden ? 'hidden' : 'visible'}
-          onChange={(v) => {
-            if ((v === 'hidden') !== metaHidden) onToggleMeta()
-          }}
-          options={[
-            { value: 'visible', label: t('slideshow.metaVisible') },
-            { value: 'hidden', label: t('slideshow.metaHidden') },
-          ]}
-        />
-
-        {/* Auto-Verhalten nur relevant bei verborgenen Metadaten */}
-        {metaHidden && (
-          <>
-            <Divider />
-            <Segmented
-              label={t('slideshow.auto')}
-              value={autoDrill ? 'drill' : 'flip'}
-              onChange={(v) => onAutoDrillChange(v === 'drill')}
-              options={[
-                { value: 'flip', label: t('slideshow.autoFlip') },
-                { value: 'drill', label: t('slideshow.autoDrill') },
-              ]}
+      ) : (
+        <>
+          <div className="bg-border/60 absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
+            <div
+              className="bg-accent absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear"
+              style={{ width: `${done * 100}%` }}
             />
-          </>
-        )}
-      </div>
+          </div>
+          {revealMark !== null && (
+            <div
+              className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 bg-white"
+              style={{ left: `${((pos + revealMark) / n) * 100}%` }}
+            />
+          )}
+        </>
+      )}
+      {hover && (
+        <div
+          className="bg-surface-2 border-border text-text pointer-events-none absolute bottom-full mb-1.5 -translate-x-1/2 rounded-[3px] border px-1.5 py-0.5 text-[11px] whitespace-nowrap tabular-nums"
+          style={{ left: `${hover.x * 100}%` }}
+        >
+          {t('slideshow.position', { pos: hover.seg + 1, total: n })}
+        </div>
+      )}
     </div>
   )
 }
 
-function Segmented<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
+function HeaderButton({
+  onClick,
+  title,
+  pressed,
+  children,
 }: {
-  label: string
-  value: T
-  onChange: (v: T) => void
-  options: { value: T; label: string }[]
+  onClick: () => void
+  title?: string
+  pressed?: boolean
+  children: React.ReactNode
 }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-text-muted">{label}</span>
-      <div className="flex">
-        {options.map((opt, i) => (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            aria-pressed={value === opt.value}
-            className={[
-              'border px-2.5 py-1 transition-colors',
-              i === 0 ? 'rounded-l-[var(--radius-card)]' : 'rounded-r-[var(--radius-card)] border-l-0',
-              value === opt.value
-                ? 'bg-accent border-accent text-white'
-                : 'bg-surface-2 border-border text-text-muted hover:text-text',
-            ].join(' ')}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Divider() {
-  return <span aria-hidden="true" className="bg-border hidden h-5 w-px sm:block" />
-}
-
-function NavArrow({ side, onClick }: { side: 'left' | 'right'; onClick: () => void }) {
-  const t = useT()
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={side === 'left' ? t('viewer.prevCase') : t('viewer.nextCase')}
-      className={[
-        'text-text-muted hover:bg-surface-2 hover:text-text absolute top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-3xl leading-none transition-colors',
-        side === 'left' ? 'left-2' : 'right-2',
-      ].join(' ')}
+      title={title}
+      aria-pressed={pressed}
+      className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-3.5 py-1.5 text-[13px] transition-colors"
     >
-      {side === 'left' ? '‹' : '›'}
+      {children}
     </button>
   )
 }
 
 function PlayIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-      <polygon points="6 4 20 12 6 20 6 4" />
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+      <path d="M4 2.5v11l9-5.5z" />
     </svg>
   )
 }
 
 function PauseIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-      <rect x="6" y="5" width="4" height="14" rx="1" />
-      <rect x="14" y="5" width="4" height="14" rx="1" />
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+      <rect x="3.5" y="2.5" width="3" height="11" rx="0.5" />
+      <rect x="9.5" y="2.5" width="3" height="11" rx="0.5" />
     </svg>
   )
-}
-
-// ── Reihenfolge-Helfer ────────────────────────────────────────────────────────
-
-/** Identität (grid) oder gemischte Permutation (shuffle) der Indizes 0..n-1. */
-function buildOrder(mode: SlideshowOrder, n: number): number[] {
-  const ids = Array.from({ length: n }, (_, i) => i)
-  return mode === 'shuffle' ? shuffle(ids) : ids
-}
-
-/** Fisher-Yates-Mischung (neue Liste). */
-function shuffle(input: number[]): number[] {
-  const a = [...input]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
-/** Titelbild der aktuellen Folie aus dem Bild-Speicher. */
-function SlideImage({ hash, alt }: { hash: string | undefined; alt: string }) {
-  const url = useMediaUrl(hash)
-  if (!url) return null
-  return <img src={url} alt={alt} className="max-h-full max-w-full object-contain" />
 }

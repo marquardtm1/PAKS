@@ -18,6 +18,8 @@ import {
   supportsFolderSync,
 } from '@/lib/persistence/folder'
 import { mediaService } from '@/lib/persistence/mediaService'
+import { createDebouncedSaver, flushOnLeave } from '@/lib/persistence/debouncedSave'
+import { notify } from '@/lib/notifications'
 import { openInbox } from '@/lib/persistence/inbox'
 import { normalizeLocale, translate, type Locale } from '@/i18n/translate'
 import { clearHandle, loadHandle, saveHandle } from '@/lib/persistence/handleStore'
@@ -28,6 +30,7 @@ import {
 } from '@/lib/persistence/format'
 import { createSeedSnapshot } from '@/lib/seed'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
+import { dropThroughLast } from '@/lib/historyTrim'
 import {
   protectPackageCases,
   pruneOrphans,
@@ -35,6 +38,9 @@ import {
   trackDeletedPackageCases,
 } from '@/lib/integrity'
 import type { Case, Settings } from '@/lib/types'
+import { enforceCaseLimit } from '@/lib/plan/caseLimit'
+import { canUse, ownCaseLimit } from '@/lib/plan/features'
+import { usePlan } from './planContext'
 
 /**
  * Status der lebenden Datei (Weg B):
@@ -141,6 +147,13 @@ function snapshotsDiffer(a: Snapshot, b: Snapshot): boolean {
 type Status = 'loading' | 'ready' | 'error'
 
 interface StoreValue {
+  /**
+   * Originaldatei endgültig löschen (Browser + Sync-Ordner), z. B. nach dem
+   * Zuschnitt eines Einzelbilds (#41) — nur, wenn kein Fall sie verwendet.
+   * Kappt den Rückgängig-/Wiederherstellen-Verlauf, sodass kein Schritt mehr
+   * auf sie verweist. Liefert false, wenn sie noch verwendet wird.
+   */
+  purgeMedia: (hash: string) => Promise<boolean>
   status: Status
   error: string | null
   snapshot: Snapshot | null
@@ -219,6 +232,11 @@ interface StoreValue {
    * verbundenen Sync-Ordner angekommen ist.
    */
   flushToFolder: () => Promise<boolean>
+  /**
+   * Wann der Browser-Stand zuletzt geändert wurde (ISO; null = unbekannt) —
+   * für Auswahl-Dialoge, die zwei Stände gegenüberstellen.
+   */
+  localChangedAt: () => string | null
 }
 
 /** Optionen einer Datenänderung. */
@@ -274,6 +292,9 @@ const persistence = new PersistenceManager(new IndexedDBAdapter())
 
 const SAVE_DEBOUNCE_MS = 400
 
+// Verzögertes Speichern; beim Verlassen der Seite sofort (StoreProvider).
+const saver = createDebouncedSaver<Snapshot>((s) => persistence.save(s), SAVE_DEBOUNCE_MS)
+
 /**
  * Wie viele Schritte der Undo-/Redo-Ringpuffer hält (nur im Arbeitsspeicher der
  * Sitzung, nie persistiert).
@@ -294,8 +315,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pending = useRef<Snapshot | null>(null)
+  // Tab schließen/wechseln, Neuladen, Wegnavigieren: Ausstehendes sofort
+  // speichern statt die Verzögerung abzuwarten.
+  useEffect(() => flushOnLeave(() => saver.flush()), [])
+
+  // Fall-Grenze des Tarifs (lib/plan). Als Ref, damit applyMutation stabil
+  // bleibt.
+  const { plan, requestLock } = usePlan()
+  const caseLimitRef = useRef<number | null>(null)
+  const inboxAllowedRef = useRef(false)
+  const requestLockRef = useRef(requestLock)
+  useEffect(() => {
+    caseLimitRef.current = ownCaseLimit(plan.rank)
+    inboxAllowedRef.current = canUse(plan.rank, 'inbox')
+    requestLockRef.current = requestLock
+  }, [plan.rank, requestLock])
 
   // Synchroner Spiegel des aktuellen Snapshots: erlaubt applyMutation, den
   // „current"-Zustand zu lesen, ohne einen Seiteneffekt im setState-Updater zu
@@ -369,16 +403,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Debounced Persistenz: schnelle aufeinanderfolgende Änderungen werden zu
   // einem Schreibvorgang zusammengefasst.
+  const localChangedAt = useCallback(() => localSavedAtRef.current, [])
+
   const schedulePersist = useCallback((next: Snapshot) => {
     // Jede Änderung markiert „lokal zuletzt geändert" — Vergleichszeit gegen die
     // Datei-savedAt im Konflikt-Dialog.
     localSavedAtRef.current = new Date().toISOString()
-    pending.current = next
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      const toSave = pending.current
-      if (toSave) void persistence.save(toSave)
-    }, SAVE_DEBOUNCE_MS)
+    saver.schedule(next)
   }, [])
 
   const applyMutation = useCallback(
@@ -401,7 +432,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (blocked > 0) {
           console.warn(`[PAKS] Schreibschutz: Änderung an ${blocked} Paket-Fall/Fällen verworfen.`)
         }
-        guarded = trackDeletedPackageCases(current, protectedSnap)
+        // Fall-Grenze des Tarifs: Neues über der Grenze wird ganz verworfen,
+        // über der Grenze bleibt der Inhalt eigener Fälle wie er ist.
+        const limited = enforceCaseLimit(current, protectedSnap, caseLimitRef.current)
+        if (limited.blocked) {
+          requestLockRef.current({ kind: limited.blocked === 'add' ? 'limitAdd' : 'limitEdit' })
+        }
+        guarded = trackDeletedPackageCases(current, limited.snapshot)
       }
       const next = pruneOrphans(guarded)
       if (next === current) return
@@ -642,7 +679,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       folderAdapterRef.current = adapter
       folderMirrorRef.current = mirror
       // Eingang anlegen, damit er im Ordner sichtbar ist (nur wenn eingeschaltet).
-      if (snapshotRef.current?.settings.inboxEnabled) {
+      if (snapshotRef.current?.settings.inboxEnabled && inboxAllowedRef.current) {
         await openInbox(dir, true).catch((e) =>
           console.warn('[PAKS] Eingang konnte nicht angelegt werden:', e),
         )
@@ -678,14 +715,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const permission = await ensureReadwritePermission(dir, true)
       if (permission !== 'granted') {
         setFileError(translate(locale, 'sync.noPermission'))
-        window.alert(translate(locale, 'sync.noPermission'))
+        notify(translate(locale, 'sync.noPermission'), 'warning')
         return
       }
       // Nie blind in einen fremden Ordner schreiben: entpacktes Paket ablehnen,
       // belegten Ordner ohne paks.json nur nach Rückfrage verwenden.
       const contents = await inspectFolder(dir)
       if (contents.kind === 'package') {
-        window.alert(translate(locale, 'sync.isPackage'))
+        notify(translate(locale, 'sync.isPackage'), 'warning')
         return
       }
       if (
@@ -706,7 +743,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (isAbortError(e)) return
       setFileSaveState('idle')
       setFileError(errorMessage(e, locale))
-      window.alert(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }))
+      notify(translate(locale, 'sync.connectFailed', { error: errorMessage(e, locale) }), 'error')
     }
   }, [reconcileAndAttach])
 
@@ -796,13 +833,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // aus dem Eingang gelöscht werden: Sie dürfen erst weg, wenn paks.json im
   // Ordner auf ihre Kopien in media/ verweist.
   const flushToFolder = useCallback(async (): Promise<boolean> => {
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current)
-      saveTimer.current = null
-    }
+    saver.cancel()
     const current = snapshotRef.current
     if (!current) return false
-    pending.current = null
     const errorsBefore = fileErrorCount.current
     await persistence.save(current)
     return persistence.fileAttached && fileErrorCount.current === errorsBefore
@@ -939,9 +972,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [snapshot?.settings.theme])
 
+  const purgeMedia = useCallback(async (hash: string): Promise<boolean> => {
+    const current = snapshotRef.current
+    if (!current || allReferencedHashes(current.cases).has(hash)) return false
+    const refers = (e: UndoEntry) => allReferencedHashes(e.snapshot.cases).has(hash)
+    const undoBefore = undoStack.current.length
+    const redoBefore = redoStack.current.length
+    undoStack.current = dropThroughLast(undoStack.current, refers)
+    redoStack.current = dropThroughLast(redoStack.current, refers)
+    if (undoStack.current.length !== undoBefore) setCanUndo(undoStack.current.length > 0)
+    if (redoStack.current.length !== redoBefore) setCanRedo(redoStack.current.length > 0)
+    // Erst den Stand ohne Verweis schreiben (Browser + Ordner), dann die Datei
+    // löschen — ein gespeicherter Stand verweist nie auf eine fehlende Datei.
+    saver.cancel()
+    await persistence.save(current)
+    await mediaService.remove(hash)
+    return true
+  }, [])
+
   return (
     <StoreContext
       value={{
+        purgeMedia,
         status,
         error,
         snapshot,
@@ -968,6 +1020,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         syncDir,
         checkExternalChanges,
         flushToFolder,
+        localChangedAt,
       }}
     >
       {children}

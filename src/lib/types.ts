@@ -1,3 +1,5 @@
+import type { SlideshowOrderMode, SlideshowSettings } from '@/lib/slideshow/settings'
+import type { PptxExportSettings } from '@/lib/pptxExport/settings'
 /**
  * Domänen-Datenmodell von PAKS.
  *
@@ -72,13 +74,26 @@ export interface FieldDef {
  *  - image:     Bild, Bytes im Bild-Speicher (`media`).
  *  - video:     eingebettetes Video, Bytes im Bild-Speicher (`media`).
  *  - video-ref: nur Verweis auf eine externe Videodatei (`path`), Bytes NICHT in PAKS.
+ *  - stack:     Stapel aus Schichten (`slices`), blätterbar wie am PACS (#41).
  */
-export type MediaKind = 'image' | 'video' | 'video-ref'
+export type MediaKind = 'image' | 'video' | 'video-ref' | 'stack'
 
 /**
- * Ein Element der geordneten Bildfolge eines Falls. Die Bytes liegen NICHT im
+ * Eine Schicht eines Stapels: eigene Bilddatei im Bild-Speicher (SHA-256),
+ * eigene Markierungen. Alle Schichten eines Stapels haben dieselbe Pixelgröße.
+ */
+export interface StackSlice {
+  id: string
+  media: string
+  mime: string
+  annotations?: Annotation[]
+}
+
+/**
+ * Ein Element der geordneten Bildfolge eines Falls = eine Serie: Einzelbild,
+ * Video, Pfad-Video oder Stapel, beliebig gemischt. Die Bytes liegen NICHT im
  * Fall, sondern inhaltsadressiert im Bild-Speicher: `media` ist der SHA-256 (Hex)
- * der Datei. Annotationen gehören zum einzelnen Bild, nicht zum Fall.
+ * der Datei. Annotationen gehören zum einzelnen Bild (bei Stapeln zur Schicht).
  */
 export interface MediaItem {
   /** Stabile ID innerhalb des Falls (für Reihenfolge/Auswahl). */
@@ -92,9 +107,16 @@ export interface MediaItem {
   poster?: string
   /** Externer Dateipfad (nur video-ref). */
   path?: string
+  /** Serienname, z. B. „T2 ax“ (optional, alle Arten). */
+  label?: string
+  /** Schichten (nur stack, mindestens eine). */
+  slices?: StackSlice[]
+  /** Index der Vorschau-Schicht (nur stack); fehlt = mittlere Schicht. */
+  cover?: number
   /**
    * Ein-/ausblendbare Markierungen über DIESEM Bild — Overlay-Vektordaten, nicht
-   * eingebrannt. Koordinaten 0..1 relativ zum Bild. Fehlt = keine.
+   * eingebrannt. Koordinaten 0..1 relativ zum Bild. Fehlt = keine. Bei Stapeln
+   * ungenutzt (Markierungen hängen an der Schicht).
    */
   annotations?: Annotation[]
 }
@@ -134,6 +156,11 @@ export interface PackageMeta {
   license: string
   /** Epoch-ms, zu dem diese Version erstellt wurde. */
   createdAt: number
+  /**
+   * Der Autor erlaubt, die Fälle in Vorträgen zu zeigen (PowerPoint-Export
+   * #45, dann mit Quellenangabe). Fehlt = nicht erlaubt. Additiv.
+   */
+  presentationUse?: boolean
 }
 
 /** Ein installiertes Paket. */
@@ -173,7 +200,24 @@ export type PracticeRole = 'question' | 'answer' | 'none'
  */
 export type TaskKind = 'selfRating' | 'detection'
 
-/** Selbstbewertung einer Antwort: 1 Wieder · 2 Schwer · 3 Gut · 4 Leicht. */
+/** Karteikasten: was bei „Nicht gewusst“ mit dem Fach geschieht. */
+export type PracticeFailRule = 'first' | 'back'
+
+/** Reihenfolge der Karten in einer Sitzung. */
+export type PracticeOrder = 'mixed' | 'sorted' | 'box'
+
+/**
+ * Wiederholung nicht gewusster Karten in derselben Sitzung: gar nicht · einmal
+ * · n-mal (`practiceRepeatTimes`) · bis gewusst. Das Fach bestimmt immer nur
+ * der erste Versuch.
+ */
+export type PracticeRepeat = 'none' | 'once' | 'times' | 'until'
+
+/**
+ * Ergebnis einer Antwort im Verlauf. Seit dem Karteikasten (Leitner) nur noch
+ * 1 = nicht gewusst und 3 = gewusst; 2 und 4 stammen aus der früheren
+ * SM-2-Selbstbewertung (Wieder · Schwer · Gut · Leicht) und bleiben lesbar.
+ */
 export type ReviewResult = 1 | 2 | 3 | 4
 
 /** Eine protokollierte Antwort im Übungsmodus. */
@@ -196,6 +240,8 @@ export interface ReviewEntry {
    * Wiederholungsplan blieb unverändert. Fehlt = hat den Plan bestimmt.
    */
   scheduled?: boolean
+  /** Fach nach dieser Antwort (Karteikasten). Fehlt bei freiem Üben und altem Verlauf. */
+  box?: number
 }
 
 /**
@@ -206,15 +252,29 @@ export interface ReviewEntry {
 export interface LearningState {
   /** Alle Antworten, chronologisch. */
   reviews: ReviewEntry[]
-  /** Nächster Wiederholungstermin (Epoch-ms). Fehlt = noch nie geübt. */
+  /**
+   * Fach im Karteikasten (1 … Anzahl Fächer). Fehlt = neue Karte (noch nie
+   * geplant geübt). Liegt die Zahl über der eingestellten Fächerzahl, zählt
+   * die Karte als im letzten Fach (die Zahl bleibt gespeichert).
+   */
+  box?: number
+  /**
+   * Zeitpunkt der letzten geplanten Wiederholung (Epoch-ms). Fällig ist die
+   * Karte ab Tagesbeginn(lastAt) + Abstand ihres Fachs — berechnet, nicht
+   * gespeichert, damit geänderte Abstände sofort wirken.
+   */
+  lastAt?: number
+  // ── Frühere SM-2-Planung: nur noch gelesen (Übertragung in Fächer beim Laden,
+  // leitner.ts), nie mehr geschrieben. ──────────────────────────────────────
+  /** @deprecated SM-2: nächster Termin (Epoch-ms). */
   due?: number
-  /** Aktueller Abstand in Tagen. */
+  /** @deprecated SM-2: Abstand in Tagen. */
   intervalDays?: number
-  /** Leichtigkeitsfaktor (SM-2). */
+  /** @deprecated SM-2: Leichtigkeitsfaktor. */
   ease?: number
-  /** Anzahl geplanter Antworten mit mindestens „Schwer". */
+  /** @deprecated SM-2: Anzahl geplanter Antworten. */
   reps?: number
-  /** Wie oft ein bereits gelernter Fall vergessen wurde („Wieder"). */
+  /** @deprecated SM-2: Anzahl vergessener Wiederholungen. */
   lapses?: number
 }
 
@@ -252,7 +312,7 @@ export interface Case {
 /** Feste Annotations-Farben (für unterschiedliche Bildkontraste). 'white' als
  *  Kontrastfarbe auf dunklen Bildbereichen, 'blue' als kräftige Kontrastfarbe auf
  *  hellen/grauen Flächen. Additiv — bestehende Annotationen bleiben gültig. */
-export type AnnotationColor = 'red' | 'yellow' | 'green' | 'white' | 'blue'
+export type AnnotationColor = 'red' | 'yellow' | 'green' | 'white' | 'blue' | 'black'
 
 interface AnnotationBase {
   id: string
@@ -302,6 +362,17 @@ export type Annotation =
       w: number
       h: number
     })
+  /**
+   * Text im Bild: linke obere Ecke an `x,y`; der Text selbst ist `label`,
+   * `size` die Schrifthöhe als Anteil der langen Bildkante (wächst beim Zoomen
+   * mit, fehlt = mittel). Additiv — ältere Stände bleiben gültig.
+   */
+  | (AnnotationBase & {
+      type: 'text'
+      x: number
+      y: number
+      size?: number
+    })
 
 export type Theme = 'dark' | 'light'
 
@@ -310,11 +381,11 @@ export type SortKey = 'title' | 'date'
 /** Sortierrichtung. */
 export type SortDir = 'asc' | 'desc'
 
-/** Reihenfolge der Diashow: wie im Grid (aktuelle Sortierung) oder zufällig. */
-export type SlideshowOrder = 'grid' | 'shuffle'
+/** Reihenfolge der Diashow: wie die Sammlung (aktuelle Sortierung) oder gemischt. */
+export type SlideshowOrder = SlideshowOrderMode
 
 /** App-Einstellungen (klein; landen mit im Snapshot). */
-export interface Settings {
+export interface Settings extends SlideshowSettings, PptxExportSettings {
   /** Datenschutz-/USB-Warnhinweis vom Nutzer bestätigt. */
   disclaimerAccepted: boolean
   /**
@@ -331,17 +402,12 @@ export interface Settings {
   /** Breite der Seitenleiste in px (per Drag verstellbar). */
   sidebarWidth: number
   /**
-   * Höhe der festen unteren Befehlszone (Hinzufügen + Werkzeuge) in px, per
-   * Drag-Trennlinie zwischen Kategorien und Befehlszone verstellbar. Die
-   * Einstellungs-Mini-Leiste (Zahnrad + Theme) liegt darunter und ist davon
-   * unberührt.
-   */
-  sidebarBottomHeight: number
-  /**
    * Beim Import lange Dateinamen in Titel + Notizen aufteilen (statt ganzer
    * Name → Titel). Greift einheitlich für Batch-Import und Einzel-Upload/Paste.
    */
   filenameSplitEnabled: boolean
+  /** PowerPoint-Import (#44): Hintergrund der Bildtafel. */
+  pptxBoardBackground: 'black' | 'slide'
   /** Trennzeichen für die Aufteilung des Dateinamens (Default „-"). */
   filenameSeparator: string
   /** Default-Klappstatus des Notizfelds in der Vollbild-Ansicht (auf-/zugeklappt). */
@@ -356,26 +422,36 @@ export interface Settings {
    */
   searchCaseSensitive: boolean
 
-  // ── Diashow (gemerkte Modus-Wahl + Timer) ──────────────────────────────────
-  /** Auto-Intervall in Sekunden (Bereich 2–30). */
-  slideshowIntervalSec: number
-  /** Reihenfolge: wie im Grid oder zufällig (Shuffle). */
-  slideshowOrder: SlideshowOrder
-  /** Metadaten beim Start verborgen (aktiver Abruf) statt sichtbar. */
-  slideshowMetaHidden: boolean
-  /** Zuletzt gewählter Auto-Modus (true = Auto-Weiterschalten, false = manuell). */
-  slideshowAuto: boolean
-  /**
-   * Verhalten im Auto-Modus bei verborgenen Metadaten:
-   *  - true (Aufdeck-Drill): Timer deckt erst auf, schaltet dann weiter
-   *    (Bild → Intervall → Auflösung → Intervall → nächstes).
-   *  - false (Durchblättern): Timer schaltet nur Bilder weiter, Aufdecken manuell.
-   */
-  slideshowAutoDrill: boolean
+  // Diashow (#36): Felder aus SlideshowSettings (lib/slideshow/settings.ts).
 
-  // ── Übungsmodus ────────────────────────────────────────────────────────────
-  /** Höchstzahl neuer Fälle pro Tag (geplantes Üben). */
-  practiceNewPerDay: number
+  // ── Übungsmodus (Karteikasten) ─────────────────────────────────────────────
+  /**
+   * Abstand je Fach in Tagen (3–10 Fächer, streng aufsteigend); die Länge ist
+   * die Zahl der Fächer. Vorgabe 1, 2, 4, 8, 16.
+   */
+  practiceBoxDays: number[]
+  /** „Nicht gewusst“: zurück in Fach 1 ('first', klassisch) oder ein Fach zurück ('back'). */
+  practiceOnFail: PracticeFailRule
+  /** Reihenfolge in der Sitzung: gemischt · wie die Sammlung sortiert ist · nach Fach. */
+  practiceOrder: PracticeOrder
+  /** Karten pro Sitzung (Vorgabe im Start-Dialog). */
+  practiceSessionSize: number
+  /** Höchstens so viele neue Karten pro Sitzung (nur auf freie Plätze). */
+  practiceNewPerSession: number
+  /** Nicht gewusste Karten in der Sitzung wiederholen (Vorgabe: einmal). */
+  practiceRepeat: PracticeRepeat
+  /** Wie oft bei `practiceRepeat: 'times'` (2–9). */
+  practiceRepeatTimes: number
+  // ── Stapel (#41) ────────────────────────────────────────────────────────────
+  /**
+   * „Stapel durchblättern“ in Großansicht und Diashow: an = das Mausrad blättert
+   * bei Stapeln die Schichten (statt den Fall zu wechseln). Vorgabe an (man
+   * geht intuitiv in die Großansicht und scrollt); Taste S schaltet aus. Bleibt
+   * über Fälle und Sitzungen hinweg. Früher hieß der Schalter `stackWheel`
+   * (Vorgabe aus); der alte Wert wird bewusst nicht übernommen, damit er
+   * auch für bestehende Einstellungen an ist.
+   */
+  stackScroll: boolean
   /** Rolle des Titels bei Bild-/Videofällen (meist die Diagnose → Auflösung). */
   practiceTitleRoleMedia: PracticeRole
   /** Rolle des Titels bei Textfällen (z. B. „Fazekas-Klassifikation" → Frage). */

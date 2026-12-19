@@ -72,6 +72,15 @@ describe('scanInbox', () => {
     expect(scan.unavailable).toEqual(['cloud.jpg'])
   })
 
+  it('nimmt PowerPoint-Präsentationen (.pptx) auf, alte .ppt nicht (#44)', async () => {
+    const inbox = new MemoryDirectoryHandle('Eingang')
+    await put(inbox, 'Fälle.pptx', [1])
+    await put(inbox, 'Alt.ppt', [2])
+    await put(inbox, 'c.png', [3])
+    const scan = await scanInbox(asHandle(inbox))
+    expect(scan.entries.map((e) => e.name)).toEqual(['c.png', 'Fälle.pptx'])
+  })
+
   it('ohne Eingang: openInbox(create=false) → null', async () => {
     expect(await openInbox(asHandle(new MemoryDirectoryHandle('Sync')), false)).toBeNull()
   })

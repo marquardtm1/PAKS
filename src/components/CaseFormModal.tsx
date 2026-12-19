@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Case, FieldDef, Settings, TagGroup } from '@/lib/types'
+import type { Case, FieldDef, MediaItem, Settings, TagGroup } from '@/lib/types'
 import {
   NOTES_FIELD_ID,
   cleanFieldValues,
@@ -9,13 +9,19 @@ import {
 import { FIELD_ROWS_DEFAULT } from '@/lib/fieldOps'
 import { cleanFilename, splitFilename } from '@/lib/image'
 import { extractVideoThumbnail, normalizeVideoPath } from '@/lib/video'
-import { buildItem, primaryItem } from '@/lib/caseMedia'
+import { buildItem, hasStack, primaryItem } from '@/lib/caseMedia'
 import { mediaService } from '@/lib/persistence/mediaService'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { useT } from '@/i18n/useT'
 import { rich } from '@/i18n/rich'
 import { Modal, ModalButton } from './Modal'
 import { MediaDropZone } from './MediaDropZone'
+import { SeriesEditor } from './SeriesEditor'
+import { useStore } from '@/store/StoreProvider'
+import { ImageCropDialog } from './ImageCropDialog'
+import { StackImportDialog, type StackSource } from './StackImportDialog'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
+import { useReadableText } from '@/hooks/useReadableText'
 
 /** Eingabedaten eines neuen Falls (ohne id/Zeitstempel — die setzt der Aufrufer). */
 export type NewCaseInput = Pick<
@@ -110,7 +116,7 @@ function FieldInput({
         <textarea
           id={id}
           rows={def.rows ?? FIELD_ROWS_DEFAULT}
-          className={`${fieldClass} resize-y${readOnly ? ' opacity-70' : ''}`}
+          className={`${fieldClass} resize-y${readOnly ? ' text-text-muted' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={readOnly ? undefined : placeholder || undefined}
@@ -119,7 +125,7 @@ function FieldInput({
       ) : (
         <input
           id={id}
-          className={`${fieldClass}${readOnly ? ' opacity-70' : ''}`}
+          className={`${fieldClass}${readOnly ? ' text-text-muted' : ''}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={readOnly ? undefined : placeholder || undefined}
@@ -179,6 +185,7 @@ export function CaseFormModal({
   settings,
   initial,
   packageName,
+  limitLocked = false,
   personalNote = '',
   initialFile,
   onSubmit,
@@ -195,6 +202,11 @@ export function CaseFormModal({
    * Anzeige), änderbar sind Tags und die eigene Notiz.
    */
   packageName?: string
+  /**
+   * Eigener Fall über der Fall-Grenze des Tarifs: wie ein Paket-Fall nur Tags
+   * und eigene Notiz änderbar (lib/plan/caseLimit.ts).
+   */
+  limitLocked?: boolean
   /** Eigene Notiz zum Paket-Fall (eigene Ebene neben dem Fall). */
   personalNote?: string
   /**
@@ -203,17 +215,46 @@ export function CaseFormModal({
    * Bild-Register, Video → Video-Register „einbetten").
    */
   initialFile?: File
-  onSubmit: (data: NewCaseInput, personalNote?: string) => void
+  /**
+   * `croppedOriginals`: Originale zugeschnittener Einzelbilder (#41) — der
+   * Eingang zählt sie als übernommen; gelöscht werden sie beim Schließen.
+   */
+  onSubmit: (data: NewCaseInput, personalNote?: string, croppedOriginals?: string[]) => void
   onClose: () => void
 }) {
+  // Mehrere Serien oder ein Stapel (#41) → Bereich „Medien“ (Liste aller Serien)
+  // statt der einzelnen Ablagefläche; null = einfacher Fall mit höchstens einem Bild.
+  const [series, setSeries] = useState<MediaItem[] | null>(() =>
+    initial && (initial.items.length > 1 || hasStack(initial)) ? initial.items : null,
+  )
+  const [videoStack, setVideoStack] = useState<StackSource | null>(null)
+  const [cropOpen, setCropOpen] = useState(false)
+  // Originale zugeschnittener Bilder: beim Schließen des Formulars (nach dem
+  // Speichern bzw. beim Abbrechen) endgültig gelöscht, sofern kein Fall sie
+  // verwendet — Zuschnitt geschieht meist wegen Patientendaten.
+  const { purgeMedia } = useStore()
+  const croppedOriginals = useRef<string[]>([])
+  const purgeRef = useRef(purgeMedia)
+  purgeRef.current = purgeMedia
+  useEffect(
+    () => () => {
+      const hashes = croppedOriginals.current
+      croppedOriginals.current = []
+      void (async () => {
+        for (const h of hashes) await purgeRef.current(h)
+      })()
+    },
+    [],
+  )
   // Aktives Register als interner Zustand → Tab-Wechsel ohne Datenverlust.
-  const [register, setRegister] = useState<FormRegister>(mode)
+  const [register, setRegister] = useState<FormRegister>(series ? 'case' : mode)
   const isNote = register === 'text'
   const isVideo = register === 'video'
   const isEditing = initial != null
-  const locked = initial != null && packageName != null
+  const locked = initial != null && (packageName != null || limitLocked)
   const [note, setNote] = useState(personalNote)
   const t = useT()
+  const readable = useReadableText()
   // Titelbild des Bestandsfalls: Art, Datei, Vorschaubild, Pfad.
   const initialItem = initial ? primaryItem(initial) : undefined
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -559,7 +600,7 @@ export function CaseFormModal({
     const embedding = isVideo && videoMode === 'embed'
     const referencing = isVideo && videoMode === 'reference'
     // Textfall-Register speichert kein Bild — vor versehentlichem Bildverlust warnen.
-    if (isNote && image) {
+    if (isNote && (image || (series && series.length > 0))) {
       const ok = window.confirm(t('caseForm.textCaseDropsImageConfirm'))
       if (!ok) return
     }
@@ -581,29 +622,58 @@ export function CaseFormModal({
       primary = buildItem({ kind: 'image', media: image.hash, mime: image.mime }, initialItem)
     }
     const rest = initial?.items.slice(1) ?? []
-    const items = isNote || !primary ? [] : [primary, ...rest]
+    const items = isNote
+      ? []
+      : series && register === 'case'
+        ? series
+        : !primary
+          ? []
+          : [primary, ...rest]
     // Leere Gruppen-Arrays nicht mitschleppen.
     const cleanedGroups: Record<string, string[]> = {}
     for (const [k, v] of Object.entries(groupValues)) {
       if (v.length) cleanedGroups[k] = v
     }
-    onSubmit({
-      title: title.trim(),
-      fields: cleanFieldValues(fieldValues),
-      items,
-      groupValues: cleanedGroups,
-      freeTags,
-      fileModified: isNote ? undefined : fileModified,
-    })
+    onSubmit(
+      {
+        title: title.trim(),
+        fields: cleanFieldValues(fieldValues),
+        items,
+        groupValues: cleanedGroups,
+        freeTags,
+        fileModified: isNote ? undefined : fileModified,
+      },
+      undefined,
+      [...croppedOriginals.current],
+    )
     onClose()
   }
+
+  // Ungespeicherte Änderungen seit dem Öffnen: dann fragen Hintergrund, Esc und ×
+  // vor dem Schließen (Modal dirty). Auch ein noch nicht übernommenes Stichwort zählt.
+  const dirty = useDraftDirty({
+    series,
+    register,
+    note,
+    title,
+    fieldValues,
+    image: image?.hash,
+    videoMode,
+    video: videoData?.hash,
+    videoPath,
+    groupValues,
+    freeTags,
+    tagInput: tagInput.trim(),
+  })
 
   const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
   // Nach einem Speicherversuch live aus dem Zustand neu berechnet (siehe submit).
   const errors: Record<string, string> = showErrors ? collectErrors() : {}
 
   return (
+    <>
     <Modal
+      dirty={dirty}
       title={
         locked
           ? t('caseForm.titlePackageCase')
@@ -633,7 +703,11 @@ export function CaseFormModal({
         {locked && (
           <div className="border-border bg-surface-2 text-text flex gap-2 rounded-[var(--radius-card)] border p-3 text-xs leading-relaxed">
             <span aria-hidden="true">🔒</span>
-            <span>{t('caseForm.packageLocked', { name: packageName ?? '' })}</span>
+            <span>
+              {packageName != null
+                ? t('caseForm.packageLocked', { name: packageName })
+                : t('caseForm.limitLocked', { free: t('plan.tier.free') })}
+            </span>
           </div>
         )}
 
@@ -644,22 +718,36 @@ export function CaseFormModal({
             <button
               key={key}
               type="button"
+              disabled={series !== null && key === 'video'}
+              title={series !== null && key === 'video' ? t('series.videoTabLocked') : undefined}
               onClick={() => setRegister(key)}
               aria-pressed={register === key}
               className={[
                 'flex-1 rounded-[calc(var(--radius-card)-3px)] px-3 py-1.5 text-[13px] font-medium transition-colors',
                 register === key
                   ? 'bg-accent text-white'
-                  : 'text-text-muted hover:text-text',
+                  : 'text-text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40',
               ].join(' ')}
             >
-              {t(labelKey)}
+              {series !== null && key === 'case' ? t('series.tab') : t(labelKey)}
             </button>
           ))}
         </div>
         )}
 
-        {!locked && register === 'case' && (
+        {!locked && register === 'case' && series && (
+          <div>
+            <span className={labelClass}>{t('series.heading')}</span>
+            <SeriesEditor
+              series={series}
+              onChange={setSeries}
+              store={store}
+              onCropped={(original) => croppedOriginals.current.push(original)}
+            />
+          </div>
+        )}
+
+        {!locked && register === 'case' && !series && (
           <div>
             <span className={labelClass}>{t('caseForm.imageLabel')}</span>
             <MediaDropZone
@@ -681,13 +769,38 @@ export function CaseFormModal({
                     className="mx-auto mt-2.5 max-h-[140px] min-h-0 rounded-[var(--radius-card)] object-contain"
                   />
                   {filename && (
-                    <div className="text-accent mt-1.5 text-[11px]">
+                    <div className="text-accent-text mt-1.5 text-[11px]">
                       {t('caseForm.filename', { name: filename })}
                     </div>
                   )}
                 </>
               )}
             </MediaDropZone>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {image && (
+                <button
+                  type="button"
+                  onClick={() => setCropOpen(true)}
+                  className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                >
+                  {t('series.crop')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setSeries(
+                    image
+                      ? [buildItem({ kind: 'image', media: image.hash, mime: image.mime }, initialItem)]
+                      : [],
+                  )
+                }
+                className="bg-surface-2 border-border text-text hover:border-accent rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                title={t('series.moreTitle')}
+              >
+                {t('series.more')}
+              </button>
+            </div>
           </div>
         )}
 
@@ -737,7 +850,7 @@ export function CaseFormModal({
                         controls
                         className="mx-auto max-h-[180px] min-h-0 rounded-[var(--radius-card)] bg-black"
                       />
-                      <div className="text-accent mt-2 text-[12px]">
+                      <div className="text-accent-text mt-2 text-[12px]">
                         {videoData.size != null
                           ? t('caseForm.videoEmbeddedWithSize', {
                               mb: Math.max(1, Math.round(videoData.size / (1024 * 1024))),
@@ -760,6 +873,24 @@ export function CaseFormModal({
                   )}
                 </MediaDropZone>
                 <FieldHint message={errors.videoData} />
+                {videoData && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const blob = await mediaService.get(videoData.hash)
+                      if (!blob) return
+                      const name = (filename || 'video') + '.mp4'
+                      setVideoStack({
+                        kind: 'video',
+                        file: new File([blob], name, { type: videoData.mime || blob.type }),
+                      })
+                    }}
+                    className="bg-surface-2 border-border text-text hover:border-accent mt-2 rounded-[var(--radius-card)] border px-2.5 py-1 text-[12px] transition-colors"
+                    title={t('series.videoToStackTitle')}
+                  >
+                    {t('series.videoToStack')}
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -798,7 +929,7 @@ export function CaseFormModal({
                     spellCheck={false}
                   />
                   <FieldHint message={errors.videoPath} />
-                  <p className="text-text-muted mt-1 text-[11px] leading-relaxed opacity-70">
+                  <p className="text-text-muted mt-1 text-[11px] leading-relaxed">
                     {t('caseForm.videoPathHint')}
                   </p>
                 </div>
@@ -847,7 +978,7 @@ export function CaseFormModal({
           <input
             id="cf-title"
             ref={titleRef}
-            className={`${inputClassError(!!errors.title)}${locked ? ' opacity-70' : ''}`}
+            className={`${inputClassError(!!errors.title)}${locked ? ' text-text-muted' : ''}`}
             value={title}
             readOnly={locked}
             onChange={(e) => setTitle(e.target.value)}
@@ -891,7 +1022,7 @@ export function CaseFormModal({
                       type="button"
                       onClick={() => removeGroupValue(group.id, v)}
                       className="bg-tag-bg rounded-[3px] border px-2 py-0.5 text-[11px]"
-                      style={{ borderColor: `${group.colorHex}66`, color: group.colorHex }}
+                      style={{ borderColor: `${group.colorHex}66`, color: readable(group.colorHex) }}
                     >
                       {v} ×
                     </button>
@@ -973,5 +1104,30 @@ export function CaseFormModal({
         </div>
       </div>
     </Modal>
+    {cropOpen && image && (
+      <ImageCropDialog
+        hash={image.hash}
+        onDone={(stored) => {
+          croppedOriginals.current.push(image.hash)
+          setImage(stored)
+          setCropOpen(false)
+        }}
+        onClose={() => setCropOpen(false)}
+      />
+    )}
+    {videoStack && (
+      <StackImportDialog
+        source={videoStack}
+        submitLabel={t('series.addStackSubmit')}
+        onImport={(r) => {
+          setSeries([r.item])
+          setRegister('case')
+          setTitle((prev) => (prev.trim() ? prev : r.title))
+          setVideoStack(null)
+        }}
+        onClose={() => setVideoStack(null)}
+      />
+    )}
+    </>
   )
 }

@@ -1,7 +1,8 @@
-/** Farbe je Ergebnis-Kategorie (unbekannte Kategorien neutral). */
+/**
+ * Farbe je Ergebnis-Kategorie (unbekannte Kategorien neutral). Design-Tokens,
+ * damit die Schrift in Hell und Dunkel mindestens 4,5:1 Kontrast hat.
+ */
 export const OUTCOME_COLORS: Record<string, string> = {
-  again: '#e5534b',
-  hard: '#d18616',
-  good: '#2ea043',
-  easy: '#2a7db8',
+  failed: 'var(--color-danger)',
+  passed: 'var(--color-success)',
 }

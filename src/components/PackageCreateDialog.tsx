@@ -3,11 +3,14 @@ import type { AuthoredPackage, Case, PackageKind, PackageMeta } from '@/lib/type
 import type { Snapshot } from '@/lib/persistence/format'
 import type { MutationOptions } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { stripForSharing } from '@/lib/sharing'
 import { PACKAGE_KINDS, createPackage, validateMeta } from '@/lib/packages/packageFile'
 import { FIRST_VERSION, nextMinorVersion } from '@/lib/packages/version'
 import { downloadPackage, newPackageId, packageErrorText } from '@/lib/packageActions'
 import { Modal, ModalButton } from './Modal'
+import { useDraftDirty } from '@/hooks/useDraftDirty'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
 
@@ -40,19 +43,23 @@ export function PackageCreateDialog({
     () => [...snapshot.authoredPackages].sort((a, b) => b.createdAt - a.createdAt),
     [snapshot.authoredPackages],
   )
+  // Wählbar ab einem markierten Fall, vorbelegt erst ab zwei: ein einzelner
+  // markierter Fall ist meist nur der gerade angeklickte.
   const hasSelection = selectionCases.length > 0
+  const preferSelection = selectionCases.length > 1
 
   const [target, setTarget] = useState<string>('') // '' = neues Paket, sonst Paket-ID
-  const [source, setSource] = useState<'selection' | 'view'>(hasSelection ? 'selection' : 'view')
+  const [source, setSource] = useState<'selection' | 'view'>(preferSelection ? 'selection' : 'view')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<PackageKind>('cases')
   const [version, setVersion] = useState(FIRST_VERSION)
   const [author, setAuthor] = useState(authored[0]?.author ?? '')
   const [description, setDescription] = useState('')
   const [license, setLicense] = useState(t('package.licenseOwn'))
+  const [presentationUse, setPresentationUse] = useState(false)
   const [freeTags, setFreeTags] = useState(true)
   const [excludedGroups, setExcludedGroups] = useState<Set<string>>(() => new Set())
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -66,6 +73,7 @@ export function PackageCreateDialog({
       setAuthor(prev.author)
       setDescription(prev.description)
       setLicense(prev.license)
+      setPresentationUse(prev.presentationUse === true)
     } else {
       setVersion(FIRST_VERSION)
     }
@@ -108,10 +116,12 @@ export function PackageCreateDialog({
     description,
     license,
     createdAt: 0,
+    ...(presentationUse ? { presentationUse: true } : {}),
   }
   const problems = validateMeta(meta)
   const nothing = !isTemplate && preview.cases.length === 0
-  const canSave = problems.length === 0 && confirmed && !nothing && !busy
+  // Ohne Pflicht-Häkchen bleibt der Knopf anklickbar (grau) und zeigt den Hinweis.
+  const canSave = problems.length === 0 && !nothing && !busy
 
   async function save() {
     setBusy(true)
@@ -141,15 +151,31 @@ export function PackageCreateDialog({
     }
   }
 
+  // Ungespeicherte Angaben seit dem Öffnen: dann fragt Schließen erst nach.
+  const dirty = useDraftDirty({
+    target,
+    source,
+    name,
+    kind,
+    version,
+    author,
+    description,
+    license,
+    presentationUse,
+    freeTags,
+    excludedGroups,
+  })
+
   return (
     <Modal
+      dirty={dirty}
       title={t('package.create.title')}
       onClose={onClose}
       maxWidth={620}
       footer={
         <>
           <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
-          <ModalButton variant="primary" disabled={!canSave} onClick={() => void save()}>
+          <ModalButton variant="primary" disabled={!canSave} muted={!check.checked} onClick={check.guard(() => void save())}>
             {busy ? t('package.create.saving') : t('package.create.save')}
           </ModalButton>
         </>
@@ -216,6 +242,20 @@ export function PackageCreateDialog({
               <option value={t('package.licenseOwn')} />
             </datalist>
             <span className="text-text-muted text-[11px] leading-relaxed">{t('package.create.licenseHint')}</span>
+            {!isTemplate && (
+              <label className="text-text mt-1 flex items-start gap-2 text-xs leading-relaxed">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={presentationUse}
+                  onChange={(e) => setPresentationUse(e.target.checked)}
+                />
+                <span>
+                  {t('package.create.presentationUse')}
+                  <span className="text-text-muted block text-[11px]">{t('package.create.presentationUseHint')}</span>
+                </span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -285,10 +325,11 @@ export function PackageCreateDialog({
           {nothing && <p className="text-text text-xs">{t('package.create.nothing')}</p>}
         </Section>
 
-        <label className="border-border bg-surface-2 text-text flex cursor-pointer items-start gap-2 rounded-[var(--radius-card)] border p-3 text-xs leading-relaxed">
-          <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          <span>⚠️ {t('package.create.confirm')}</span>
-        </label>
+        <div className="border-border bg-surface-2 rounded-[var(--radius-card)] border p-3">
+          <RequiredCheckbox check={check} className="text-text text-xs leading-relaxed">
+            ⚠️ {t('package.create.confirm')}
+          </RequiredCheckbox>
+        </div>
 
         {error && <p className="text-danger text-xs">{error}</p>}
       </div>

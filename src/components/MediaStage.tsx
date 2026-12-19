@@ -7,8 +7,9 @@ import {
   useState,
   type Ref,
 } from 'react'
+import { fitSize } from '@/lib/fitSize'
 import type { Annotation, AnnotationColor } from '@/lib/types'
-import { AnnotationLayer, type ToolKind } from './AnnotationLayer'
+import { AnnotationLayer, type TextEditing, type ToolKind } from './AnnotationLayer'
 
 // Zoom-Grenzen + Schritt pro Rad-Rasterung (nicht endlos rein/raus).
 const MAX_ZOOM = 4
@@ -33,6 +34,10 @@ export interface MediaStageEditing {
   selectedIds: string[]
   onSelect: (id: string | null) => void
   onCreate: (a: Annotation) => void
+  /** Text-Markierungen setzen, bearbeiten, verschieben. */
+  text?: TextEditing
+  /** Klick auf eine Markierung außerhalb des Zeichen-Modus (#47). */
+  onActivate?: (id: string) => void
 }
 
 /**
@@ -52,6 +57,10 @@ export interface MediaStageEditing {
  * passt vollständig hinein, Bild und SVG schrumpfen aspektgetreu auf dieselbe
  * Box (Overlay bleibt deckungsgleich).
  *
+ * Einpassen: Sobald die natürlichen Maße bekannt sind, bekommt das Bild die
+ * eingepasste Größe ausdrücklich (fitSize) — kleine Bilder werden also auch
+ * hochskaliert; Zoom 100 % = eingepasst. Das Overlay folgt der Bildbox.
+ *
  * Zoom/Verschieben gehen bei jedem Wechsel von `resetKey` (z. B. Fall-ID)
  * zurück auf 100 %.
  */
@@ -64,6 +73,8 @@ export function MediaStage({
   indices,
   editing,
   className = 'absolute inset-y-0 inset-x-16',
+  panEnabled = true,
+  keepSizeWhileLoading = false,
   ref,
 }: {
   src: string | null
@@ -74,6 +85,13 @@ export function MediaStage({
   indices: Map<string, number | null>
   editing?: MediaStageEditing
   className?: string
+  /** Verschieben bei Zoom erlaubt (Stapel: nur mit dem Werkzeug „Verschieben“). */
+  panEnabled?: boolean
+  /**
+   * Beim Bildwechsel die bisherigen Maße behalten, bis das neue Bild geladen
+   * ist (Stapel: alle Schichten gleich groß → Markierungen flackern nicht).
+   */
+  keepSizeWhileLoading?: boolean
   ref?: Ref<MediaStageHandle>
 }) {
   const drawMode = editing?.drawMode ?? false
@@ -114,8 +132,25 @@ export function MediaStage({
   useEffect(() => {
     const el = imgRef.current
     if (el?.complete && el.naturalWidth) setNaturalSize({ w: el.naturalWidth, h: el.naturalHeight })
-    else setNaturalSize(null)
-  }, [src])
+    else if (!keepSizeWhileLoading) setNaturalSize(null)
+  }, [src, keepSizeWhileLoading])
+
+  // Größe der Bühne (Layout-Box, vom Zoom-Transform unberührt) fürs Einpassen.
+  const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = wrapperRef.current
+    if (!el) return
+    const apply = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      setStageSize((prev) => (prev && prev.w === w && prev.h === h ? prev : w > 0 && h > 0 ? { w, h } : null))
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const fit = naturalSize && stageSize ? fitSize(naturalSize, stageSize) : null
 
   // Dargestellte Größe des Bildes (Layout-Box, vom Zoom-Transform unberührt).
   // Das Overlay liegt EXAKT auf dieser Box: gleiches Seitenverhältnis, keine
@@ -171,7 +206,7 @@ export function MediaStage({
   )
 
   // Verschieben ist im Zeichen-Modus AUS, außer beim Auswahl/Bewegen-Werkzeug.
-  const panAllowed = !drawMode || editing?.tool === 'select'
+  const panAllowed = panEnabled && (!drawMode || editing?.tool === 'select')
   const zoomed = transform.scale > 1
 
   // Bild im gezoomten Zustand mit der Maus verschieben. PointerCapture hält den
@@ -223,9 +258,12 @@ export function MediaStage({
         src={src ?? undefined}
         alt={alt}
         draggable={false}
-        onLoad={(e) =>
-          setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-        }
+        onLoad={(e) => {
+          const w = e.currentTarget.naturalWidth
+          const h = e.currentTarget.naturalHeight
+          setNaturalSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }))
+        }}
+        style={fit ? { width: fit.w, height: fit.h } : undefined}
         className="col-start-1 row-start-1 block max-h-full max-w-full object-contain select-none"
       />
       {naturalSize && imgBox && (
@@ -246,6 +284,8 @@ export function MediaStage({
           indices={indices}
           onSelect={editing?.onSelect ?? noop}
           onCreate={editing?.onCreate ?? noop}
+          text={editing?.text}
+          onActivate={editing?.onActivate}
         />
       )}
     </div>

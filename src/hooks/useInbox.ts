@@ -1,6 +1,9 @@
+import { isPresentationName } from '@/lib/pptx/limits'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore, type UndoEffect } from '@/store/StoreProvider'
 import { useT } from '@/i18n/useT'
+import { useCan } from '@/store/planContext'
+import type { ToastKind } from '@/lib/toasts'
 import { createCase } from '@/lib/case'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { uid } from '@/lib/id'
@@ -26,6 +29,7 @@ import type { NewCaseInput } from '@/components/CaseFormModal'
 export type InboxJob =
   | { id: string; kind: 'form'; entry: InboxEntry; register: 'case' | 'video' }
   | { id: string; kind: 'import'; entries: InboxEntry[] }
+  | { id: string; kind: 'presentation'; entry: InboxEntry }
 
 /** Wartezeit zwischen den zwei Durchläufen der Stabilitätsprüfung. */
 const STABLE_WAIT_MS = 1500
@@ -50,19 +54,24 @@ function deviceId(): string {
 }
 
 const isImageEntry = (e: InboxEntry) => e.file.type.startsWith('image/')
+const isPresentationEntry = (e: InboxEntry) => isPresentationName(e.name)
 
-/** Dialog-Folge: Bilder zuerst (eins → Formular, mehrere → Import), dann je Video ein Formular. */
+/**
+ * Dialog-Folge: Bilder zuerst (eins → Formular, mehrere → Import), dann je
+ * Video ein Formular, dann je Präsentation der PowerPoint-Import (#44).
+ */
 function buildJobs(entries: InboxEntry[]): InboxJob[] {
   const images = entries.filter(isImageEntry)
-  const videos = entries.filter((e) => !isImageEntry(e))
+  const videos = entries.filter((e) => !isImageEntry(e) && !isPresentationEntry(e))
   const jobs: InboxJob[] = []
   if (images.length === 1) jobs.push({ id: uid(), kind: 'form', entry: images[0], register: 'case' })
   else if (images.length > 1) jobs.push({ id: uid(), kind: 'import', entries: images })
   for (const v of videos) jobs.push({ id: uid(), kind: 'form', entry: v, register: 'video' })
+  for (const p of entries.filter(isPresentationEntry)) jobs.push({ id: uid(), kind: 'presentation', entry: p })
   return jobs
 }
 
-const jobEntries = (job: InboxJob) => (job.kind === 'form' ? [job.entry] : job.entries)
+const jobEntries = (job: InboxJob) => (job.kind === 'import' ? job.entries : [job.entry])
 
 type OpenMode = 'auto' | 'manual' | 'none'
 /** Vorrang beim Nachholen einer Prüfung: manuell vor automatisch vor nur zählen. */
@@ -87,12 +96,14 @@ export function useInbox({
   notify,
 }: {
   isBlocked: () => boolean
-  notify: (text: string) => void
+  notify: (text: string, kind?: ToastKind) => void
 }) {
   const { snapshot, syncDir, fileStatus, checkExternalChanges, flushToFolder, applyMutation } =
     useStore()
   const t = useT()
-  const enabled = snapshot?.settings.inboxEnabled ?? false
+  // Eingang mit Konto (lib/plan); ohne Berechtigung wie ausgeschaltet.
+  const allowed = useCan('inbox')
+  const enabled = (snapshot?.settings.inboxEnabled ?? false) && allowed
   const dir = fileStatus === 'connected' && enabled ? syncDir : null
 
   const [waiting, setWaiting] = useState<InboxEntry[]>([])
@@ -178,7 +189,8 @@ export function useInbox({
       const fresh: InboxEntry[] = []
       const inStock: InboxEntry[] = []
       for (const entry of result.entries) {
-        const hash = await hashOf(entry)
+        // Präsentationen liegen nie selbst im Bestand (nur ihre Bilder).
+        const hash = isPresentationEntry(entry) ? null : await hashOf(entry)
         ;(hash && referenced.has(hash) ? inStock : fresh).push(entry)
       }
       setWaiting(fresh)
@@ -188,7 +200,7 @@ export function useInbox({
       const unreadable = result.unavailable.filter((n) => !notifiedUnavailable.current.has(n))
       if (open !== 'none' && unreadable.length > 0) {
         unreadable.forEach((n) => notifiedUnavailable.current.add(n))
-        notify(t('inbox.unavailable', { names: unreadable.join(', ') }))
+        notify(t('inbox.unavailable', { names: unreadable.join(', ') }), 'warning')
       }
 
       if (open === 'manual') {
@@ -271,8 +283,18 @@ export function useInbox({
     [],
   )
 
-  /** Fälle aus dem aktiven Eingangs-Dialog anlegen; danach die Dateien aus dem Eingang löschen. */
-  const submit = (inputs: NewCaseInput[]) => {
+  /**
+   * Fälle aus dem aktiven Eingangs-Dialog anlegen; danach die Dateien aus dem
+   * Eingang löschen. Stapel (#41): PAKS legt nur Ausschnitte ab, die Originale
+   * haben also keine Kopie im Bestand — sie werden nur auf ausdrücklichen Wunsch
+   * (`stack.deleteOriginals`) gelöscht und lassen sich nicht zurücklegen.
+   */
+  const submit = (
+    inputs: NewCaseInput[],
+    stack?: { usedFiles: readonly File[]; deleteOriginals: boolean },
+    /** Originale zugeschnittener Bilder: gelten als übernommen (Eingang-Datei wird gelöscht). */
+    consumed: readonly string[] = [],
+  ) => {
     const job = latest.current.jobs[0]
     const current = latest.current.dir
     if (!job || !current || inputs.length === 0) return
@@ -310,15 +332,26 @@ export function useInbox({
       try {
         // Erst wenn paks.json im Ordner auf die Kopien in media/ verweist.
         if (!(await flushToFolder())) {
-          latest.current.notify(latest.current.t('inbox.keptNotSaved'))
+          latest.current.notify(latest.current.t('inbox.keptNotSaved'), 'warning')
           return
         }
         const inbox = await openInbox(current, false)
         if (!inbox) return
+        if (stack) {
+          if (stack.deleteOriginals) {
+            const used = new Set(stack.usedFiles)
+            await removeEntries(
+              inbox,
+              entries.filter((e) => used.has(e.file)),
+            )
+          }
+          return
+        }
         const mirror = mediaService.attachedMirror
-        const referenced = new Set(
-          [...allReferencedHashes(created)].filter((h) => mirror?.has(h)),
-        )
+        const referenced = new Set([
+          ...[...allReferencedHashes(created)].filter((h) => mirror?.has(h)),
+          ...consumed,
+        ])
         record.removed = await removeImported(inbox, entries, referenced)
       } catch (e) {
         console.warn('[PAKS] Eingang: importierte Dateien nicht entfernt:', e)
@@ -347,11 +380,11 @@ export function useInbox({
       record.restored = await restoreToInbox(inbox, files)
       record.restored.forEach((e) => postponed.current.add(inboxKey(e)))
       if (files.length < record.removed.length) {
-        latest.current.notify(latest.current.t('inbox.restoreIncomplete'))
+        latest.current.notify(latest.current.t('inbox.restoreIncomplete'), 'warning')
       }
     } catch (e) {
       console.warn('[PAKS] Eingang: Dateien nicht zurückgelegt:', e)
-      latest.current.notify(latest.current.t('inbox.restoreIncomplete'))
+      latest.current.notify(latest.current.t('inbox.restoreIncomplete'), 'warning')
     } finally {
       void scan('none')
     }

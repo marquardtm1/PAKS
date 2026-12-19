@@ -6,6 +6,7 @@ import {
   createEmptySnapshot,
   deserialize,
   fromParsed,
+  normalizeSettings,
   serialize,
 } from './format'
 import { createSeedSnapshot } from '@/lib/seed'
@@ -14,7 +15,7 @@ import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
 describe('Snapshot-Format 2', () => {
   it('übersteht serialize → deserialize unverändert (bis auf savedAt)', () => {
     const snap = createSeedSnapshot()
-    snap.learning = { 'demo-welcome': { reviews: [{ at: 1, result: 3 }], due: 2 } }
+    snap.learning = { 'demo-welcome': { reviews: [{ at: 1, result: 3, box: 2 }], box: 2, lastAt: 1 } }
     snap.packages = [
       {
         id: 'p',
@@ -34,6 +35,33 @@ describe('Snapshot-Format 2', () => {
     const back = deserialize(serialize(snap))
     expect({ ...back, savedAt: '' }).toEqual({ ...snap, savedAt: '' })
     expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION)
+  })
+
+  it('liest Format 2 (additiv) und hebt es auf Format 3', () => {
+    const v2 = JSON.parse(serialize(createEmptySnapshot()))
+    v2.schemaVersion = 2
+    expect(fromParsed(v2).schemaVersion).toBe(3)
+    expect(CURRENT_SCHEMA_VERSION).toBe(3)
+  })
+
+  it('verwirft Stapel ohne gültige Schichten, behält gültige', () => {
+    const raw = JSON.parse(serialize(createEmptySnapshot()))
+    const h = 'a'.repeat(64)
+    raw.cases = [
+      {
+        id: 'c',
+        title: 'S',
+        created: 1,
+        updated: 1,
+        items: [
+          { id: 'ok', kind: 'stack', slices: [{ id: 'x', media: h, mime: 'image/png' }] },
+          { id: 'leer', kind: 'stack', slices: [] },
+          { id: 'kaputt', kind: 'stack' },
+          { id: 'bild', kind: 'image', media: h, mime: 'image/png' },
+        ],
+      },
+    ]
+    expect(fromParsed(raw).cases[0].items.map((i) => i.id)).toEqual(['ok', 'bild'])
   })
 
   it('weist Format 1 ab (keine Migration)', () => {
@@ -110,5 +138,61 @@ describe('Snapshot-Format 2', () => {
       installedAt: 9,
       excludedSourceIds: [],
     })
+  })
+})
+
+
+describe('Karteikasten beim Laden', () => {
+  const raw = (extra: Record<string, unknown>) => ({
+    ...JSON.parse(serialize(createEmptySnapshot())),
+    ...extra,
+  })
+
+  it('überträgt den SM-2-Stand in Fächer, der Termin bleibt', () => {
+    const due = new Date(2026, 11, 20).getTime()
+    const s = fromParsed(
+      raw({ learning: { a: { reviews: [{ at: 1, result: 3 }], due, intervalDays: 10, ease: 2.5 } } }),
+    )
+    expect(s.learning.a.box).toBe(4)
+    expect(s.learning.a.reviews).toHaveLength(1)
+    expect(new Date(s.learning.a.lastAt!).getDate()).toBe(12) // 20. − 8 Tage (Fach 4)
+  })
+
+  it('prüft die Einstellungen des Karteikastens', () => {
+    const s = normalizeSettings({
+      practiceBoxDays: [1, 1, 2],
+      practiceOnFail: 'egal',
+      practiceOrder: 'box',
+      practiceSessionSize: 0,
+      practiceNewPerDay: 7,
+    })
+    expect(s.practiceBoxDays).toEqual([1, 2, 4, 8, 16])
+    expect(s.practiceOnFail).toBe('first')
+    expect(s.practiceOrder).toBe('box')
+    expect(s.practiceSessionSize).toBe(20)
+    expect(s.practiceNewPerSession).toBe(7)
+    expect(normalizeSettings({ practiceBoxDays: [2, 5, 9], practiceOnFail: 'back' })).toMatchObject({
+      practiceBoxDays: [2, 5, 9],
+      practiceOnFail: 'back',
+    })
+  })
+
+  it('Wiederholung nicht gewusster Karten: Vorgabe einmal, ungültig → Vorgabe', () => {
+    expect(normalizeSettings({})).toMatchObject({ practiceRepeat: 'once', practiceRepeatTimes: 3 })
+    expect(normalizeSettings({ practiceRepeat: 'times', practiceRepeatTimes: 5 })).toMatchObject({
+      practiceRepeat: 'times',
+      practiceRepeatTimes: 5,
+    })
+    expect(normalizeSettings({ practiceRepeat: 'oft', practiceRepeatTimes: 1 })).toMatchObject({
+      practiceRepeat: 'once',
+      practiceRepeatTimes: 3,
+    })
+  })
+
+  it('„Stapel durchblättern“ ist an, auch wenn der alte Schalter aus gespeichert war', () => {
+    const s = normalizeSettings({ stackWheel: false })
+    expect(s.stackScroll).toBe(true)
+    expect('stackWheel' in s).toBe(false)
+    expect(normalizeSettings({ stackScroll: false }).stackScroll).toBe(false)
   })
 })

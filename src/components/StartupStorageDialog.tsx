@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Settings } from '@/lib/types'
 import { useStore } from '@/store/StoreProvider'
+import { usePlan } from '@/store/planContext'
 import { hasOwnData } from '@/lib/seed'
 import { saveBackup } from '@/lib/backupActions'
 import { Modal, ModalButton } from './Modal'
 import { DownloadIcon, SyncIcon } from './StorageIcons'
 import { useT } from '@/i18n/useT'
+import { useRequiredCheck } from '@/hooks/useRequiredCheck'
+import { RequiredCheckbox } from './RequiredCheckbox'
 import { rich } from '@/i18n/rich'
 
 /**
@@ -25,6 +28,11 @@ import { rich } from '@/i18n/rich'
  * ist alles gesichert, bei 'needs-reconnect'/'error' besitzt das Reconnect-Band
  * die Aktion (keine Doppelung). Nutzt die bestehenden Funktionen
  * (connectFolder, saveBackup) — kein neuer Pfad.
+ *
+ * Ohne Konto (Hub konfiguriert, nie angemeldet) übernimmt AccountStartDialog
+ * den ersten Start; hier erscheint dann nur die Warnung, falls eigene Fälle
+ * nur im Browser liegen (z. B. aus einer geladenen Sicherung). Entschieden
+ * wird erst nach der ersten Tarif-Abfrage (`ready`).
  */
 export function StartupStorageDialog() {
   const {
@@ -35,6 +43,7 @@ export function StartupStorageDialog() {
     updateSettings,
     connectFolder,
   } = useStore()
+  const { plan, hubConfigured, ready } = usePlan()
   const t = useT()
 
   const [open, setOpen] = useState(false)
@@ -43,7 +52,7 @@ export function StartupStorageDialog() {
   const [includeDisclaimer, setIncludeDisclaimer] = useState(false)
   // Pflicht-Ankreuzen des Anonymisierungs-Hinweises beim Erststart: solange nicht
   // gesetzt, sind alle Aktionen (Verbinden/Export/Schließen) gesperrt.
-  const [confirmed, setConfirmed] = useState(false)
+  const check = useRequiredCheck()
   const [dismiss, setDismiss] = useState(false)
   const [exported, setExported] = useState(false)
   // Genau einmal pro App-Start entscheiden (kein erneutes Aufpoppen, wenn der
@@ -52,11 +61,20 @@ export function StartupStorageDialog() {
 
   useEffect(() => {
     if (evaluated.current) return
-    if (status !== 'ready' || !snapshot || !fileRestoreSettled) return
+    if (status !== 'ready' || !snapshot || !fileRestoreSettled || !ready) return
 
     // Ab hier ist fileStatus verlässlich → genau einmal entscheiden.
     evaluated.current = true
     if (fileStatus !== 'none' && fileStatus !== 'unsupported') return // verbunden / Band
+
+    if (hubConfigured && !plan.hasAccount) {
+      // Ohne Konto: Start und Anonymisierung regelt AccountStartDialog.
+      if (hasOwnData(snapshot.cases)) {
+        setVariant('warning')
+        setOpen(true)
+      }
+      return
+    }
 
     if (!snapshot.settings.disclaimerAccepted) {
       // Allererster Start: Disclaimer + Willkommen in EINEM Dialog. (Echte Daten
@@ -71,7 +89,7 @@ export function StartupStorageDialog() {
       setVariant('welcome')
       setOpen(true)
     }
-  }, [status, snapshot, fileStatus, fileRestoreSettled])
+  }, [status, snapshot, fileStatus, fileRestoreSettled, ready, hubConfigured, plan.hasAccount])
 
   // Erfolgreich verbunden → Dialog schließen (egal über welchen Flow). Der
   // Disclaimer ist dann über den Verbinden-Knopf bereits quittiert (ack()).
@@ -90,7 +108,9 @@ export function StartupStorageDialog() {
 
   // Beim Erststart muss der Anonymisierungs-Hinweis aktiv angekreuzt werden, bevor
   // irgendeine Aktion (inkl. Schließen) möglich ist.
-  const blocked = includeDisclaimer && !confirmed
+  // Erststart: alle Aktionen hinter dem Pflicht-Häkchen (grau, aber anklickbar).
+  const blocked = includeDisclaimer && !check.checked
+  const gated = <A extends unknown[]>(fn: (...args: A) => void) => (includeDisclaimer ? check.guard(fn) : fn)
 
   // Beim Erststart akzeptiert JEDE bewusste Aktion den Datenschutzhinweis.
   const ackDisclaimer = () => {
@@ -130,7 +150,7 @@ export function StartupStorageDialog() {
       // Erststart: nur per Knopf schließbar (Disclaimer bewusst quittieren).
       dismissable={!includeDisclaimer}
       footer={
-        <ModalButton onClick={close} disabled={blocked}>
+        <ModalButton onClick={gated(close)} muted={blocked}>
           {closeLabel}
         </ModalButton>
       }
@@ -142,15 +162,9 @@ export function StartupStorageDialog() {
               <span className="shrink-0 text-base">⚠️</span>
               <p>{rich(t('startup.disclaimer'), (s) => <strong>{s}</strong>)}</p>
             </div>
-            <label className="text-text flex cursor-pointer items-start gap-2 text-[12.5px] font-medium">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(e) => setConfirmed(e.target.checked)}
-                className="mt-0.5 shrink-0 accent-[color:var(--color-accent)]"
-              />
-              <span>{t('startup.disclaimerConfirm')}</span>
-            </label>
+            <RequiredCheckbox check={check} className="text-text text-[12.5px] font-medium">
+              {t('startup.disclaimerConfirm')}
+            </RequiredCheckbox>
           </div>
         )}
 
@@ -169,7 +183,7 @@ export function StartupStorageDialog() {
 
         {supported && (
           <div className="flex flex-wrap gap-2">
-            <ModalButton variant="primary" onClick={onConnect} disabled={blocked}>
+            <ModalButton variant="primary" onClick={gated(onConnect)} muted={blocked}>
               <SyncIcon size={14} />
               {t('sync.chooseFolder')}
             </ModalButton>
@@ -179,8 +193,8 @@ export function StartupStorageDialog() {
         {showExport && (
           <ModalButton
             variant={supported ? 'default' : 'primary'}
-            onClick={onExport}
-            disabled={blocked}
+            onClick={gated(onExport)}
+            muted={blocked}
           >
             <DownloadIcon size={14} />
             {exported ? t('backup.saved') : t('backup.saveNow')}

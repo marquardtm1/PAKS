@@ -1,5 +1,5 @@
 /**
- * Weitergabe an andere (Pakete, später Bild-Export #22): EINE zentrale
+ * Weitergabe an andere (Pakete, PowerPoint-Export #45, später Bild-Export #22): EINE zentrale
  * Funktion entfernt alles Persönliche. Jeder Weg, auf dem Daten das eigene
  * PAKS verlassen und an andere gehen, MUSS hier durch.
  *
@@ -21,6 +21,13 @@ export interface ShareOptions {
   tagGroupIds?: readonly string[]
   /** Freie Stichwörter mitgeben (Standard: ja). */
   freeTags?: boolean
+  /**
+   * Paket-Fälle, die trotzdem mitgehen dürfen (PowerPoint-Export: Pakete mit
+   * „Nutzung in Vorträgen erlaubt“). Fehlt = keiner. Private Felder werden
+   * auch bei ihnen entfernt, die Herkunft neutralisiert — die Quellenangabe
+   * baut der Aufrufer vorher aus der ursprünglichen Herkunft.
+   */
+  allowPackageCase?: (c: Case) => boolean
 }
 
 /** Warum ein Fall nicht weitergegeben wird. */
@@ -42,7 +49,8 @@ export interface ShareResult {
  * - Private Felder: Definition UND Werte entfernt; Werte ohne Definition
  *   (verwaist, Herkunft unklar) ebenso. Ausgeblendet ≠ privat: ausgeblendete
  *   Felder gehen mit (samt Übungs-Rolle).
- * - Paket-Fälle anderer Autoren gehen nie mit (nur eigene Fälle).
+ * - Paket-Fälle anderer Autoren gehen nicht mit (nur eigene Fälle), außer
+ *   `allowPackageCase` lässt sie ausdrücklich zu.
  * - Video-Pfadverweise: die Datei liegt nicht in PAKS, der Pfad verrät die
  *   eigene Ordnerstruktur → Element entfernt; besteht der Fall nur daraus,
  *   geht er nicht mit.
@@ -65,7 +73,7 @@ export function stripForSharing(data: ShareableData, options: ShareOptions = {})
   const excluded: ShareResult['excluded'] = []
   const cases: Case[] = []
   for (const c of data.cases) {
-    if (c.origin.kind === 'package') {
+    if (c.origin.kind === 'package' && !options.allowPackageCase?.(c)) {
       excluded.push({ id: c.id, title: c.title, reason: 'package' })
       continue
     }

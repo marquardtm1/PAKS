@@ -7,6 +7,7 @@
  * Bilds aus der Seite zusätzlich „Files" meldet.
  */
 import { CASE_DND_MIME, TAG_DND_MIME } from './dnd'
+import { isLegacyPresentationName, isPresentationName } from './pptx/limits'
 
 /** true, wenn der Drag Dateien von außerhalb der App trägt. */
 export function isExternalFileDrag(types: readonly string[]): boolean {
@@ -21,6 +22,12 @@ export type FileDropPlan =
   | { kind: 'form'; file: File; register: 'case' | 'video'; rejected: number }
   /** Mehrere Bilder → Import-Dialog (der nur Bilder kennt; Videos bleiben liegen). */
   | { kind: 'import'; files: File[]; skippedVideos: number; rejected: number }
+  /** Genau eine PowerPoint-Präsentation (allein) → PowerPoint-Import (#44). */
+  | { kind: 'presentation'; file: File }
+  /** Alte .ppt-Datei → Hinweis „als .pptx speichern“. */
+  | { kind: 'legacyPresentation' }
+  /** Mehrere Präsentationen oder Präsentation neben anderen Dateien → einzeln ablegen. */
+  | { kind: 'presentationsOneByOne' }
   /** Keine verwendbare Datei (nur andere Typen, oder mehrere Videos ohne Bild). */
   | { kind: 'reject'; videosOnly: boolean }
 
@@ -34,6 +41,12 @@ const isVideo = (f: File) => f.type.startsWith('video/')
  * abgelehnt (Videos einzeln ablegen), Videos neben Bildern bleiben liegen.
  */
 export function planFileDrop(files: readonly File[]): FileDropPlan {
+  const presentations = files.filter((f) => isPresentationName(f.name))
+  const legacy = files.filter((f) => isLegacyPresentationName(f.name))
+  if (presentations.length + legacy.length > 0) {
+    if (files.length > 1) return { kind: 'presentationsOneByOne' }
+    return presentations.length ? { kind: 'presentation', file: presentations[0] } : { kind: 'legacyPresentation' }
+  }
   const images = files.filter(isImage)
   const videos = files.filter(isVideo)
   const rejected = files.length - images.length - videos.length

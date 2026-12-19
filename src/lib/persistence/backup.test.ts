@@ -24,7 +24,16 @@ async function fixture() {
       createCase({
         title: 'Bild',
         fields: { geheim: 'privat bleibt in der eigenen Sicherung' },
-        items: [{ id: 'a', kind: 'image', media: img.hash, mime: 'image/png', annotations: [] }],
+        items: [
+          {
+            id: 'a',
+            kind: 'image',
+            media: img.hash,
+            mime: 'image/png',
+            // Text-Markierung geht wie jede andere Markierung mit.
+            annotations: [{ id: 't', type: 'text', color: 'yellow', x: 0.2, y: 0.3, size: 0.055, label: 'Infarkt', solution: true }],
+          },
+        ],
       }),
       createCase({
         title: 'Video',

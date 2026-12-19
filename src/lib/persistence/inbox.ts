@@ -13,6 +13,7 @@
  * Hier nur Dateilogik (mit den Ordnern aus memoryFs testbar); den Ablauf mit
  * Dialogen steuert `useInbox`.
  */
+import { isPresentationName } from '@/lib/pptx/limits'
 import { sha256Hex } from '@/lib/media'
 
 /** Fester Name (Teil der Daten, nicht der Oberfläche → unabhängig von der Sprache). */
@@ -42,6 +43,11 @@ export function isInboxCandidateName(name: string): boolean {
 /** Bild oder Video (der Browser leitet den Typ aus der Endung ab). */
 export function isMediaFile(file: Pick<File, 'type'>): boolean {
   return file.type.startsWith('image/') || file.type.startsWith('video/')
+}
+
+/** Datei, die der Eingang aufnimmt: Bild, Video oder PowerPoint-Präsentation (#44). */
+export function isInboxFile(file: Pick<File, 'type' | 'name'>): boolean {
+  return isMediaFile(file) || isPresentationName(file.name)
 }
 
 /** Eine Datei im Eingang, wie sie beim Einlesen vorgefunden wurde. */
@@ -76,7 +82,7 @@ export async function openInbox(
   }
 }
 
-/** Bild- und Videodateien im Eingang (ohne Unterordner), nach Namen sortiert. */
+/** Bild-, Video- und Präsentationsdateien im Eingang (ohne Unterordner), nach Namen sortiert. */
 export async function scanInbox(inbox: FileSystemDirectoryHandle): Promise<InboxScan> {
   const entries: InboxEntry[] = []
   const unavailable: string[] = []
@@ -89,7 +95,7 @@ export async function scanInbox(inbox: FileSystemDirectoryHandle): Promise<Inbox
       unavailable.push(name)
       continue
     }
-    if (file.size === 0 || !isMediaFile(file)) continue
+    if (file.size === 0 || !isInboxFile(file)) continue
     entries.push({ name, size: file.size, lastModified: file.lastModified, file })
   }
   entries.sort((a, b) => a.name.localeCompare(b.name))

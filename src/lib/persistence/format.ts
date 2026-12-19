@@ -28,12 +28,22 @@ import type {
 } from '@/lib/types'
 import { DEFAULT_LOCALE, translate, type Locale } from '@/i18n/translate'
 import { DESCRIPTION_FIELD_ID, NOTES_FIELD_ID } from '@/lib/fields'
+import { boxConfigOf, migrateLearning, validBoxDays } from '@/lib/practice/leitner'
+import { DEFAULT_SLIDESHOW_SETTINGS, normalizeSlideshowSettings } from '@/lib/slideshow/settings'
+import { DEFAULT_PPTX_EXPORT_SETTINGS, normalizePptxExportSettings } from '@/lib/pptxExport/settings'
 
 /**
  * Version des On-Disk-Formats. Künftige Erweiterungen bleiben additiv
  * (optionale Felder) und brauchen KEINE neue Version.
  */
-export const CURRENT_SCHEMA_VERSION = 2
+/**
+ * Format 3 (#41): Stapel (`MediaItem.kind 'stack'` mit Schichten). Format 2
+ * wird unverändert gelesen (additiv). Ältere PAKS-Versionen weisen Format 3
+ * ab — sonst würden sie die Schicht-Dateien beim Aufräumen als unbenutzt löschen.
+ */
+export const CURRENT_SCHEMA_VERSION = 3
+/** Ältestes Format, das ohne Übertragung gelesen wird. */
+const MIN_READABLE_SCHEMA_VERSION = 2
 
 /** Erkennungsmarke in der Datei, um fremde JSONs früh abzuweisen. */
 export const SNAPSHOT_MAGIC = 'paks.snapshot'
@@ -61,8 +71,6 @@ export interface Snapshot {
 
 /** Default-Breite der Seitenleiste in px. */
 export const DEFAULT_SIDEBAR_WIDTH = 220
-/** Default-Höhe der unteren Befehlszone (Hinzufügen + Werkzeuge) in px. */
-export const DEFAULT_SIDEBAR_BOTTOM_HEIGHT = 232
 
 export const DEFAULT_SETTINGS: Settings = {
   disclaimerAccepted: false,
@@ -70,19 +78,23 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'light',
   locale: DEFAULT_LOCALE,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
-  sidebarBottomHeight: DEFAULT_SIDEBAR_BOTTOM_HEIGHT,
   filenameSplitEnabled: false,
+  pptxBoardBackground: 'black',
   filenameSeparator: '-',
   notesExpandedByDefault: true,
   sortKey: 'date',
   sortDir: 'desc',
   searchCaseSensitive: false,
-  slideshowIntervalSec: 5,
-  slideshowOrder: 'grid',
-  slideshowMetaHidden: false,
-  slideshowAuto: false,
-  slideshowAutoDrill: true,
-  practiceNewPerDay: 10,
+  ...DEFAULT_SLIDESHOW_SETTINGS,
+  ...DEFAULT_PPTX_EXPORT_SETTINGS,
+  practiceBoxDays: [1, 2, 4, 8, 16],
+  practiceOnFail: 'first',
+  practiceOrder: 'mixed',
+  practiceSessionSize: 20,
+  practiceNewPerSession: 10,
+  practiceRepeat: 'once',
+  practiceRepeatTimes: 3,
+  stackScroll: true,
   practiceTitleRoleMedia: 'answer',
   practiceTitleRoleText: 'question',
   inboxEnabled: true,
@@ -178,14 +190,14 @@ export function fromParsed(parsed: unknown): Snapshot {
       version,
     )
   }
-  if (version < CURRENT_SCHEMA_VERSION) {
+  if (version < MIN_READABLE_SCHEMA_VERSION) {
     throw new SnapshotFormatError(
       'older',
       `Datei stammt aus einer älteren PAKS-Version (Format ${version}) und kann nicht mehr geladen werden.`,
       version,
     )
   }
-  return normalize(parsed)
+  return { ...normalize(parsed), schemaVersion: CURRENT_SCHEMA_VERSION }
 }
 
 /**
@@ -194,6 +206,7 @@ export function fromParsed(parsed: unknown): Snapshot {
  */
 function normalize(data: Record<string, unknown>): Snapshot {
   const base = createEmptySnapshot()
+  const settings = normalizeSettings(data.settings)
   return {
     ...base,
     cases: Array.isArray(data.cases)
@@ -205,8 +218,9 @@ function normalize(data: Record<string, unknown>): Snapshot {
     fieldDefs: Array.isArray(data.fieldDefs)
       ? (data.fieldDefs as FieldDef[])
       : [],
+    // Früherer SM-2-Stand → Fächer des Karteikastens (einmalig, leitner.ts).
     learning: isRecord(data.learning)
-      ? (data.learning as Record<string, LearningState>)
+      ? migrateLearning(data.learning as Record<string, LearningState>, boxConfigOf(settings))
       : {},
     packages: Array.isArray(data.packages)
       ? (data.packages as unknown[]).filter(isRecord).map(normalizePackage)
@@ -217,11 +231,56 @@ function normalize(data: Record<string, unknown>): Snapshot {
     personalNotes: isRecord(data.personalNotes)
       ? (data.personalNotes as Record<string, PersonalNote>)
       : {},
-    settings: isRecord(data.settings)
-      ? { ...DEFAULT_SETTINGS, ...(data.settings as Partial<Settings>) }
-      : { ...DEFAULT_SETTINGS },
+    settings,
     savedAt:
       typeof data.savedAt === 'string' ? data.savedAt : base.savedAt,
+  }
+}
+
+function isPracticeRepeat(raw: unknown): raw is Settings['practiceRepeat'] {
+  return raw === 'none' || raw === 'once' || raw === 'times' || raw === 'until'
+}
+
+/** Zahl im Bereich, sonst die Vorgabe. */
+function intIn(raw: unknown, min: number, max: number, fallback: number): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max ? raw : fallback
+}
+
+/**
+ * Einstellungen mit Vorgaben ergänzen; die Werte des Karteikastens werden
+ * geprüft (ungültig → Vorgabe), da sie die Planung bestimmen.
+ */
+export function normalizeSettings(raw: unknown): Settings {
+  if (!isRecord(raw)) return { ...DEFAULT_SETTINGS }
+  // `stackWheel` (früher, Vorgabe aus) fällt weg: „Stapel durchblättern“ ist
+  // jetzt `stackScroll` mit Vorgabe an, auch für bestehende Einstellungen.
+  // Frühere Diashow-Wahl (Infos verborgen, Aufdeck-Drill) geht in
+  // slideshowReveal/-RevealAt auf (normalizeSlideshowSettings), die alten Schlüssel fallen weg.
+  const {
+    stackWheel: _legacyStackWheel,
+    slideshowMetaHidden: _legacyMetaHidden,
+    slideshowAutoDrill: _legacyAutoDrill,
+    ...rest
+  } = raw
+  void _legacyStackWheel
+  void _legacyMetaHidden
+  void _legacyAutoDrill
+  const s = { ...DEFAULT_SETTINGS, ...(rest as Partial<Settings>) }
+  // Früher „neue Fälle pro Tag“: als Vorgabe für „neue Karten pro Sitzung“ übernehmen.
+  const newPerSession = raw.practiceNewPerSession ?? raw.practiceNewPerDay
+  return {
+    ...s,
+    practiceBoxDays: validBoxDays(raw.practiceBoxDays) ?? [...DEFAULT_SETTINGS.practiceBoxDays],
+    practiceOnFail: raw.practiceOnFail === 'back' ? 'back' : 'first',
+    pptxBoardBackground: raw.pptxBoardBackground === 'slide' ? 'slide' : 'black',
+    practiceOrder:
+      raw.practiceOrder === 'sorted' || raw.practiceOrder === 'box' ? raw.practiceOrder : 'mixed',
+    practiceSessionSize: intIn(raw.practiceSessionSize, 1, 999, DEFAULT_SETTINGS.practiceSessionSize),
+    practiceNewPerSession: intIn(newPerSession, 0, 999, DEFAULT_SETTINGS.practiceNewPerSession),
+    practiceRepeat: isPracticeRepeat(raw.practiceRepeat) ? raw.practiceRepeat : DEFAULT_SETTINGS.practiceRepeat,
+    practiceRepeatTimes: intIn(raw.practiceRepeatTimes, 2, 9, DEFAULT_SETTINGS.practiceRepeatTimes),
+    ...normalizeSlideshowSettings(raw),
+    ...normalizePptxExportSettings(raw),
   }
 }
 
@@ -243,13 +302,25 @@ export function normalizeCase(raw: Record<string, unknown>): Case {
   return {
     ...c,
     fields,
-    items: Array.isArray(raw.items) ? (raw.items as Case['items']) : [],
+    items: Array.isArray(raw.items) ? normalizeItems(raw.items as Case['items']) : [],
     origin: isRecord(raw.origin) ? (raw.origin as CaseOrigin) : OWN_ORIGIN,
     groupValues: isRecord(raw.groupValues)
       ? (raw.groupValues as Record<string, string[]>)
       : {},
     freeTags: Array.isArray(raw.freeTags) ? (raw.freeTags as string[]) : [],
   }
+}
+
+/** Stapel ohne gültige Schichten fallen weg (sonst bricht die Anzeige). */
+function normalizeItems(items: Case['items']): Case['items'] {
+  return items.filter(
+    (it) =>
+      isRecord(it) &&
+      (it.kind !== 'stack' ||
+        (Array.isArray(it.slices) &&
+          it.slices.length > 0 &&
+          it.slices.every((sl) => isRecord(sl) && typeof sl.media === 'string'))),
+  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -274,6 +345,7 @@ function normalizePackage(raw: Record<string, unknown>): PackageInfo {
     description: str(raw.description),
     license: str(raw.license),
     createdAt: num(raw.createdAt, installedAt),
+    ...(raw.presentationUse === true ? { presentationUse: true } : {}),
     installedAt,
     ...(typeof raw.updatedAt === 'number' ? { updatedAt: raw.updatedAt } : {}),
     excludedSourceIds: Array.isArray(raw.excludedSourceIds)

@@ -147,7 +147,10 @@ export function PackageInstallDialog({
                   <> · {t('package.install.created', { date: formatDate(read.file.meta.createdAt, locale) })}</>
                 )}
               </div>
-              <div className="text-text-muted text-xs">{t('package.install.license', { license: read.file.meta.license })}</div>
+              <div className="text-text-muted text-xs">
+                {t('package.install.license', { license: read.file.meta.license })} ·{' '}
+                {t(read.file.meta.presentationUse ? 'package.presentationUse.yes' : 'package.presentationUse.no')}
+              </div>
               {read.file.meta.description && (
                 <p className="text-text mt-1 text-xs leading-relaxed whitespace-pre-wrap">{read.file.meta.description}</p>
               )}
@@ -209,7 +212,7 @@ export function PackageInstallDialog({
             </ul>
 
             {read.missing.length > 0 && <Warn>{t('package.install.missing', { count: read.missing.length })}</Warn>}
-            <p className="text-text-muted text-[11px] leading-relaxed opacity-80">{t('package.install.protectedHint')}</p>
+            <p className="text-text-muted text-[11px] leading-relaxed">{t('package.install.protectedHint')}</p>
           </>
         )}
       </div>

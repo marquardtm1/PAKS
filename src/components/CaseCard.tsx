@@ -3,7 +3,8 @@ import type { Case, FieldDef, TagGroup } from '@/lib/types'
 import { leadText, visibleNotes } from '@/lib/fields'
 import { useT } from '@/i18n/useT'
 import { caseChips } from '@/lib/tags'
-import { coverHash, isTextCase, isVideoCase, primaryAnnotations } from '@/lib/caseMedia'
+import { coverHash, hasAnyAnnotations, isTextCase, isVideoCase, stackBadge } from '@/lib/caseMedia'
+import { StackBadge } from './StackTools'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import { getTagDragData, isTagDrag, type TagDragData } from '@/lib/dnd'
 import { TagChip } from './TagChip'
@@ -65,7 +66,8 @@ export function CaseCard({
   const packageBadge = packageName != null && <PackageBadge name={packageName} />
   const noteText = leadText(c, fieldDefs) || t('viewer.noText')
   const isVideo = isVideoCase(c)
-  const hasAnnotations = primaryAnnotations(c).length > 0
+  const hasAnnotations = hasAnyAnnotations(c)
+  const stack = stackBadge(c)
   const isNote = isTextCase(c)
   const cover = coverHash(c)
   const coverUrl = useMediaUrl(cover)
@@ -136,6 +138,7 @@ export function CaseCard({
           )}
           {isVideo && <PlayBadge />}
           {hasAnnotations && <AnnotationBadge />}
+        {stack && <StackBadge slices={stack.slices} series={stack.series} />}
           {packageBadge}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
@@ -155,7 +158,7 @@ export function CaseCard({
             </div>
           )}
           {!isNote && hasNote && (
-            <div className="text-[10px] text-[#a89a30]">{t('card.hasNote')}</div>
+            <div className="text-note text-[10px]">{t('card.hasNote')}</div>
           )}
         </div>
       </button>
@@ -210,6 +213,7 @@ export function CaseCard({
         )}
         {isVideo && <PlayBadge />}
         {hasAnnotations && <AnnotationBadge />}
+        {stack && <StackBadge slices={stack.slices} series={stack.series} />}
         {hasNote && <NoteBadge />}
         {packageBadge}
       </div>

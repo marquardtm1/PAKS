@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/store/StoreProvider'
 import { createCase } from '@/lib/case'
-import { coverHash, isTextCase, isVideoCase, withPrimaryAnnotations } from '@/lib/caseMedia'
+import { isTextCase, isVideoCase, withFrameAnnotations } from '@/lib/caseMedia'
 import { filterCases, type ActiveFilter } from '@/lib/filter'
 import { sortCases } from '@/lib/sort'
 import { activeSet, selectionSubset } from '@/lib/activeSet'
 import { setCaseDragData, type TagDragData } from '@/lib/dnd'
 import { assignValueToCases } from '@/lib/tagGroupOps'
 import type { Case, SortDir, SortKey } from '@/lib/types'
-import { Header } from './Header'
+import { AppToolbar } from './AppToolbar'
 import { FileReconnectBanner } from './FileReconnectBanner'
 import { StartupStorageDialog } from './StartupStorageDialog'
+import { AccountStartDialog } from './AccountStartDialog'
+import { AnonymizationDialog } from './AnonymizationDialog'
 import { ConflictDialog } from './ConflictDialog'
+import { BackupChoiceHost } from './BackupChoiceHost'
 // Hinweis: Der Datenschutz-Erststart-Hinweis ist jetzt in den StartupStorageDialog
 // gefaltet (ein kombinierter Dialog), kein separates Banner mehr.
 import { Sidebar } from './Sidebar'
@@ -20,31 +23,60 @@ import { CaseGrid, type ViewMode } from './CaseGrid'
 import { CaseFormModal, type NewCaseInput } from './CaseFormModal'
 import { Lightbox } from './Lightbox'
 import { Slideshow } from './Slideshow'
+import { SlideshowStartDialog } from './SlideshowStartDialog'
+import { PptxExportDialog } from './PptxExportDialog'
+import type { SlideshowSettings } from '@/lib/slideshow/settings'
 import { PracticeSession } from './PracticeSession'
 import { PackageCreateDialog } from './PackageCreateDialog'
 import { PackageInstallDialog, type PackageInstallIntent } from './PackageInstallDialog'
 import { PracticeStartDialog, type PracticeStart } from './PracticeStartDialog'
 import { practiceNow } from '@/lib/practice/clock'
 import { buildQueue, dueCounts, shuffled } from '@/lib/practice/queue'
+import { boxConfigOf } from '@/lib/practice/leitner'
 import { withLearning, type LearningChange, type SessionConfig } from '@/lib/practice/session'
 import { selfRatingTask } from '@/lib/practice/tasks'
-import { SettingsModal } from './SettingsModal'
+import { SettingsModal, type SettingsTab } from './SettingsModal'
 import { useT } from '@/i18n/useT'
 import { setPersonalNote } from '@/lib/personalNotes'
 import { BatchImportModal } from './BatchImportModal'
+import { isLegacyPresentationName } from '@/lib/pptx/limits'
+import { PptxImportDialog } from './PptxImportDialog'
+import {
+  StackImportDialog,
+  type StackImportResult,
+  type StackSource,
+} from './StackImportDialog'
 import { DuplicatesModal } from './DuplicatesModal'
 import { WindowFileDrop } from './WindowFileDrop'
 import { isAnyModalOpen } from './modalStack'
 import { planFileDrop } from '@/lib/fileDrop'
 import { useInbox } from '@/hooks/useInbox'
+import { useCaseLimit } from '@/hooks/useCaseLimit'
+import { isCountedCase } from '@/lib/plan/features'
+import { useCan, useFeatureGate, usePlan } from '@/store/planContext'
+import { PlanLimitBanner, PlanLockDialog } from './PlanLock'
+import { ToastStack } from './ToastStack'
+import { subscribeNotifications } from '@/lib/notifications'
+import { BackupReminderBanner } from './BackupReminderBanner'
+import { ConsentNoticeBanner } from './ConsentNoticeBanner'
+import { pushToast, removeToast, type Toast, type ToastAction, type ToastKind } from '@/lib/toasts'
 
 /**
  * App-Shell: verbindet Store (Daten) mit der UI-Zustandsschicht (Suche, Filter,
  * Ansicht) und ordnet Header / Sidebar / Hauptfeld an. Read-only — Add/Edit,
  * Detail-Ansicht, Diashow und Galerie folgen in späteren Schritten.
  */
+/** Fortlaufende Meldungs-ID (Date.now() kann sich in einem Takt wiederholen). */
+let toastSeq = 0
+
 export function AppShell() {
   const t = useT()
+  // Tarif: Funktionen mit Konto und Fall-Grenze. Durchgesetzt wird die Grenze im
+  // Store; hier öffnen sich Dialoge für neue Fälle gar nicht erst.
+  const { requestLock } = usePlan()
+  const gate = useFeatureGate()
+  const canSchedule = useCan('scheduledPractice')
+  const caseLimit = useCaseLimit()
   const {
     status,
     error,
@@ -68,6 +100,7 @@ export function AppShell() {
 
   // UI-Zustand lebt hier (shell-lokal), nicht im persistierten Snapshot.
   const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<ActiveFilter>({ kind: 'all' })
   const [view, setView] = useState<ViewMode>('grid')
   // Neuanlegen öffnet das Formular auf dem Default-Register (Bild); andere
@@ -85,17 +118,33 @@ export function AppShell() {
   // Fall, der gerade bearbeitet wird (Edit-Maske über der Vollbild-Ansicht).
   const [editCase, setEditCase] = useState<Case | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Tab, mit dem die Einstellungen öffnen (undefined = zuletzt gewählter).
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
+  const openSettings = useCallback((tab?: SettingsTab) => {
+    setSettingsTab(tab)
+    setSettingsOpen(true)
+  }, [])
   const [importOpen, setImportOpen] = useState(false)
   // Aus dem Fenster abgelegte Bilder, mit denen der Import-Dialog öffnet.
   const [importFiles, setImportFiles] = useState<File[]>([])
+  // PowerPoint-Import (#44): gewählte Präsentation.
+  const [pptxFile, setPptxFile] = useState<File | null>(null)
+  // Stapel-Import (#41): Dateien aus „Importieren …“ bzw. aus dem Eingang.
+  const [stackSource, setStackSource] = useState<StackSource | null>(null)
+  const [inboxStack, setInboxStack] = useState<{ jobId: string; source: StackSource } | null>(null)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   // Diashow läuft über das beim Öffnen eingefrorene, bild-only Set (null = zu).
   const [slideshowCases, setSlideshowCases] = useState<Case[] | null>(null)
+  const [slideshowSetupOpen, setSlideshowSetupOpen] = useState(false)
   // Übungsmodus: Start-Dialog offen · laufende Sitzung (key erzwingt Neustart,
   // z. B. „Nicht gewusste erneut üben") · Vollbild-Ansicht aus der Übersicht.
   const [practiceSetupOpen, setPracticeSetupOpen] = useState(false)
   const [packageCreateOpen, setPackageCreateOpen] = useState(false)
+  // PowerPoint-Export (#45): offen, optional mit einem Fall aus der Großansicht.
+  const [pptxExport, setPptxExport] = useState<{ single?: Case } | null>(null)
   const [packageInstall, setPackageInstall] = useState<PackageInstallIntent | null>(null)
+  // Neuer Fall wartet auf das Anonymisierungs-Häkchen (withAddCase).
+  const [pendingAdd, setPendingAdd] = useState<(() => void) | null>(null)
   const [practiceRun, setPracticeRun] = useState<{
     queue: string[]
     config: SessionConfig
@@ -108,7 +157,14 @@ export function AppShell() {
   const [anchorId, setAnchorId] = useState<string | null>(null)
   // Kurzer Hinweis (Toast), z. B. nach einem Undo. id erzwingt Neustart des
   // Auto-Ausblendens auch bei identischem Text.
-  const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
+  // Eingeblendete Meldungen (gestapelt; Regeln in lib/toasts.ts).
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const notify = useCallback((text: string, kind: ToastKind = 'info', action?: ToastAction) => {
+    setToasts((list) => pushToast(list, { id: ++toastSeq, kind, text, action }))
+  }, [])
+  const dismissToast = useCallback((id: number) => setToasts((list) => removeToast(list, id)), [])
+  // Meldungen aus lib-Code und Store (lib/notifications.ts).
+  useEffect(() => subscribeNotifications((n) => notify(n.text, n.kind, n.action)), [notify])
 
   // Sidebar-Breite: lokal für flüssiges Drag, initial aus den Settings,
   // beim Loslassen zurück in die Settings persistiert.
@@ -117,11 +173,6 @@ export function AppShell() {
   useEffect(() => {
     if (persistedWidth != null) setSidebarWidth(persistedWidth)
   }, [persistedWidth])
-
-  // Höhe der unteren Befehlszone in der Sidebar (verstellbare Trennlinie). Das
-  // flüssige Drag passiert in der Sidebar direkt am DOM; hier nur der
-  // persistierte Wert, der als Anfangshöhe einfließt.
-  const sidebarBottomHeight = snapshot?.settings.sidebarBottomHeight ?? 232
 
   // Gefiltert, dann sortiert. Dieselbe Reihenfolge speist Grid, Bereichsauswahl
   // (Shift) und Vollbild-Navigation — eine einzige Quelle der Anzeigereihenfolge.
@@ -171,21 +222,14 @@ export function AppShell() {
     setAnchorId(null)
   }, [filter, query])
 
-  // Auto-Ausblenden des Toasts.
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(timer)
-  }, [toast])
-
   // Rückgängigmachen samt Rückmeldung. Ein Pfad für Strg+Z und Button: undo()
   // liefert das Label der zurückgenommenen Aktion, das als Toast erscheint.
   const runUndo = useCallback(() => {
     const label = undo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: t('app.undoToast', { label }), id: Date.now() })
-  }, [undo, t])
+    if (label) notify(t('app.undoToast', { label }))
+  }, [undo, t, notify])
 
   // Wiederherstellen (Gegenstück zu runUndo): selber Pfad für Strg+Y /
   // Strg+Shift+Z und die Buttons; redo() liefert das Label für den Toast.
@@ -193,8 +237,8 @@ export function AppShell() {
     const label = redo()
     setSelectedIds(new Set())
     setAnchorId(null)
-    if (label) setToast({ text: t('app.redoToast', { label }), id: Date.now() })
-  }, [redo, t])
+    if (label) notify(t('app.redoToast', { label }))
+  }, [redo, t, notify])
 
   // Tastatur im Grid-Kontext: Entf löscht die Auswahl, Strg/Cmd+Z macht die
   // letzte Datenänderung rückgängig. Gemeinsame Guards: nicht bei offenem
@@ -210,15 +254,15 @@ export function AppShell() {
     practiceViewer !== null
   const inbox = useInbox({
     isBlocked: isMainBlocked,
-    notify: (text) => setToast({ text, id: Date.now() }),
+    notify,
   })
 
   const overlayOpen =
     inbox.job !== null ||
     viewerIndex !== null || addOpen || editCase !== null ||
-    settingsOpen || importOpen || duplicatesOpen || conflict !== null ||
-    slideshowCases !== null || practiceSetupOpen || practiceRun !== null ||
-    packageCreateOpen || packageInstall !== null
+    settingsOpen || importOpen || stackSource !== null || duplicatesOpen || conflict !== null ||
+    slideshowCases !== null || slideshowSetupOpen || practiceSetupOpen || practiceRun !== null ||
+    packageCreateOpen || packageInstall !== null || pptxExport !== null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (overlayOpen) return
@@ -319,6 +363,30 @@ export function AppShell() {
     updateSettings({ sidebarWidth: width })
   }
 
+  const overLimit = caseLimit.state === 'over'
+  /**
+   * Neuen eigenen Fall anlegen (Formular, Import, Ablegen im Fenster): erst die
+   * Fall-Grenze (ohne Konto: 0 → Hinweis „Anmelden / Konto erstellen“), dann
+   * einmalig das Anonymisierungs-Häkchen, falls es noch fehlt; danach `action`.
+   */
+  const withAddCase = (action: () => void) => {
+    if (caseLimit.remaining !== null && caseLimit.remaining <= 0) {
+      requestLock({ kind: 'limitAdd' })
+      return
+    }
+    if (!snapshot.settings.disclaimerAccepted) {
+      setPendingAdd(() => action)
+      return
+    }
+    action()
+  }
+  /** Paket installieren/aktualisieren/Gelöschte wiederherstellen — ab Gratis (Konto). */
+  const openPackageInstall = (intent: PackageInstallIntent) => {
+    if (gate('packageInstall')) setPackageInstall(intent)
+  }
+  /** Eigener Fall über der Grenze: nur Tags und eigene Notiz änderbar. */
+  const limitLocked = (c: Case) => overLimit && isCountedCase(c)
+
   const handleCreate = (data: NewCaseInput) => {
     addCase(createCase(data))
   }
@@ -327,31 +395,54 @@ export function AppShell() {
   // Formular, mehrere Bilder → Import-Dialog, sonst Hinweis.
   const handleWindowFiles = (files: File[]) => {
     const plan = planFileDrop(files)
-    if (plan.kind === 'reject') {
-      setToast({
-        text: t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'),
-        id: Date.now(),
-      })
+    if (plan.kind === 'legacyPresentation') {
+      notify(t('pptx.error.legacy'), 'warning')
       return
     }
-    if (plan.kind === 'form') {
-      setAddDrop({ file: plan.file, register: plan.register })
-      setAddOpen(true)
-    } else {
-      setImportFiles(plan.files)
-      setImportOpen(true)
+    if (plan.kind === 'presentationsOneByOne') {
+      notify(t('app.dropPresentationsOneByOne'), 'warning')
+      return
     }
+    if (plan.kind === 'presentation') {
+      withAddCase(() => setPptxFile(plan.file))
+      return
+    }
+    if (plan.kind === 'reject') {
+      notify(t(plan.videosOnly ? 'app.dropVideosOneByOne' : 'app.dropRejected'), 'warning')
+      return
+    }
+    withAddCase(() => {
+      if (plan.kind === 'form') {
+        setAddDrop({ file: plan.file, register: plan.register })
+        setAddOpen(true)
+      } else {
+        setImportFiles(plan.files)
+        setImportOpen(true)
+      }
+    })
     const skipped = plan.rejected + (plan.kind === 'import' ? plan.skippedVideos : 0)
     if (skipped > 0) {
-      setToast({
-        text:
-          skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
-        id: Date.now(),
-      })
+      notify(
+        skipped === 1 ? t('app.dropSkippedOne') : t('app.dropSkippedOther', { count: skipped }),
+        'warning',
+      )
     }
   }
 
   // Batch-Import: alle neuen Fälle in EINEM applyMutation einfügen (ein Persist).
+  /** Fall aus einem Stapel-Import (eine Serie). */
+  const stackCaseInput = (r: StackImportResult): NewCaseInput => ({
+    title: r.title,
+    fields: {},
+    items: [r.item],
+    groupValues: {},
+    freeTags: [],
+  })
+  const handleStackImport = (r: StackImportResult) => {
+    addCase(createCase(stackCaseInput(r)))
+    setStackSource(null)
+  }
+
   const handleBatchImport = (inputs: NewCaseInput[]) => {
     if (!inputs.length) return
     const now = Date.now()
@@ -451,52 +542,53 @@ export function AppShell() {
     updateSettings({ sortKey: key, sortDir: dir })
   }
 
-  // Platzhalter für noch nicht gebaute Werkzeuge (Diashow, Stichwort-Galerie).
-  // Sobald die Funktionen existieren, ersetzen ihre Öffnen-Handler diese Toasts.
-  const notifyComingSoon = (name: string) =>
-    setToast({ text: t('app.comingSoon', { name }), id: Date.now() })
-
-  // Diashow über das aktive Set starten (Mehrfachauswahl → nur Auswahl, sonst
-  // ganzes gefiltertes Set; dieselbe Set-Logik wie die Lightbox) — nur Fälle mit
-  // Bild. Das Set wird beim Öffnen eingefroren, damit es während der Show stabil
-  // bleibt.
-  const openSlideshow = () => {
-    const fromSelection = selectedIds.size > 1
-    const withImage = activeSet(visibleCases, selectedIds).filter(
-      (c) => coverHash(c) !== undefined,
-    )
-    if (withImage.length === 0) {
-      setToast({
-        text: fromSelection
-          ? t('app.slideshowNoImagesSelection')
-          : t('app.slideshowNoImagesView'),
-        id: Date.now(),
-      })
-      return
-    }
-    setSlideshowCases(withImage)
+  // Diashow (#36): erst der Start-Dialog (Umfang, Reihenfolge, Dauer …). Das
+  // gewählte Set wird beim Start eingefroren, damit es während der Show stabil
+  // bleibt; die Einstellungen merkt sich PAKS.
+  const openSlideshow = () => setSlideshowSetupOpen(true)
+  const startSlideshow = (cases: Case[], chosen: SlideshowSettings) => {
+    updateSettings(chosen)
+    setSlideshowSetupOpen(false)
+    setSlideshowCases(cases)
   }
 
   // Übungsmodus — Zähler „fällig · neu" für das aktive Set (Auswahl bzw. Ansicht).
   const practiceCounts = (() => {
+    if (!canSchedule) return null
     const set = activeSet(visibleCases, selectedIds).filter((c) =>
       selfRatingTask.eligible(c, { fieldDefs: snapshot.fieldDefs, settings: snapshot.settings }),
     )
-    const n = dueCounts(set, snapshot.learning, practiceNow(), snapshot.settings.practiceNewPerDay)
-    return { due: n.due, fresh: n.newToday }
+    const st = snapshot.settings
+    const n = dueCounts(
+      set,
+      snapshot.learning,
+      practiceNow(),
+      boxConfigOf(st),
+      st.practiceSessionSize,
+      st.practiceNewPerSession,
+    )
+    return { due: n.due, fresh: n.newNext }
   })()
 
   const startPractice = (start: PracticeStart) => {
     const queue = buildQueue(start.cases, snapshot.learning, {
       mode: start.mode,
       now: practiceNow(),
-      newPerDay: snapshot.settings.practiceNewPerDay,
-      shuffle: start.shuffle,
+      cfg: boxConfigOf(snapshot.settings),
+      size: start.size,
+      newPerSession: start.newPerSession,
+      order: start.order,
     })
     setPracticeSetupOpen(false)
     setPracticeRun({
       queue,
-      config: { mode: start.mode, task: start.task, reveal: start.reveal },
+      config: {
+        mode: start.mode,
+        task: start.task,
+        reveal: start.reveal,
+        boxes: boxConfigOf(snapshot.settings),
+        repeat: start.repeat,
+      },
       key: Date.now(),
     })
   }
@@ -516,8 +608,50 @@ export function AppShell() {
     : -1
 
   return (
-    <div className="flex h-full flex-col">
-      <Header />
+    <div className="flex h-full flex-col overflow-x-clip">
+      <AppToolbar
+        onAddCase={() =>
+          withAddCase(() => {
+            setAddDrop(null)
+            setAddOpen(true)
+          })
+        }
+        onImport={() =>
+          withAddCase(() => {
+            setImportFiles([])
+            setImportOpen(true)
+          })
+        }
+        inboxCount={inbox.active ? inbox.count : null}
+        onOpenInbox={inbox.open}
+        onFindDuplicates={() => setDuplicatesOpen(true)}
+        onExportPptx={() => {
+          if (gate('pptxExport')) setPptxExport({})
+        }}
+        onPractice={() => setPracticeSetupOpen(true)}
+        practiceCounts={practiceCounts}
+        onSlideshow={openSlideshow}
+        onInstallPackage={() => openPackageInstall({})}
+        onCreatePackage={() => {
+          if (gate('packageCreate')) setPackageCreateOpen(true)
+        }}
+        onManagePackages={() => openSettings('packages')}
+        onOpenSettings={openSettings}
+        canUndo={canUndo}
+        onUndo={runUndo}
+        canRedo={canRedo}
+        onRedo={runRedo}
+        theme={snapshot.settings.theme}
+        onToggleTheme={toggleTheme}
+        shortcutsEnabled={!overlayOpen}
+        onFocusSearch={() => {
+          searchRef.current?.focus()
+          searchRef.current?.select()
+        }}
+      />
+      <PlanLimitBanner />
+      <ConsentNoticeBanner />
+      <BackupReminderBanner />
       <FileReconnectBanner
         status={fileStatus}
         fileName={fileName}
@@ -537,35 +671,12 @@ export function AppShell() {
             mutate={applyMutation}
             query={query}
             onQueryChange={setQuery}
+            searchRef={searchRef}
             caseSensitive={snapshot.settings.searchCaseSensitive}
             onToggleCaseSensitive={() =>
               updateSettings({
                 searchCaseSensitive: !snapshot.settings.searchCaseSensitive,
               })
-            }
-            onAddCase={() => {
-              setAddDrop(null)
-              setAddOpen(true)
-            }}
-            onOpenImport={() => {
-              setImportFiles([])
-              setImportOpen(true)
-            }}
-            inboxCount={inbox.active ? inbox.count : null}
-            onOpenInbox={inbox.open}
-            onInstallPackage={() => setPackageInstall({})}
-            onOpenSlideshow={openSlideshow}
-            onOpenPractice={() => setPracticeSetupOpen(true)}
-            practiceCounts={practiceCounts}
-            onOpenGallery={() => notifyComingSoon(t('app.gallery'))}
-            onFindDuplicates={() => setDuplicatesOpen(true)}
-            onCreatePackage={() => setPackageCreateOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
-            theme={snapshot.settings.theme}
-            onToggleTheme={toggleTheme}
-            bottomHeight={sidebarBottomHeight}
-            onCommitBottomHeight={(h) =>
-              updateSettings({ sidebarBottomHeight: h })
             }
           />
         </ResizableSidebar>
@@ -579,10 +690,6 @@ export function AppShell() {
           sortKey={snapshot.settings.sortKey}
           sortDir={snapshot.settings.sortDir}
           onSortChange={handleSortChange}
-          canUndo={canUndo}
-          onUndo={runUndo}
-          canRedo={canRedo}
-          onRedo={runRedo}
           selectedIds={selectedIds}
           onCardSelect={handleCardSelect}
           onCardOpen={openViewer}
@@ -621,13 +728,24 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           packageNames={packageNames}
+          isLimitLocked={limitLocked}
           personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={setViewerIndex}
           onEdit={setEditCase}
           onDelete={deleteCase}
-          onAnnotationsChange={(id, annotations) =>
-            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
+          onExportPptx={(c) => {
+            if (gate('pptxExport')) setPptxExport({ single: c })
+          }}
+          onAnnotationsChange={(id, frame, annotations) =>
+            updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
+          }
+          stackWheel={snapshot.settings.stackScroll}
+          onStackWheelChange={(on) => updateSettings({ stackScroll: on })}
+          onCoverChange={(id, series, slice) =>
+            updateCase(id, (c) => ({
+              items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),
+            }))
           }
           onUndo={runUndo}
           canUndo={canUndo}
@@ -641,25 +759,43 @@ export function AppShell() {
         <PackageCreateDialog
           snapshot={snapshot}
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
           applyMutation={applyMutation}
           onDone={(text) => {
             setPackageCreateOpen(false)
-            setToast({ text, id: Date.now() })
+            notify(text, 'success')
           }}
           onClose={() => setPackageCreateOpen(false)}
+        />
+      )}
+
+      {pptxExport && (
+        <PptxExportDialog
+          snapshot={snapshot}
+          singleCase={pptxExport.single}
+          viewCases={visibleCases}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
+          onRemember={(chosen) => updateSettings(chosen)}
+          onDone={(text) => {
+            setPptxExport(null)
+            notify(text, 'success')
+          }}
+          onClose={() => setPptxExport(null)}
         />
       )}
 
       {practiceSetupOpen && (
         <PracticeStartDialog
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
           learning={snapshot.learning}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           now={practiceNow()}
           onStart={startPractice}
+          onOpenSettings={() => openSettings('practice')}
           onClose={() => setPracticeSetupOpen(false)}
         />
       )}
@@ -697,13 +833,21 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           packageNames={packageNames}
+          isLimitLocked={limitLocked}
           personalNotes={snapshot.personalNotes}
           notesDefaultOpen={snapshot.settings.notesExpandedByDefault}
           onIndexChange={(i) => setPracticeViewer((v) => v && { ...v, index: i })}
           onEdit={setEditCase}
           onDelete={deleteCase}
-          onAnnotationsChange={(id, annotations) =>
-            updateCase(id, (c) => ({ items: withPrimaryAnnotations(c, annotations) }))
+          onAnnotationsChange={(id, frame, annotations) =>
+            updateCase(id, (c) => ({ items: withFrameAnnotations(c.items, frame, annotations) }))
+          }
+          stackWheel={snapshot.settings.stackScroll}
+          onStackWheelChange={(on) => updateSettings({ stackScroll: on })}
+          onCoverChange={(id, series, slice) =>
+            updateCase(id, (c) => ({
+              items: c.items.map((it, i) => (i === series ? { ...it, cover: slice } : it)),
+            }))
           }
           onUndo={runUndo}
           canUndo={canUndo}
@@ -725,9 +869,10 @@ export function AppShell() {
           packageName={
             editCase.origin.kind === 'package' ? (packageNames.get(editCase.origin.packageId) ?? '') : undefined
           }
+          limitLocked={limitLocked(editCase)}
           personalNote={snapshot.personalNotes[editCase.id]?.text}
           onSubmit={(data, note) => {
-            if (editCase.origin.kind !== 'package') {
+            if (editCase.origin.kind !== 'package' && !limitLocked(editCase)) {
               updateCase(editCase.id, data)
               return
             }
@@ -760,8 +905,9 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           applyMutation={applyMutation}
-          onInstallPackage={setPackageInstall}
-          onNotify={(text) => setToast({ text, id: Date.now() })}
+          onInstallPackage={openPackageInstall}
+          onNotify={(text) => notify(text, 'success')}
+          initialTab={settingsTab}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -773,7 +919,7 @@ export function AppShell() {
           applyMutation={applyMutation}
           onDone={(text) => {
             setPackageInstall(null)
-            setToast({ text, id: Date.now() })
+            notify(text, 'success')
           }}
           onClose={() => setPackageInstall(null)}
         />
@@ -785,11 +931,46 @@ export function AppShell() {
           settings={snapshot.settings}
           updateSettings={updateSettings}
           initialFiles={importFiles}
+          remaining={caseLimit.remaining}
           onImport={handleBatchImport}
+          onAsStack={(files) => {
+            setImportOpen(false)
+            setImportFiles([])
+            setStackSource({ kind: 'images', files })
+          }}
+          onPresentation={(file) => {
+            if (isLegacyPresentationName(file.name)) {
+              notify(t('pptx.error.legacy'), 'warning')
+              return
+            }
+            setImportOpen(false)
+            setImportFiles([])
+            setPptxFile(file)
+          }}
           onClose={() => {
             setImportOpen(false)
             setImportFiles([])
           }}
+        />
+      )}
+
+      {pptxFile && (
+        <PptxImportDialog
+          file={pptxFile}
+          fieldDefs={snapshot.fieldDefs}
+          tagGroups={snapshot.tagGroups}
+          remaining={caseLimit.remaining}
+          onImport={(r) => handleBatchImport(r.cases)}
+          onClose={() => setPptxFile(null)}
+        />
+      )}
+
+      {stackSource && (
+        <StackImportDialog
+          source={stackSource}
+          remaining={caseLimit.remaining}
+          onImport={handleStackImport}
+          onClose={() => setStackSource(null)}
         />
       )}
 
@@ -802,13 +983,39 @@ export function AppShell() {
         />
       )}
 
+      <PlanLockDialog />
+
       {conflict && (
         <ConflictDialog conflict={conflict} onResolve={resolveConflict} />
       )}
+      <BackupChoiceHost />
 
       {/* Start-Dialog (Weg B nicht verbunden): Willkommen (frisch) bzw. Warnung
           (echte Daten nur im Browser). Entscheidet/zeigt sich selbst. */}
       <StartupStorageDialog />
+      <AccountStartDialog />
+      {pendingAdd && (
+        <AnonymizationDialog
+          onConfirm={() => {
+            updateSettings({ disclaimerAccepted: true })
+            const action = pendingAdd
+            setPendingAdd(null)
+            action()
+          }}
+          onCancel={() => setPendingAdd(null)}
+        />
+      )}
+
+      {slideshowSetupOpen && (
+        <SlideshowStartDialog
+          viewCases={visibleCases}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
+          allCases={sortCases(snapshot.cases, sortKey, sortDir)}
+          settings={snapshot.settings}
+          onStart={startSlideshow}
+          onClose={() => setSlideshowSetupOpen(false)}
+        />
+      )}
 
       {slideshowCases && (
         <Slideshow
@@ -816,6 +1023,7 @@ export function AppShell() {
           tagGroups={snapshot.tagGroups}
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
+          personalNotes={snapshot.personalNotes}
           updateSettings={updateSettings}
           onClose={() => setSlideshowCases(null)}
         />
@@ -830,11 +1038,46 @@ export function AppShell() {
           fieldDefs={snapshot.fieldDefs}
           settings={snapshot.settings}
           initialFile={inbox.job.entry.file}
-          onSubmit={(data) => inbox.submit([data])}
+          onSubmit={(data, _note, cropped) => inbox.submit([data], undefined, cropped)}
           onClose={inbox.close}
         />
       )}
-      {inbox.job?.kind === 'import' && (
+      {inbox.job?.kind === 'import' && inboxStack?.jobId === inbox.job.id && (
+        <StackImportDialog
+          key={`stack-${inbox.job.id}`}
+          source={inboxStack.source}
+          remaining={caseLimit.remaining}
+          askDeleteOriginals
+          onImport={(r) => {
+            inbox.submit([stackCaseInput(r)], {
+              usedFiles: r.usedFiles,
+              deleteOriginals: r.deleteOriginals,
+            })
+            setInboxStack(null)
+            inbox.close()
+          }}
+          onClose={() => {
+            setInboxStack(null)
+            inbox.close()
+          }}
+        />
+      )}
+      {inbox.job?.kind === 'presentation' && (
+        <PptxImportDialog
+          key={inbox.job.id}
+          file={inbox.job.entry.file}
+          fieldDefs={snapshot.fieldDefs}
+          tagGroups={snapshot.tagGroups}
+          remaining={caseLimit.remaining}
+          askDeleteOriginal
+          onImport={(r) => {
+            const file = inbox.job?.kind === 'presentation' ? inbox.job.entry.file : null
+            inbox.submit(r.cases, { usedFiles: file ? [file] : [], deleteOriginals: r.deleteOriginal })
+          }}
+          onClose={inbox.close}
+        />
+      )}
+      {inbox.job?.kind === 'import' && inboxStack?.jobId !== inbox.job.id && (
         <BatchImportModal
           key={inbox.job.id}
           tagGroups={snapshot.tagGroups}
@@ -842,23 +1085,16 @@ export function AppShell() {
           updateSettings={updateSettings}
           initialFiles={inbox.job.entries.map((e) => e.file)}
           onImport={inbox.submit}
+          onAsStack={(files) =>
+            setInboxStack({ jobId: inbox.job!.id, source: { kind: 'images', files } })
+          }
           onClose={inbox.close}
         />
       )}
 
       <WindowFileDrop isBlocked={isMainBlocked} onDropFiles={handleWindowFiles} />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2"
-        >
-          <div className="bg-surface-2 border-accent text-text rounded-[var(--radius-card)] border px-4 py-2 text-[13px] shadow-lg">
-            {toast.text}
-          </div>
-        </div>
-      )}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }

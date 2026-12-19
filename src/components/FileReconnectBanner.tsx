@@ -36,7 +36,7 @@ export function FileReconnectBanner({
           <>
             <strong>{t('sync.banner.errorTitle', { name })}</strong> {t('sync.banner.errorBody')}
             {fileError && (
-              <span className="text-text-muted block text-[12px] opacity-80">{fileError}</span>
+              <span className="text-text-muted block text-[12px]">{fileError}</span>
             )}
           </>
         ) : (

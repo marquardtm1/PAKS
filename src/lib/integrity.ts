@@ -50,9 +50,24 @@ export interface ProtectResult {
  * installieren/aktualisieren) umgehen das bewusst über den Store.
  */
 export function protectPackageCases(prev: Snapshot, next: Snapshot): ProtectResult {
+  return protectCaseContent(prev, next, isPackageCase)
+}
+
+/**
+ * Allgemeine Form des Schreibschutzes: Für jeden Fall aus `prev`, den
+ * `isLocked` sperrt, werden Inhaltsänderungen in `next` verworfen; Tags
+ * bleiben änderbar, Hinzufügen und Löschen bleiben möglich. Genutzt für
+ * Paket-Fälle und für eigene Fälle über der Fall-Grenze des Tarifs
+ * (lib/plan/caseLimit.ts).
+ */
+export function protectCaseContent(
+  prev: Snapshot,
+  next: Snapshot,
+  isLocked: (c: Case) => boolean,
+): ProtectResult {
   if (next.cases === prev.cases) return { snapshot: next, blocked: 0 }
   const before = new Map<string, Case>()
-  for (const c of prev.cases) if (isPackageCase(c)) before.set(c.id, c)
+  for (const c of prev.cases) if (isLocked(c)) before.set(c.id, c)
   if (before.size === 0) return { snapshot: next, blocked: 0 }
 
   let blocked = 0

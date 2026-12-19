@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
-import type { FieldDef, PracticeRole, Settings, TagGroup } from '@/lib/types'
+import { useCan, useFeatureGate } from '@/store/planContext'
+import type { FieldDef, PracticeOrder, PracticeRole, Settings, TagGroup } from '@/lib/types'
+import { MAX_BOXES, MIN_BOXES, canSetBoxDays, resizeBoxDays } from '@/lib/practice/leitner'
 import {
   FIELD_ROWS_DEFAULT,
   FIELD_ROWS_MAX,
@@ -16,6 +18,7 @@ import {
 } from '@/lib/fieldOps'
 import { NOTES_FIELD_ID, effectivePlaceholder, orderedFields } from '@/lib/fields'
 import { useLocale, useT } from '@/i18n/useT'
+import type { MessageKey } from '@/i18n/de'
 import { practiceRoleOf } from '@/lib/practice/roles'
 import type { Snapshot } from '@/lib/persistence/format'
 import {
@@ -34,9 +37,13 @@ import { splitFilename } from '@/lib/image'
 import { useStore, type MutationOptions } from '@/store/StoreProvider'
 import { Modal, ModalButton } from './Modal'
 import { PackageManager } from './PackageManager'
+import { AccountSettings } from './AccountSettings'
+import { LegalSettings } from './LegalSettings'
 import type { PackageInstallIntent } from './PackageInstallDialog'
 import { EditableText } from './EditableText'
+import { PracticeRepeatSelect } from './PracticeRepeatSelect'
 import { DownloadIcon, SyncIcon, SyncOffIcon, UploadIcon } from './StorageIcons'
+import { useReadableText } from '@/hooks/useReadableText'
 
 type Mutate = (fn: (s: Snapshot) => Snapshot, opts?: MutationOptions) => void
 
@@ -44,11 +51,34 @@ const sectionHeadingClass =
   'text-text text-xs font-semibold uppercase tracking-[0.08em]'
 
 /**
- * Einstellungs-Ansicht „Tag-Gruppen verwalten". Zweistufig: Gruppen (Name,
- * Farbe, Pflicht, Reihenfolge) und je Gruppe deren Werte. Reihenfolge der
- * Gruppen entspricht der Sidebar-Anordnung. Alle Änderungen laufen über reine
- * Snapshot-Transforms (tagGroupOps) via applyMutation.
+ * Einstellungs-Dialog, in Tabs gegliedert. Jeder Tab zeigt seine Abschnitte;
+ * alle Änderungen laufen wie bisher über applyMutation bzw. updateSettings.
  */
+/** Tabs des Einstellungs-Dialogs (Reihenfolge = Anzeige). */
+export type SettingsTab =
+  | 'appearance'
+  | 'categories'
+  | 'fields'
+  | 'practice'
+  | 'data'
+  | 'packages'
+  | 'account'
+  | 'legal'
+
+const TABS: { key: SettingsTab; label: MessageKey }[] = [
+  { key: 'appearance', label: 'settings.tab.appearance' },
+  { key: 'categories', label: 'settings.tab.categories' },
+  { key: 'fields', label: 'settings.tab.fields' },
+  { key: 'practice', label: 'settings.tab.practice' },
+  { key: 'data', label: 'settings.tab.data' },
+  { key: 'packages', label: 'settings.tab.packages' },
+  { key: 'account', label: 'settings.tab.account' },
+  { key: 'legal', label: 'settings.tab.legal' },
+]
+
+/** Zuletzt gewählter Tab — bleibt für die Sitzung, nicht gespeichert. */
+let lastTab: SettingsTab = 'appearance'
+
 export function SettingsModal({
   snapshot,
   tagGroups,
@@ -58,6 +88,7 @@ export function SettingsModal({
   onInstallPackage,
   onNotify,
   onClose,
+  initialTab,
 }: {
   snapshot: Snapshot
   tagGroups: TagGroup[]
@@ -67,77 +98,166 @@ export function SettingsModal({
   onInstallPackage: (intent: PackageInstallIntent) => void
   onNotify: (message: string) => void
   onClose: () => void
+  /** Mit diesem Tab öffnen (sonst der zuletzt gewählte). */
+  initialTab?: SettingsTab
 }) {
   const t = useT()
-  const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
+  const [tab, setTabState] = useState<SettingsTab>(initialTab ?? lastTab)
+  const setTab = (next: SettingsTab) => {
+    lastTab = next
+    setTabState(next)
+  }
+  const tabRefs = useRef(new Map<SettingsTab, HTMLButtonElement>())
+
+  // Pfeiltasten in der Tab-Liste (Muster „Tabs“ der ARIA-Praxis).
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = TABS.findIndex((x) => x.key === tab)
+    let j = -1
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') j = (i + 1) % TABS.length
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') j = (i - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') j = 0
+    else if (e.key === 'End') j = TABS.length - 1
+    if (j < 0) return
+    e.preventDefault()
+    const next = TABS[j].key
+    setTab(next)
+    tabRefs.current.get(next)?.focus()
+  }
 
   return (
     <Modal
       title={t('settings.title')}
       onClose={onClose}
-      maxWidth={640}
+      maxWidth={820}
       footer={<ModalButton onClick={onClose}>{t('common.close')}</ModalButton>}
     >
-      <div className="flex flex-col gap-3 p-5">
-        <h3 className={sectionHeadingClass}>{t('settings.groups.heading')}</h3>
-        <p className="text-text-muted text-xs leading-relaxed">{t('settings.groups.intro')}</p>
-
-        {ordered.map((group, i) => (
-          <GroupEditor
-            key={group.id}
-            group={group}
-            isFirst={i === 0}
-            isLast={i === ordered.length - 1}
-            mutate={applyMutation}
-          />
-        ))}
-
-        <button
-          type="button"
-          onClick={() => applyMutation((s) => addGroup(s, t('settings.groups.newName')))}
-          className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
+      <div className="flex h-[min(72vh,680px)] flex-col sm:flex-row">
+        <div
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label={t('settings.title')}
+          onKeyDown={onTabKey}
+          className="border-border bg-bg flex shrink-0 gap-0.5 overflow-x-auto border-b p-2 sm:w-[184px] sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0"
         >
-          {t('settings.groups.add')}
-        </button>
+          {TABS.map(({ key, label }) => {
+            const active = key === tab
+            return (
+              <button
+                key={key}
+                ref={(el) => {
+                  if (el) tabRefs.current.set(key, el)
+                  else tabRefs.current.delete(key)
+                }}
+                type="button"
+                role="tab"
+                id={`settings-tab-${key}`}
+                aria-selected={active}
+                aria-controls="settings-tabpanel"
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(key)}
+                className={[
+                  'shrink-0 rounded-[var(--radius-card)] px-3 py-1.5 text-left text-[13px] whitespace-nowrap transition-colors',
+                  active
+                    ? 'bg-surface-2 text-text font-semibold'
+                    : 'text-text-muted hover:bg-surface-2 hover:text-text',
+                ].join(' ')}
+              >
+                {t(label)}
+              </button>
+            )
+          })}
+        </div>
 
-        <hr className="border-border my-2" />
+        <div
+          role="tabpanel"
+          id="settings-tabpanel"
+          aria-labelledby={`settings-tab-${tab}`}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div key={tab} className="flex flex-col gap-3 p-5">
+            {tab === 'appearance' && (
+              <>
+                <AppearanceSettings settings={settings} updateSettings={updateSettings} />
+                <hr className="border-border my-2" />
+                <ViewerSettings settings={settings} updateSettings={updateSettings} />
+              </>
+            )}
 
-        <FieldSettings fieldDefs={snapshot.fieldDefs} mutate={applyMutation} />
+            {tab === 'categories' && (
+              <CategorySettings tagGroups={tagGroups} mutate={applyMutation} />
+            )}
 
-        <hr className="border-border my-2" />
+            {tab === 'fields' && (
+              <>
+                <FieldSettings fieldDefs={snapshot.fieldDefs} mutate={applyMutation} />
+                <hr className="border-border my-2" />
+                <FilenameImportSettings settings={settings} updateSettings={updateSettings} />
+              </>
+            )}
 
-        <AppearanceSettings settings={settings} updateSettings={updateSettings} />
+            {tab === 'practice' && (
+              <PracticeSettings settings={settings} updateSettings={updateSettings} />
+            )}
 
-        <hr className="border-border my-2" />
+            {tab === 'data' && (
+              <>
+                <LiveFileSettings />
+                <hr className="border-border my-2" />
+                <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
+              </>
+            )}
 
-        <FilenameImportSettings settings={settings} updateSettings={updateSettings} />
+            {tab === 'account' && <AccountSettings />}
 
-        <hr className="border-border my-2" />
+            {tab === 'legal' && <LegalSettings />}
 
-        <ViewerSettings settings={settings} updateSettings={updateSettings} />
-
-        <hr className="border-border my-2" />
-
-        <PracticeSettings settings={settings} updateSettings={updateSettings} />
-
-        <hr className="border-border my-2" />
-
-        <LiveFileSettings />
-
-        <hr className="border-border my-2" />
-
-        <DataBackupSettings snapshot={snapshot} applyMutation={applyMutation} />
-
-        <hr className="border-border my-2" />
-
-        <PackageManager
-          snapshot={snapshot}
-          applyMutation={applyMutation}
-          onInstall={onInstallPackage}
-          onNotify={onNotify}
-        />
+            {tab === 'packages' && (
+              <PackageManager
+                snapshot={snapshot}
+                applyMutation={applyMutation}
+                onInstall={onInstallPackage}
+                onNotify={onNotify}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Einstellungs-Ansicht „Tag-Gruppen verwalten". Zweistufig: Gruppen (Name,
+ * Farbe, Pflicht, Reihenfolge) und je Gruppe deren Werte. Reihenfolge der
+ * Gruppen entspricht der Sidebar-Anordnung. Alle Änderungen laufen über reine
+ * Snapshot-Transforms (tagGroupOps) via applyMutation.
+ */
+function CategorySettings({ tagGroups, mutate }: { tagGroups: TagGroup[]; mutate: Mutate }) {
+  const t = useT()
+  const ordered = [...tagGroups].sort((a, b) => a.order - b.order)
+  return (
+    <>
+      <h3 className={sectionHeadingClass}>{t('settings.groups.heading')}</h3>
+      <p className="text-text-muted text-xs leading-relaxed">{t('settings.groups.intro')}</p>
+
+      {ordered.map((group, i) => (
+        <GroupEditor
+          key={group.id}
+          group={group}
+          isFirst={i === 0}
+          isLast={i === ordered.length - 1}
+          mutate={mutate}
+        />
+      ))}
+
+      <button
+        type="button"
+        onClick={() => mutate((s) => addGroup(s, t('settings.groups.newName')))}
+        className="border-border text-text-muted hover:border-accent hover:text-text rounded-[var(--radius-card)] border border-dashed px-3 py-2 text-[13px] transition-colors"
+      >
+        {t('settings.groups.add')}
+      </button>
+    </>
   )
 }
 
@@ -162,6 +282,8 @@ function LiveFileSettings() {
     updateSettings,
   } = useStore()
   const t = useT()
+  const inboxAllowed = useCan('inbox')
+  const gate = useFeatureGate()
   const endSync = () => confirmEndSync(disconnectFile, t('sync.endConfirm'))
 
   return (
@@ -220,16 +342,18 @@ function LiveFileSettings() {
           <label className="text-text flex cursor-pointer items-center gap-2 text-[13px]">
             <input
               type="checkbox"
-              checked={snapshot?.settings.inboxEnabled ?? true}
-              onChange={(e) => updateSettings({ inboxEnabled: e.target.checked })}
+              checked={inboxAllowed && (snapshot?.settings.inboxEnabled ?? true)}
+              onChange={(e) => {
+                if (gate('inbox')) updateSettings({ inboxEnabled: e.target.checked })
+              }}
             />
             {t('inbox.settings.label')}
           </label>
-          <p className="text-text-muted -mt-1 text-[11px] leading-relaxed opacity-80">
+          <p className="text-text-muted -mt-1 text-[11px] leading-relaxed">
             {t('inbox.settings.hint')}
           </p>
 
-          <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+          <p className="text-text-muted text-[11px] leading-relaxed">
             {t('sync.settings.footnote')}
           </p>
         </>
@@ -326,7 +450,7 @@ function DataBackupSettings({
           }}
         />
       </div>
-      <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted text-[11px] leading-relaxed">
         {t('backup.footnote')}
       </p>
     </div>
@@ -504,7 +628,7 @@ function FilenameImportSettings({
             </span>
             <div className="text-text mt-0.5 break-words">
               {preview.title || (
-                <span className="text-text-muted italic opacity-60">{t('settings.filename.empty')}</span>
+                <span className="text-text-muted italic">{t('settings.filename.empty')}</span>
               )}
             </div>
           </div>
@@ -521,7 +645,7 @@ function FilenameImportSettings({
                 ))}
               </div>
             ) : (
-              <div className="text-text-muted mt-0.5 italic opacity-60">{t('settings.filename.empty')}</div>
+              <div className="text-text-muted mt-0.5 italic">{t('settings.filename.empty')}</div>
             )}
           </div>
         </div>
@@ -542,6 +666,7 @@ function GroupEditor({
   mutate: Mutate
 }) {
   const t = useT()
+  const readable = useReadableText()
   const locale = useLocale()
   const [newValue, setNewValue] = useState('')
 
@@ -607,7 +732,7 @@ function GroupEditor({
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-9">
         {group.values.length === 0 && (
-          <span className="text-text-muted text-xs italic opacity-60">
+          <span className="text-text-muted text-xs italic">
             {t('settings.groups.noValues')}
           </span>
         )}
@@ -622,7 +747,7 @@ function GroupEditor({
               onCommit={(v) => mutate((s) => renameValue(s, group.id, value, v))}
               autoSize
               className="bg-transparent text-[11px] outline-none"
-              style={{ color: group.colorHex }}
+              style={{ color: readable(group.colorHex) }}
             />
             <button
               type="button"
@@ -684,7 +809,7 @@ function FieldSettings({ fieldDefs, mutate }: { fieldDefs: FieldDef[]; mutate: M
       >
         {t('settings.fields.add')}
       </button>
-      <p className="text-text-muted text-[11px] leading-relaxed opacity-80">
+      <p className="text-text-muted text-[11px] leading-relaxed">
         🔒 {t('settings.fields.privateHint')}
       </p>
     </div>
@@ -708,7 +833,7 @@ function FieldEditor({
     <div
       className={[
         'border-border bg-surface-2 rounded-[var(--radius-card)] border p-3',
-        def.hidden ? 'opacity-60' : '',
+        def.hidden ? 'border-dashed' : '',
       ].join(' ')}
     >
       <div className="flex items-center gap-2">
@@ -760,7 +885,7 @@ function FieldEditor({
               onCommit={(v) => mutate((s) => setFieldRows(s, def.id, Number(v)))}
               className="bg-bg border-border text-text focus:border-accent w-12 rounded-[3px] border px-1.5 py-0.5 text-xs outline-none"
             />
-            <span className="opacity-60">
+            <span>
               ({FIELD_ROWS_MIN}–{FIELD_ROWS_MAX})
             </span>
           </label>
@@ -830,7 +955,7 @@ function PracticeRoleSelect({
   )
 }
 
-/** Einstellungen zum Übungsmodus (Wiederholung mit Selbstbewertung). */
+/** Einstellungen zum Übungsmodus (Karteikasten mit Selbstbewertung). */
 function PracticeSettings({
   settings,
   updateSettings,
@@ -839,24 +964,128 @@ function PracticeSettings({
   updateSettings: (patch: Partial<Settings>) => void
 }) {
   const t = useT()
+  const days = settings.practiceBoxDays
+  const numberClass =
+    'bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none'
+  const selectClass =
+    'bg-bg border-border text-text focus:border-accent rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none'
+  const countOptions = Array.from({ length: MAX_BOXES - MIN_BOXES + 1 }, (_, i) => MIN_BOXES + i)
   return (
     <div className="flex flex-col gap-3">
       <h3 className={sectionHeadingClass}>{t('settings.practice.heading')}</h3>
       <p className="text-text-muted text-xs leading-relaxed">{t('settings.practice.intro')}</p>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.boxHeading')}</h4>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
+        {t('settings.practice.boxIntro')}
+      </p>
       <label className="text-text flex items-center gap-2 text-[13px]">
-        {t('settings.practice.newPerDay')}
-        {/* Übernahme beim Verlassen bzw. Enter. */}
+        {t('settings.practice.boxCount')}
+        <select
+          value={days.length}
+          onChange={(e) => updateSettings({ practiceBoxDays: resizeBoxDays(days, Number(e.target.value)) })}
+          className={selectClass}
+        >
+          {countOptions.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="text-text flex flex-col gap-1.5 text-[13px]">
+        <span>{t('settings.practice.boxDays')}</span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+          {days.map((d, i) => (
+            <label key={i} className="flex items-center gap-1.5">
+              <span className="text-text-muted text-xs">{t('practice.box', { n: i + 1 })}</span>
+              {/* Übernahme beim Verlassen bzw. Enter; nur Werte zwischen den Nachbarfächern. */}
+              <EditableText
+                value={String(d)}
+                inputMode="numeric"
+                accept={(v) => /^\d+$/.test(v) && canSetBoxDays(days, i, Number(v))}
+                onCommit={(v) =>
+                  updateSettings({ practiceBoxDays: days.map((x, j) => (j === i ? Number(v) : x)) })
+                }
+                className={numberClass}
+              />
+            </label>
+          ))}
+        </div>
+        <span className="text-text-muted text-[11px] leading-relaxed">
+          {t('settings.practice.boxDaysHint')}
+        </span>
+      </div>
+      <fieldset className="text-text flex flex-col gap-1 text-[13px]">
+        <legend className="mb-1">{t('settings.practice.onFail')}</legend>
+        <label className="flex items-center gap-2">
+          <input
+            type="radio"
+            checked={settings.practiceOnFail === 'first'}
+            onChange={() => updateSettings({ practiceOnFail: 'first' })}
+          />
+          {t('settings.practice.onFailFirst')}
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="radio"
+            checked={settings.practiceOnFail === 'back'}
+            onChange={() => updateSettings({ practiceOnFail: 'back' })}
+          />
+          {t('settings.practice.onFailBack')}
+        </label>
+      </fieldset>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.sessionHeading')}</h4>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.order')}
+        <select
+          value={settings.practiceOrder}
+          onChange={(e) => updateSettings({ practiceOrder: e.target.value as PracticeOrder })}
+          className={selectClass}
+        >
+          <option value="mixed">{t('practice.order.mixed')}</option>
+          <option value="sorted">{t('practice.order.sorted')}</option>
+          <option value="box">{t('practice.order.box')}</option>
+        </select>
+      </label>
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.sessionSize')}
         <EditableText
-          value={String(settings.practiceNewPerDay)}
+          value={String(settings.practiceSessionSize)}
           inputMode="numeric"
-          accept={(v) => /^\d+$/.test(v) && +v <= 999}
-          onCommit={(v) => updateSettings({ practiceNewPerDay: Number(v) })}
-          className="bg-bg border-border text-text focus:border-accent w-14 rounded-[3px] border px-1.5 py-0.5 text-[13px] outline-none"
+          accept={(v) => /^\d+$/.test(v) && +v >= 1 && +v <= 999}
+          onCommit={(v) => updateSettings({ practiceSessionSize: Number(v) })}
+          className={numberClass}
         />
       </label>
-      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed opacity-80">
-        {t('settings.practice.newPerDayHint')}
+      <label className="text-text flex items-center gap-2 text-[13px]">
+        {t('settings.practice.newPerSession')}
+        <EditableText
+          value={String(settings.practiceNewPerSession)}
+          inputMode="numeric"
+          accept={(v) => /^\d+$/.test(v) && +v <= 999}
+          onCommit={(v) => updateSettings({ practiceNewPerSession: Number(v) })}
+          className={numberClass}
+        />
+      </label>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
+        {t('settings.practice.newPerSessionHint')}
       </p>
+      <label className="text-text flex flex-wrap items-center gap-2 text-[13px]">
+        {t('practice.repeat.label')}
+        <PracticeRepeatSelect
+          mode={settings.practiceRepeat}
+          times={settings.practiceRepeatTimes}
+          onChange={(mode, times) => updateSettings({ practiceRepeat: mode, practiceRepeatTimes: times })}
+          selectClass={selectClass}
+        />
+      </label>
+      <p className="text-text-muted -mt-1.5 text-[11px] leading-relaxed">
+        {t('settings.practice.repeatHint')}
+      </p>
+
+      <h4 className="text-text mt-1 text-[13px] font-semibold">{t('settings.practice.rolesHeading')}</h4>
       <label className="text-text flex items-center gap-2 text-[13px]">
         {t('settings.practice.titleMedia')}
         <PracticeRoleSelect

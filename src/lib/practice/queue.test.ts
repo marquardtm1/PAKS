@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Case, LearningState } from '@/lib/types'
 import { createCase } from '@/lib/case'
-import { addDays, dayStart } from './clock'
-import { applyGrade } from './scheduler'
-import { buildQueue, dueCounts, interleave, introducedToday, shuffled, type Random } from './queue'
+import { addDays } from './clock'
+import type { BoxConfig } from './leitner'
+import { boxStats, buildQueue, dueCounts, shuffled, type QueueOptions, type Random } from './queue'
 
 const DAY0 = new Date(2026, 11, 14, 10, 30).getTime()
+const CFG: BoxConfig = { boxDays: [1, 2, 4, 8, 16], onFail: 'first' }
 
 /** Deterministischer Zufall (mulberry32). */
 function seeded(seed: number): Random {
@@ -22,12 +23,22 @@ function seeded(seed: number): Random {
 const cases = (n: number, prefix: string): Case[] =>
   Array.from({ length: n }, (_, i) => ({ ...createCase({ title: `${prefix}${i}` }), id: `${prefix}${i}` }))
 
-/** Lernstand „fällig seit `overdue` Tagen". */
-const dueSince = (overdue: number): LearningState => ({
-  reviews: [{ at: addDays(DAY0, -overdue - 5), result: 3 }],
-  due: addDays(DAY0, -overdue),
-  intervalDays: 5,
-  ease: 2.5,
+/** Karte in Fach `box`, fällig seit `overdue` Tagen (negativ = noch nicht fällig). */
+const inBox = (box: number, overdue = 0): LearningState => ({
+  reviews: [],
+  box,
+  lastAt: addDays(DAY0, -CFG.boxDays[box - 1] - overdue),
+})
+
+const opts = (o: Partial<QueueOptions> = {}): QueueOptions => ({
+  mode: 'due',
+  now: DAY0,
+  cfg: CFG,
+  size: 20,
+  newPerSession: 10,
+  order: 'mixed',
+  random: seeded(1),
+  ...o,
 })
 
 describe('Hilfsfunktionen', () => {
@@ -37,101 +48,113 @@ describe('Hilfsfunktionen', () => {
     expect([...out].sort()).toEqual(input)
     expect(input).toEqual([1, 2, 3, 4, 5, 6])
   })
+})
 
-  it('interleave behält die Reihenfolge innerhalb beider Listen', () => {
-    const out = interleave(['a1', 'a2', 'a3', 'a4'], ['b1', 'b2'], seeded(7))
-    expect(out).toHaveLength(6)
-    expect(out.filter((x) => x.startsWith('a'))).toEqual(['a1', 'a2', 'a3', 'a4'])
-    expect(out.filter((x) => x.startsWith('b'))).toEqual(['b1', 'b2'])
+describe('Verteilung auf die Fächer', () => {
+  it('zählt je Fach Karten und fällige, dazu neue', () => {
+    const all = cases(6, 'c')
+    const learning = {
+      c0: inBox(1, 0),
+      c1: inBox(1, -1),
+      c2: inBox(3, 2),
+      c3: { reviews: [], box: 9, lastAt: addDays(DAY0, -16) }, // über der Fächerzahl → letztes Fach
+    }
+    const s = boxStats(all, learning, DAY0, CFG)
+    expect(s.boxes.map((b) => [b.total, b.due])).toEqual([
+      [2, 1],
+      [0, 0],
+      [1, 1],
+      [0, 0],
+      [1, 1],
+    ])
+    expect(s.fresh).toBe(2)
+    expect(s.due).toBe(3)
   })
 
-  it('interleave verteilt die zweite Liste statt sie ans Ende zu hängen', () => {
-    const a = Array.from({ length: 30 }, (_, i) => `a${i}`)
-    const b = Array.from({ length: 10 }, (_, i) => `b${i}`)
-    let firstHalf = 0
-    for (let seed = 1; seed <= 50; seed++) {
-      const out = interleave(a, b, seeded(seed))
-      firstHalf += out.slice(0, 20).filter((x) => x.startsWith('b')).length
-    }
-    // Erwartung ≈ 5 von 10 pro Lauf in der ersten Hälfte.
-    expect(firstHalf / 50).toBeGreaterThan(3.5)
-    expect(firstHalf / 50).toBeLessThan(6.5)
+  it('Zähler „fällig · neu“: neue nur auf freie Plätze, höchstens pro Sitzung', () => {
+    const all = cases(30, 'c')
+    const learning = Object.fromEntries(all.slice(0, 15).map((c) => [c.id, inBox(2, 1)]))
+    expect(dueCounts(all, learning, DAY0, CFG, 20, 10)).toEqual({ due: 15, newNext: 5, newTotal: 15 })
+    expect(dueCounts(all, learning, DAY0, CFG, 10, 10).newNext).toBe(0)
+    expect(dueCounts(all, learning, DAY0, CFG, 'allDue', 10).newNext).toBe(10)
+    expect(dueCounts(all, learning, DAY0, CFG, 40, 3).newNext).toBe(3)
   })
 })
 
-describe('geplantes Üben', () => {
-  it('fällige Fälle nach Überfälligkeit, neue bis zur Tagesgrenze, nicht fällige fehlen', () => {
-    const [old, recent] = cases(2, 'due')
-    const fresh = cases(5, 'new')
-    const notDue = createCase({ title: 'später' })
-    const learning: Record<string, LearningState> = {
-      [old.id]: dueSince(10),
-      [recent.id]: dueSince(1),
-      [notDue.id]: { ...dueSince(0), due: addDays(DAY0, 3) },
+describe('Sitzungsliste (fällige Karten)', () => {
+  it('fällige haben Vorrang: niedrige Fächer, dann am längsten überfällig', () => {
+    const all = cases(5, 'c')
+    const learning = {
+      c0: inBox(3, 5),
+      c1: inBox(1, 0),
+      c2: inBox(2, 1),
+      c3: inBox(1, 4),
+      c4: inBox(5, -2), // nicht fällig
     }
-    const queue = buildQueue([recent, ...fresh, notDue, old], learning, {
-      mode: 'due',
-      now: DAY0,
-      newPerDay: 3,
-      random: seeded(3),
-    })
-    expect(queue).toHaveLength(5)
-    expect(queue).not.toContain(notDue.id)
-    const dueOrder = queue.filter((id) => id.startsWith('due'))
-    expect(dueOrder).toEqual([old.id, recent.id])
-    expect(queue.filter((id) => id.startsWith('new'))).toHaveLength(3)
+    const take = (size: number) => new Set(buildQueue(all, learning, opts({ size, newPerSession: 0 })))
+    expect(take(1)).toEqual(new Set(['c3']))
+    expect(take(2)).toEqual(new Set(['c3', 'c1']))
+    expect(take(3)).toEqual(new Set(['c3', 'c1', 'c2']))
+    expect(take(4)).toEqual(new Set(['c3', 'c1', 'c2', 'c0']))
+    expect(take(9).has('c4')).toBe(false)
   })
 
-  it('wählt die neuen Fälle zufällig (nicht immer die ersten der Auswahl)', () => {
-    const fresh = cases(20, 'n')
-    const picks = new Set<string>()
-    for (let seed = 1; seed <= 20; seed++) {
-      buildQueue(fresh, {}, { mode: 'due', now: DAY0, newPerDay: 3, random: seeded(seed) }).forEach(
-        (id) => picks.add(id),
-      )
-    }
-    expect(picks.size).toBeGreaterThan(10)
+  it('neue Karten nur auf freie Plätze', () => {
+    const all = [...cases(4, 'd'), ...cases(10, 'n')]
+    const learning = Object.fromEntries(cases(4, 'd').map((c) => [c.id, inBox(2, 1)]))
+    const q = buildQueue(all, learning, opts({ size: 6, newPerSession: 10 }))
+    expect(q).toHaveLength(6)
+    expect(q.filter((id) => id.startsWith('d'))).toHaveLength(4)
+    expect(buildQueue(all, learning, opts({ size: 3 })).every((id) => id.startsWith('d'))).toBe(true)
   })
 
-  it('heute schon eingeführte Fälle zählen gegen die Tagesgrenze — auch außerhalb der Auswahl', () => {
-    const other = cases(4, 'o')
-    const fresh = cases(10, 'n')
-    const learning: Record<string, LearningState> = {}
-    for (const c of other) learning[c.id] = applyGrade(undefined, 3, DAY0 - 3600_000)
-    expect(introducedToday(learning, DAY0)).toBe(4)
-    const queue = buildQueue(fresh, learning, { mode: 'due', now: DAY0, newPerDay: 10, random: seeded(1) })
-    expect(queue).toHaveLength(6)
-    // Gestern eingeführte zählen nicht.
-    expect(introducedToday(learning, addDays(DAY0, 1))).toBe(0)
+  it('„Alle fälligen“: alle fälligen plus bis zur Grenze neue', () => {
+    const all = [...cases(30, 'd'), ...cases(10, 'n')]
+    const learning = Object.fromEntries(cases(30, 'd').map((c) => [c.id, inBox(1, 0)]))
+    const q = buildQueue(all, learning, opts({ size: 'allDue', newPerSession: 4 }))
+    expect(q.filter((id) => id.startsWith('d'))).toHaveLength(30)
+    expect(q.filter((id) => id.startsWith('n'))).toHaveLength(4)
   })
 
-  it('Fälle mit „Wieder" von heute sind sofort wieder fällig', () => {
-    const [c] = cases(1, 'x')
-    const learning = { [c.id]: applyGrade(undefined, 1, DAY0 - 60_000) }
-    expect(buildQueue([c], learning, { mode: 'due', now: DAY0, newPerDay: 0 })).toEqual([c.id])
+  it('nicht fällige und schon gelernte nicht-fällige Karten bleiben weg', () => {
+    const all = cases(3, 'c')
+    const q = buildQueue(all, { c0: inBox(4, -3), c1: inBox(1, 0) }, opts({ newPerSession: 0 }))
+    expect(q).toEqual(['c1'])
+  })
+
+  it('Reihenfolge „wie die Sammlung“: Reihenfolge der Eingabe, neue von vorn', () => {
+    const all = cases(8, 'c')
+    const learning = { c5: inBox(2, 0), c1: inBox(4, 3) }
+    const q = buildQueue(all, learning, opts({ order: 'sorted', size: 4, newPerSession: 2 }))
+    expect(q).toEqual(['c0', 'c1', 'c2', 'c5'])
+  })
+
+  it('Reihenfolge „nach Fach“: Fach 1 (mit neuen) zuerst', () => {
+    const all = cases(6, 'c')
+    const learning = { c0: inBox(3, 0), c1: inBox(1, 0), c2: inBox(2, 0), c3: inBox(1, 1) }
+    const q = buildQueue(all, learning, opts({ order: 'box', newPerSession: 2 }))
+    expect(q.slice(-2)).toEqual(['c2', 'c0'])
+    expect(new Set(q.slice(0, 4))).toEqual(new Set(['c1', 'c3', 'c4', 'c5']))
+  })
+
+  it('gemischt: eine Permutation der gewählten Karten', () => {
+    const all = cases(12, 'c')
+    const learning = Object.fromEntries(all.slice(0, 6).map((c) => [c.id, inBox(1, 0)]))
+    const q = buildQueue(all, learning, opts({ newPerSession: 6 }))
+    expect([...q].sort()).toEqual(all.map((c) => c.id).sort())
   })
 })
 
-describe('freies Üben', () => {
-  it('alle Fälle der Auswahl, gemischt oder in Reihenfolge', () => {
-    const list = cases(6, 'c')
-    const learning = { [list[0].id]: { ...dueSince(0), due: addDays(DAY0, 30) } }
-    const inOrder = buildQueue(list, learning, { mode: 'all', now: DAY0, newPerDay: 0, shuffle: false })
-    expect(inOrder).toEqual(list.map((c) => c.id))
-    const mixed = buildQueue(list, learning, { mode: 'all', now: DAY0, newPerDay: 0, random: seeded(9) })
-    expect([...mixed].sort()).toEqual(list.map((c) => c.id).sort())
-  })
-})
-
-describe('Zähler', () => {
-  it('fällig, neu heute (begrenzt) und neu insgesamt', () => {
-    const due = cases(2, 'd')
-    const fresh = cases(7, 'n')
-    const learning: Record<string, LearningState> = {
-      [due[0].id]: dueSince(2),
-      [due[1].id]: dueSince(0),
-      other: applyGrade(undefined, 3, dayStart(DAY0) + 1000), // heute eingeführt, nicht in der Auswahl
-    }
-    expect(dueCounts([...due, ...fresh], learning, DAY0, 5)).toEqual({ due: 2, newToday: 4, newTotal: 7 })
+describe('Sitzungsliste (frei üben)', () => {
+  it('alle Karten des Umfangs, Sitzungsgröße greift, Fächer egal', () => {
+    const all = cases(10, 'c')
+    const learning = { c0: inBox(5, -10) }
+    expect(buildQueue(all, learning, opts({ mode: 'all', size: 'allDue' }))).toHaveLength(10)
+    expect(buildQueue(all, learning, opts({ mode: 'all', size: 4, order: 'sorted' }))).toEqual([
+      'c0',
+      'c1',
+      'c2',
+      'c3',
+    ])
   })
 })

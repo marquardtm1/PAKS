@@ -21,6 +21,7 @@ export const ANNOTATION_COLORS: {
   { key: 'green', hex: '#22c55e', labelKey: 'annotation.color.green' },
   { key: 'blue', hex: '#3b82f6', labelKey: 'annotation.color.blue' },
   { key: 'white', hex: '#ffffff', labelKey: 'annotation.color.white' },
+  { key: 'black', hex: '#000000', labelKey: 'annotation.color.black' },
 ]
 
 /** Hex-Wert einer Annotations-Farbe (Fallback Rot). */
@@ -46,6 +47,32 @@ export const STROKE_WIDTHS: {
   { key: 'medium', px: 3, labelKey: 'annotation.width.medium' },
   { key: 'thick', px: 5, labelKey: 'annotation.width.thick' },
 ]
+
+/**
+ * Schriftgrößen der Text-Markierung als Anteil der LANGEN Bildkante — bezogen
+ * aufs Bild, damit der Text beim Zoomen mitwächst und auf jedem Bild gleich
+ * groß im Verhältnis zum Befund wirkt.
+ */
+export const TEXT_SIZES: {
+  key: 'small' | 'medium' | 'large'
+  size: number
+  labelKey: MessageKey
+}[] = [
+  { key: 'small', size: 0.022, labelKey: 'annotation.textSize.small' },
+  { key: 'medium', size: 0.035, labelKey: 'annotation.textSize.medium' },
+  { key: 'large', size: 0.055, labelKey: 'annotation.textSize.large' },
+]
+
+/** Schriftgröße einer Text-Markierung (fehlt = mittel). */
+export function resolveTextSize(size?: number): number {
+  return size && size > 0 ? size : TEXT_SIZES[1].size
+}
+
+/** Text-Markierung verschieben, innerhalb des Bildes. Andere Formen bleiben unverändert. */
+export function moveText(a: Annotation, dx: number, dy: number): Annotation {
+  if (a.type !== 'text') return a
+  return { ...a, x: clamp01(a.x + dx), y: clamp01(a.y + dy) }
+}
 
 /** Default-Strichstärke (CSS-px) für NEUE Annotationen (dünn). */
 export const DEFAULT_STROKE_PX = STROKE_WIDTHS[0].px
@@ -101,6 +128,7 @@ export function hasLabel(a: Annotation): boolean {
  */
 export function annotationAnchor(a: Annotation): { x: number; y: number } {
   if (a.type === 'arrow') return { x: a.x1, y: a.y1 }
+  if (a.type === 'text') return { x: a.x, y: a.y }
   return { x: a.x + a.w, y: a.y }
 }
 
@@ -109,25 +137,87 @@ export function annotationAnchor(a: Annotation): { x: number; y: number } {
  * Beschriftete Annotationen werden nach Form+Farbe (`type:color`) in Array-/
  * Erstellreihenfolge gruppiert: kommt eine Kombination nur einmal vor → `null`
  * (kein Index, im Bild keine Nummer); ab zwei → fortlaufend `1,2,3 …`.
- * Unbeschriftete erscheinen NICHT in der Map.
+ * Unbeschriftete erscheinen NICHT in der Map. Text-Markierungen bekommen nie
+ * einen Index (ihr Text steht schon im Bild).
  */
 export function computeAnnotationIndices(
   annotations: Annotation[],
 ): Map<string, number | null> {
   const groups = new Map<string, Annotation[]>()
+  const result = new Map<string, number | null>()
   for (const a of annotations) {
     if (!hasLabel(a)) continue
+    if (a.type === 'text') {
+      result.set(a.id, null)
+      continue
+    }
     const key = `${a.type}:${a.color}`
     const list = groups.get(key)
     if (list) list.push(a)
     else groups.set(key, [a])
   }
-  const result = new Map<string, number | null>()
   for (const list of groups.values()) {
     if (list.length <= 1) result.set(list[0].id, null)
     else list.forEach((a, i) => result.set(a.id, i + 1))
   }
   return result
+}
+
+/** Breite der Kontur um Formen auf dem Bildschirm (CSS-px je Seite, #46). */
+export const CONTOUR_PX = 0.75
+
+/**
+ * Konturfarbe einer Markierung (#46): dunkel um helle und bunte Farben, hell
+ * um Schwarz — so bleibt jede Farbe auf hellem wie dunklem Bildgrund sichtbar.
+ */
+export function contourColor(c: AnnotationColor): string {
+  return c === 'black' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.85)'
+}
+
+/**
+ * Heller Rand für Farbpunkte, Regler-Marken und Nummern-Abzeichen auf dunklem
+ * Grund — nur bei Schwarz nötig (sonst undefined = üblicher Rand).
+ */
+export function swatchEdge(c: AnnotationColor): string | undefined {
+  return c === 'black' ? 'rgba(255,255,255,0.7)' : undefined
+}
+
+/**
+ * Pfeilspitze als Dreieck in Bild-Einheiten (#46: als Fläche statt SVG-Marker,
+ * damit sie dieselbe Kontur bekommt). Maße wie der frühere Marker: Länge 4 und
+ * Breite 4 Strichstärken, die Spitze ragt eine Strichstärke über den Endpunkt.
+ */
+export function arrowHeadPoints(x1: number, y1: number, x2: number, y2: number, sw: number): [number, number][] {
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1
+  const ux = (x2 - x1) / len
+  const uy = (y2 - y1) / len
+  const tip: [number, number] = [x2 + ux * sw, y2 + uy * sw]
+  const bx = x2 - ux * 3 * sw
+  const by = y2 - uy * 3 * sw
+  // Normale (−uy, ux), halbe Breite 2 Strichstärken.
+  return [tip, [bx - uy * 2 * sw, by + ux * 2 * sw], [bx + uy * 2 * sw, by - ux * 2 * sw]]
+}
+
+/**
+ * Mitte des Nummern-Abzeichens in Bild-Einheiten (w × h), Radius r: am Anker
+ * der Markierung, beim Pfeil entlang des Schafts vom Kopf weg, bei Kreis und
+ * Rechteck nach rechts oben aus der Ecke heraus.
+ */
+export function badgeCenter(ann: Annotation, w: number, h: number, r: number): { x: number; y: number } {
+  const anchor = annotationAnchor(ann)
+  let cx = anchor.x * w
+  let cy = anchor.y * h
+  if (ann.type === 'arrow') {
+    const dx = (ann.x1 - ann.x2) * w
+    const dy = (ann.y1 - ann.y2) * h
+    const len = Math.hypot(dx, dy) || 1
+    cx += (dx / len) * r * 1.6
+    cy += (dy / len) * r * 1.6
+  } else if (ann.type !== 'text') {
+    cx += r
+    cy -= r
+  }
+  return { x: cx, y: cy }
 }
 
 /** Lesbare Schriftfarbe AUF der Annotationsfarbe (für die Badge-Ziffer). */
@@ -144,7 +234,7 @@ export const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
  * Gibt null zurück, wenn die Geste zu winzig war (versehentlicher Klick).
  */
 export function buildAnnotation(
-  type: Annotation['type'],
+  type: 'arrow' | 'circle' | 'rect',
   color: AnnotationColor,
   strokeWidth: number,
   id: string,

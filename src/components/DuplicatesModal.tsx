@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Case, TagGroup } from '@/lib/types'
 import type { Snapshot } from '@/lib/persistence/format'
 import { caseChips } from '@/lib/tags'
-import { coverHash, primaryItem } from '@/lib/caseMedia'
+import { coverHash, duplicateKey } from '@/lib/caseMedia'
 import { useMediaUrl } from '@/hooks/useMediaUrl'
 import {
   defaultKeepId,
@@ -56,6 +56,8 @@ export function DuplicatesModal({
   // leert die Übersteuerungen und zieht damit alle Gruppen wieder auf den Default.
   const [globalMerge, setGlobalMerge] = useState(true)
   const [mergeByHash, setMergeByHash] = useState<Record<string, boolean>>({})
+  // Hat der Nutzer die Vorauswahl geändert? (Die Vorgaben setzt der Suchlauf.)
+  const [touched, setTouched] = useState(false)
   // Zweiter Schritt: In-App-Bestätigung (statt window.confirm), damit die volle
   // Liste der zu löschenden Fälle scrollbar gezeigt werden kann.
   const [confirming, setConfirming] = useState(false)
@@ -63,6 +65,7 @@ export function DuplicatesModal({
   const mergeFor = (hash: string): boolean => mergeByHash[hash] ?? globalMerge
 
   function setGlobalMergeAll(v: boolean) {
+    setTouched(true)
     setGlobalMerge(v)
     setMergeByHash({}) // alle Gruppen folgen wieder dem (neuen) Default
   }
@@ -146,6 +149,7 @@ export function DuplicatesModal({
   return (
     <Modal
       title={confirming ? t('duplicates.confirmTitle') : t('duplicates.title')}
+      dirty={touched}
       onClose={onClose}
       maxWidth={880}
       footer={
@@ -167,7 +171,7 @@ export function DuplicatesModal({
                 onChange={(e) => setGlobalMergeAll(e.target.checked)}
               />
               {t('duplicates.mergeAll')}
-              {anyLoss && <span className="text-accent">{t('duplicates.recommended')}</span>}
+              {anyLoss && <span className="text-accent-text">{t('duplicates.recommended')}</span>}
             </label>
             <div className="flex gap-2">
               <ModalButton onClick={onClose}>{t('common.cancel')}</ModalButton>
@@ -196,7 +200,7 @@ export function DuplicatesModal({
         {status === 'scanning' && (
           <div className="text-text-muted py-10 text-center text-sm">
             {t('duplicates.scanning', {
-              count: cases.filter((c) => primaryItem(c)?.media).length,
+              count: cases.filter((c) => duplicateKey(c)).length,
             })}
           </div>
         )}
@@ -237,12 +241,14 @@ export function DuplicatesModal({
                   merge={mergeFor(group.hash)}
                   hasOthers={others.length > 0}
                   tagGroups={tagGroups}
-                  onKeep={(id) =>
+                  onKeep={(id) => {
+                    setTouched(true)
                     setKeepByHash((prev) => ({ ...prev, [group.hash]: id }))
-                  }
-                  onToggleMerge={(v) =>
+                  }}
+                  onToggleMerge={(v) => {
+                    setTouched(true)
                     setMergeByHash((prev) => ({ ...prev, [group.hash]: v }))
-                  }
+                  }}
                 />
               ))}
             </div>
@@ -405,7 +411,7 @@ function DuplicateCaseCard({
         'flex w-[185px] flex-col overflow-hidden rounded-[var(--radius-card)] border transition-colors',
         kept
           ? 'border-accent ring-accent bg-surface ring-1'
-          : 'border-border bg-surface opacity-90',
+          : 'border-border bg-surface',
       ].join(' ')}
     >
       {coverUrl && (
@@ -433,7 +439,7 @@ function DuplicateCaseCard({
             ))}
           </div>
         ) : (
-          <div className="text-text-muted text-[10px] italic opacity-60">
+          <div className="text-text-muted text-[10px] italic">
             {t('duplicates.noTags')}
           </div>
         )}

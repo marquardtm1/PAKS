@@ -10,10 +10,10 @@
  * Kompression) — das wäre perceptual hashing (Stufe 2, mit Schwellwert/Graubereich).
  */
 import type { Case } from '@/lib/types'
-import { primaryItem } from '@/lib/caseMedia'
+import { duplicateKey } from '@/lib/caseMedia'
 
 export interface DuplicateGroup {
-  /** SHA-256 der Bilddaten (Hex) — gemeinsam für alle Fälle der Gruppe. */
+  /** Gemeinsamer Schlüssel der Gruppe: SHA-256 der Bilddaten bzw. Schichtfolge (duplicateKey). */
   hash: string
   /** Mindestens zwei Fälle mit identischen Bilddaten, in Bestandsreihenfolge. */
   cases: Case[]
@@ -30,7 +30,7 @@ export async function findDuplicateGroups(
   // Bilder und eingebettete Videos; Textfälle und Pfad-Videos haben keine Bytes.
   const byHash = new Map<string, Case[]>()
   for (const c of cases) {
-    const hash = primaryItem(c)?.media
+    const hash = duplicateKey(c)
     if (!hash) continue
     const list = byHash.get(hash)
     if (list) list.push(c)

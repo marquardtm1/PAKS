@@ -16,12 +16,17 @@ import type { Case, FieldDef, PackageKind, PackageMeta, TagGroup } from '@/lib/t
 import { OWN_ORIGIN, normalizeCase } from '@/lib/persistence/format'
 import { PACKAGE_FILE, SNAPSHOT_FILE } from '@/lib/persistence/folder'
 import { readMediaEntries, unzipBytes, zipWithMedia } from '@/lib/persistence/zipMedia'
-import { allReferencedHashes } from '@/lib/caseMedia'
+import { allReferencedHashes, hasStack } from '@/lib/caseMedia'
 import { stripForSharing, type ShareableData, type ShareOptions, type ShareResult } from '@/lib/sharing'
 import { isValidVersion } from './version'
 
 export const PACKAGE_MAGIC = 'paks.package'
-export const PACKAGE_FORMAT_VERSION = 1
+/**
+ * Format 2 (#41): Pakete mit Stapeln. Geschrieben wird 2 nur, wenn ein Fall
+ * einen Stapel enthält — Pakete ohne Stapel bleiben in älteren PAKS-Versionen
+ * installierbar (Format 1).
+ */
+export const PACKAGE_FORMAT_VERSION = 2
 export { PACKAGE_FILE }
 
 export const PACKAGE_KINDS: readonly PackageKind[] = ['cases', 'classification', 'department', 'template']
@@ -85,7 +90,7 @@ export function createPackage(
   )
   const file: PackageFile = {
     magic: PACKAGE_MAGIC,
-    formatVersion: PACKAGE_FORMAT_VERSION,
+    formatVersion: share.cases.some(hasStack) ? 2 : 1,
     meta: {
       ...meta,
       name: meta.name.trim(),
@@ -180,6 +185,7 @@ export function parsePackage(raw: unknown): PackageFile {
     description: str(m.description),
     license: str(m.license),
     createdAt: typeof m.createdAt === 'number' ? m.createdAt : 0,
+    ...(m.presentationUse === true ? { presentationUse: true } : {}),
   }
   if (!meta.id || validateMeta(meta).length > 0) {
     throw new PackageError('invalid', 'Paketangaben fehlen oder sind ungültig.')

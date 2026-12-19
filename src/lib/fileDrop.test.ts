@@ -20,6 +20,13 @@ describe('isExternalFileDrag', () => {
 })
 
 describe('planFileDrop', () => {
+  it('eine Präsentation → PowerPoint-Import; alte .ppt → Hinweis; mehrere → einzeln', () => {
+    const p = file('Fälle.pptx', '')
+    expect(planFileDrop([p])).toEqual({ kind: 'presentation', file: p })
+    expect(planFileDrop([file('alt.PPT', 'application/vnd.ms-powerpoint')])).toEqual({ kind: 'legacyPresentation' })
+    expect(planFileDrop([p, img()])).toEqual({ kind: 'presentationsOneByOne' })
+    expect(planFileDrop([p, file('b.pptx', '')])).toEqual({ kind: 'presentationsOneByOne' })
+  })
   it('ein Bild → Formular, Register Bild', () => {
     const f = img()
     expect(planFileDrop([f])).toEqual({ kind: 'form', file: f, register: 'case', rejected: 0 })
