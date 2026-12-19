@@ -585,6 +585,14 @@ Texte in **Textfälle** einlesen, etwa Checklisten; mit Bildern aus .docx auch B
 - **Erster Schritt:** Prototyp mit Gliederung und zwei umschaltbaren Ansichten (Baum, verschachtelte Kästen).
 - **Für PAKS heißt das jetzt nur:** Datenformat und Speicherung so halten, dass ein zweites Werkzeug sie lesen kann.
 
+### 60. Formatierter Text in Textfeldern und Textfällen — ❌ OFFEN (Plan freigegeben 2026-12-19, Umsetzung erst nach dem Livegang von PAKS, zusammen mit #43)
+Gliederungsebenen, Aufzählungen, nummerierte Listen, fett, kursiv.
+- **Speicherung als Markdown** (kleine Teilmenge: `**fett**`, `*kursiv*`, `- `, `1. `, Einrückung = Ebene). Bisheriger Text bleibt gültig, keine Umwandlung; Paketformat bleibt Text, keine neue Format-Version. Ältere PAKS-Versionen zeigen die Zeichen roh (lesbar, nichts geht verloren). Folge: vorhandener Text mit `*` oder `- ` am Zeilenanfang erscheint künftig formatiert.
+- **Editor: Tiptap v3** (MIT, auf ProseMirror) mit Markdown-Speicherung, nur beim Bearbeiten nachgeladen (Größe im Plan messen, geschätzt 100–150 KB gz). Kleine Leiste: fett, kursiv, Aufzählung, Nummerierung, ein-/ausrücken; Tab/Umschalt+Tab ändern die Ebene, „- “ und „1. “ am Zeilenanfang beginnen eine Liste.
+- **Einzeilige Felder bleiben unformatiert** (Entscheidung Nutzer). **Einfügen aus Word** wird auf die unterstützten Formate reduziert.
+- **Anzeige** formatiert in Großansicht, Seitenpanel, Übung und Diashow über einen eigenen kleinen Renderer (ohne den Editor zu laden); Kachel ohne Formatierung. **Suche** ignoriert die Formatzeichen (gleicher Parser).
+- **PowerPoint-Export (#45):** echte Listen mit Ebene, fett/kursiv als Textläufe. **PowerPoint-Import (#44):** Aufzählungen/Nummerierung mit Ebene und Fettschrift als Markdown statt „•“. Text-Import (#57) nutzt dasselbe.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
@@ -606,7 +614,7 @@ Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche da
 - **Live auf master:** v2 und Übungsmodus seit 2026-12-14; Pakete seit 2026-12-15 (✅ Nutzertest bestanden, Merge-Checkliste unten abgearbeitet); Übersetzbarkeit, Dateien ins Fenster ziehen, Eingangsordner (#40), Änderungen von außen (#39, Teil) und Konflikt-Dialog (#37) seit 2026-12-16.
 - **Nächstes Vorhaben: Beta-Start** (Plan und Entscheidungen 2026-12-16; siehe „Konto & Tarif“). Hub-Seite auf Branch `paks-beta` im Monorepo: Tarife + `tier_prices`, Berechtigungsauskunft, `/abmelden`, Admin „Beta-Zugang“ erledigt; Kaufseite wartet auf die Rechtstexte. PAKS-Seite auf Branch `beta`, Reihenfolge: (1) `lib/plan` + Hub-Abfrage/Karenz ✅ · (2) Fall-Grenze in `applyMutation` + Sperr-Hinweis ✅ · (2b) **Einstellungen in Tabs** ✅ (`SettingsModal`, `SettingsTab`, `initialTab`): Darstellung · Kategorien · Felder (inkl. Dateiname-Import) · Üben · Daten & Sicherung (Sync-Ordner, Eingang, Sicherung) · Pakete; die Tabs Konto und Rechtliches kommen mit ihrem Inhalt in (3)/(4) · (3) Kontobereich im Tab „Konto“ ✅ (`AccountSettings`: Anmeldestand, Tarif mit Hinweis zu Ablauf/Frist, eigene Fälle von Grenze, zuletzt geprüft, Erneut prüfen, Anmelden/Abmelden mit sofortigem Speichern davor, Konto verwalten, Tarife ansehen) · (4) ✅ Beta-Abzeichen neben der Wortmarke (Klick → Hinweis), Knopf „Feedback geben“ in der Kopfzeile (`VITE_FEEDBACK_URL`, nur http(s), `lib/legal.ts`), Sicherungs-Erinnerung als Band nach 7 Tagen ohne Sicherung, auch mit Sync-Ordner (`lib/backupReminder.ts`, Stand in localStorage `paks.backupReminder.v1`, „Später“ = 1 Tag; ohne je eine Sicherung zählt die Frist ab den ersten eigenen Daten), Tab „Rechtliches“ (Rechtstexte der Hauptdomain, `VITE_LEGAL_BASE_URL`, Kontakt, Feedback, Datenschutz kurz) · (5) CLAUDE.md nachgezogen ✅ (Tarife und Auslieferung) · (6) **Konto vor eigenen Fällen** ✅ (2026-12-16, Schritte 1–5: Zustand „ohne Konto“, Abmelde-Regel, Sperren mit Anmelden/Konto erstellen, Startdialog + Anonymisierung, Konto-Tab). Hub dazu: Rücksprung nach Registrierung über den Bestätigungslink, produktneutrale Texte, AGB-Häkchen bei der Registrierung.
   - **Hub-Anbindung mit Tarifen.**
-  - **Paddle-Produkt mit Gründerpreis.**
+  - **Paddle-Produkt mit Early-Access-Preis** (bis 2026-12-19 „Gründerpreis“).
   - **Besonderer Teil PAKS in den AGB.**
   - **Produktseite.**
   - **Feedbackformular.**
@@ -698,7 +706,7 @@ Das Grundlayout orientiert sich bewusst am Layout der Strukturen-App (siehe `des
 - **Auslieferung:** gehostete Web-App; Konto, Kauf und Abo über den Hub (Paddle). PAKS bleibt lokal-first: Daten im Browser bzw. Sync-Ordner, kein Cloud-Speicher.
 - **Ohne Konto:** nur Ansicht — Willkommens-Notiz und vorhandene Fälle ansehen, freies Üben, Löschen, Sicherung speichern/laden, Sync-Ordner. Keine eigenen Fälle, keine Pakete installieren.
 - **Kostenlos** (kostenloses Konto): **alle Funktionen** (Archiv, Import inkl. PowerPoint, eigene Felder, Üben mit Karteikasten #6, Diashow, Eingangsordner, Pakete installieren und erstellen, PowerPoint-Export, Sicherung, Sync-Ordner), aber nur bis **50 eigene Fälle** (Paket-Fälle und Willkommens-Notiz zählen nicht). Über der Grenze nur lesen, nie löschen.
-- **Plus** (Rang 2): **einziger Unterschied: unbegrenzt eigene Fälle** (Entscheidung 2026-12-19; bis dahin waren Eingang, Karteikasten, Pakete erstellen und PowerPoint-Export Plus). **Gründerpreis** nur monatlich, angeboten bis zum offiziellen Start; laufende Abos behalten ihn.
+- **Plus** (Rang 2): **einziger Unterschied: unbegrenzt eigene Fälle** (Entscheidung 2026-12-19; bis dahin waren Eingang, Karteikasten, Pakete erstellen und PowerPoint-Export Plus). **Early-Access-Preis** (bis 2026-12-19 „Gründerpreis“, intern im Hub `gruender`) nur monatlich, angeboten bis zum offiziellen Start; gilt für die gesamte Laufzeit des Abos.
 - **Nach der Beta:** Aufteilung in mehrere Tarife (Rang 1 ist frei) — nur Konfiguration in `lib/plan/features.ts`.
 - Technik und Regeln: Abschnitt „Konto & Tarif“.
 
