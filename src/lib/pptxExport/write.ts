@@ -8,6 +8,7 @@
  * werden soll oder PowerPoint das Format nicht sicher kann (z. B. WebP).
  */
 import type PptxGenJS from 'pptxgenjs'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import type { Theme } from '@/lib/types'
 import { readableOn } from '@/lib/contrast'
 import { colorHex } from '@/lib/annotations'
@@ -220,7 +221,41 @@ export async function writePptx(plan: ExportPlan, options: WriteOptions): Promis
   options.onProgress?.({ done, total, packing: true })
   const out = (await pptx.write({ outputType: 'uint8array', compression: false })) as Uint8Array
   check()
-  return { bytes: out, missing: [...missing] }
+  return { bytes: withoutEffects(out), missing: [...missing] }
+}
+
+/** Folien, Layouts und Master: dort bekommen alle Formen ausdrücklich keine Effekte. */
+const EFFECT_PARTS = /^ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/
+
+/**
+ * Gibt jeder Form (p:sp, p:pic, p:cxnSp …) ausdrücklich eine leere
+ * Effektliste. Ohne sie könnte ein Design über den Formstil (p:style,
+ * effectRef) einen Schatten nachreichen; das Office-Design hat einen
+ * Schatten als Effektstil 3 (Nutzertest 2026-12-19: Formen wirkten in
+ * PowerPoint schattiert). Vorhandene Effektlisten bleiben unverändert,
+ * die Schriftkontur des Texts (a:ln im Lauf) ist davon nicht berührt.
+ */
+export function withoutEffects(bytes: Uint8Array): Uint8Array {
+  const files = unzipSync(bytes)
+  for (const name of Object.keys(files)) {
+    if (!EFFECT_PARTS.test(name)) continue
+    files[name] = strToU8(addEmptyEffects(strFromU8(files[name])))
+  }
+  // Ungepackt wie zuvor (Bilder und Videos sind schon gepackt).
+  return zipSync(files, { level: 0 })
+}
+
+/** Setzt `<a:effectLst/>` in jedes `p:spPr` ohne Effekte, an die vom Schema verlangte Stelle. */
+export function addEmptyEffects(xml: string): string {
+  return xml
+    .replace(/<p:spPr\s*\/>/g, '<p:spPr><a:effectLst/></p:spPr>')
+    .replace(/<p:spPr(\s[^>]*)?>([\s\S]*?)<\/p:spPr>/g, (whole, attrs: string | undefined, inner: string) => {
+      if (/<a:effect(Lst|Dag)\b/.test(inner)) return whole
+      // Reihenfolge in spPr: … ln, effectLst, scene3d, sp3d, extLst
+      const at = inner.search(/<a:(scene3d|sp3d|extLst)\b/)
+      const body = at < 0 ? inner + '<a:effectLst/>' : inner.slice(0, at) + '<a:effectLst/>' + inner.slice(at)
+      return `<p:spPr${attrs ?? ''}>${body}</p:spPr>`
+    })
 }
 
 function addTitleSlide(slide: PptxGenJS.Slide, spec: SlideSpec, palette: (typeof PALETTE)[Theme]) {

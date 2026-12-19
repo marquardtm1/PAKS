@@ -5,7 +5,7 @@ import { createCase } from '@/lib/case'
 import { readPresentation } from '@/lib/pptx/read'
 import { testXml } from '@/lib/pptx/testing'
 import { buildPlan, type PlanOptions } from './plan'
-import { countPictures, paraRuns, PALETTE, writePptx } from './write'
+import { addEmptyEffects, countPictures, paraRuns, PALETTE, writePptx } from './write'
 
 // 1 × 1 Pixel, PNG
 const PNG = Uint8Array.from(
@@ -90,6 +90,47 @@ describe('PowerPoint schreiben', () => {
     expect(xml).toContain('tailEnd type="triangle"')
     expect(xml).not.toContain('outerShdw')
     expect(xml).not.toContain('a:glow')
+  })
+
+  it('alle Formen ausdrücklich ohne Effekte, nichts aus dem Formstil; Schriftkontur bleibt', async () => {
+    const text: Annotation = { id: 't', type: 'text', color: 'yellow', x: 0.5, y: 0.5, label: 'Nekrose' }
+    const circle: Annotation = { id: 'c', type: 'circle', color: 'green', x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+    const rect: Annotation = { id: 'r', type: 'rect', color: 'blue', x: 0.6, y: 0.1, w: 0.2, h: 0.2 }
+    const withMarks = createCase({
+      title: 'Formen',
+      items: [{ id: 'i', kind: 'image', media: 'img', mime: 'image/png', annotations: [arrow, circle, rect, text] }],
+    })
+    const p = buildPlan(
+      [{ case: withMarks, privateEntries: [] }],
+      options(),
+      { fieldDefs: defs, tagGroups: [], settings: { practiceTitleRoleMedia: 'answer', practiceTitleRoleText: 'question' }, locale: 'de' },
+    )
+    const { bytes } = await write(p)
+    const files = unzipSync(bytes)
+    const parts = Object.keys(files).filter((k) => /^ppt\/(slides|slideLayouts|slideMasters)\/[^/]+\.xml$/.test(k))
+    expect(parts.length).toBeGreaterThan(2)
+    for (const name of parts) {
+      const xml = strFromU8(files[name])
+      expect(xml, name).not.toMatch(/Shdw|<a:glow|<a:softEdge|<a:reflection|<p:style|effectRef/)
+      const spPr = xml.match(/<p:spPr[\s\S]*?<\/p:spPr>|<p:spPr\s*\/>/g) ?? []
+      for (const s of spPr) expect(s, name).toMatch(/<a:effectLst\/>/)
+    }
+    const slide = strFromU8(files['ppt/slides/slide1.xml'])
+    expect(slide).toContain('prst="line"')
+    expect(slide).toContain('prst="ellipse"')
+    // Schriftkontur des Texts bleibt (a:ln im Textlauf).
+    expect(slide).toMatch(/<a:rPr[^>]*>\s*<a:ln w="\d+">/)
+    // Die Datei lässt sich weiterhin lesen.
+    const read = await readPresentation(bytes, testXml)
+    expect(read.ok).toBe(true)
+  })
+
+  it('leere Effektliste an der richtigen Stelle, vorhandene bleibt', () => {
+    expect(addEmptyEffects('<p:spPr><a:ln/></p:spPr>')).toBe('<p:spPr><a:ln/><a:effectLst/></p:spPr>')
+    expect(addEmptyEffects('<p:spPr><a:ln/><a:extLst/></p:spPr>')).toBe('<p:spPr><a:ln/><a:effectLst/><a:extLst/></p:spPr>')
+    expect(addEmptyEffects('<p:spPr/>')).toBe('<p:spPr><a:effectLst/></p:spPr>')
+    const own = '<p:spPr><a:effectLst><a:outerShdw/></a:effectLst></p:spPr>'
+    expect(addEmptyEffects(own)).toBe(own)
   })
 
   it('eingebrannt: keine Formen, Bild wird neu gezeichnet', async () => {
