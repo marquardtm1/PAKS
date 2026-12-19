@@ -326,14 +326,6 @@ function addTextBlock(
 
 function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, s: ShapeSpec) {
   if (s.kind === 'line' || s.kind === 'rect' || s.kind === 'ellipse') {
-    const shadow: PptxGenJS.ShadowProps = {
-      type: 'outer',
-      blur: s.glow.blurPt,
-      offset: 0,
-      angle: 0,
-      color: hex6(s.glow.color),
-      opacity: s.glow.opacity,
-    }
     const line: PptxGenJS.ShapeLineProps = { color: hex6(s.color), width: s.widthPt }
     if (s.kind === 'line') {
       slide.addShape(pptx.ShapeType.line, {
@@ -344,7 +336,6 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, s: ShapeSpec) {
         flipH: s.flipH,
         flipV: s.flipV,
         line: { ...line, endArrowType: 'triangle' },
-        shadow,
       })
     } else {
       slide.addShape(s.kind === 'rect' ? pptx.ShapeType.rect : pptx.ShapeType.ellipse, {
@@ -354,7 +345,6 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, s: ShapeSpec) {
         h: s.h,
         fill: { color: 'FFFFFF', transparency: 100 },
         line,
-        shadow,
       })
     }
   } else if (s.kind === 'text') {
@@ -367,7 +357,6 @@ function addShape(pptx: PptxGenJS, slide: PptxGenJS.Slide, s: ShapeSpec) {
       fontSize: s.fontPt,
       bold: true,
       color: hex6(s.color),
-      outline: { color: hex6(s.outlineColor), size: s.outlinePt },
       margin: 0,
       valign: 'top',
       wrap: false,

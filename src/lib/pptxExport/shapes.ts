@@ -7,14 +7,12 @@
  * Bezug: 1920 px auf 13,333 Zoll = 144 px je Zoll, also 1 px = 0,5 pt.
  * Text-Markierungen wachsen mit dem Bild (Anteil der langen Bildkante).
  *
- * Kontur: PowerPoint kann hier keine Gruppen; eine zweite Form als Kontur
- * würde sich beim Verschieben lösen. Deshalb ein schmaler Schein ohne Versatz
- * (Schatten mit Unschärfe) in der Konturfarbe — er sitzt in derselben Form.
- * Text bekommt eine echte Schriftkontur.
+ * Ohne Kontur (Entscheidung Nutzer 2026-12-19): ein Schein ohne Versatz
+ * wirkte in PowerPoint wie ein Schatten. Eingebrannt bleibt die Kontur wie
+ * in PAKS (burn.ts).
  */
-import type { Annotation, AnnotationColor } from '@/lib/types'
+import type { Annotation } from '@/lib/types'
 import {
-  CONTOUR_PX,
   badgeCenter,
   colorHex,
   computeAnnotationIndices,
@@ -33,18 +31,6 @@ export const PT_PER_SCREEN_PX = 72 / SCREEN_PX_PER_INCH
 export const BADGE_R_PX = 8
 export const BADGE_FONT_PX = 11
 
-/** Konturfarbe ohne Transparenz (für PowerPoint) plus Deckkraft. */
-export function contourOf(c: AnnotationColor): { hex: string; opacity: number } {
-  return c === 'black' ? { hex: '#FFFFFF', opacity: 0.9 } : { hex: '#000000', opacity: 0.85 }
-}
-
-export interface Glow {
-  color: string
-  opacity: number
-  /** Unschärfe in pt. */
-  blurPt: number
-}
-
 export type ShapeSpec =
   | {
       kind: 'line'
@@ -57,9 +43,8 @@ export type ShapeSpec =
       flipV: boolean
       color: string
       widthPt: number
-      glow: Glow
     }
-  | { kind: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number; color: string; widthPt: number; glow: Glow }
+  | { kind: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number; color: string; widthPt: number }
   | {
       kind: 'text'
       x: number
@@ -69,16 +54,8 @@ export type ShapeSpec =
       text: string
       fontPt: number
       color: string
-      outlineColor: string
-      outlinePt: number
     }
   | { kind: 'badge'; x: number; y: number; d: number; fill: string; ink: string; edge: string; n: number; fontPt: number }
-
-/** Wie stark die Kontur weich ausläuft (pt), abhängig von ihrer Breite. */
-const glowOf = (c: AnnotationColor): Glow => {
-  const { hex, opacity } = contourOf(c)
-  return { color: hex, opacity, blurPt: Math.max(1, 3 * CONTOUR_PX * PT_PER_SCREEN_PX) }
-}
 
 /** Geschätzte Breite einer Textzeile (Zoll) bei mittlerer Zeichenbreite 0,6 em. */
 function textWidth(text: string, fontPt: number): number {
@@ -114,7 +91,6 @@ export function annotationShapes(annotations: Annotation[], box: Box, naturalW: 
         flipV: p2.y < p1.y,
         color: hex,
         widthPt,
-        glow: glowOf(a.color),
       })
     } else if (a.type === 'circle' || a.type === 'rect') {
       const p = at(a.x, a.y)
@@ -126,7 +102,6 @@ export function annotationShapes(annotations: Annotation[], box: Box, naturalW: 
         h: a.h * box.h,
         color: hex,
         widthPt,
-        glow: glowOf(a.color),
       })
     } else if (a.type === 'text') {
       const text = (a.label ?? '').trim()
@@ -134,7 +109,6 @@ export function annotationShapes(annotations: Annotation[], box: Box, naturalW: 
       const fontPt = resolveTextSize(a.size) * longPx * inPerImagePx * 72
       const p = at(a.x, a.y)
       const lines = text.split('\n').length
-      const { hex: outline } = contourOf(a.color)
       out.push({
         kind: 'text',
         x: p.x,
@@ -144,8 +118,6 @@ export function annotationShapes(annotations: Annotation[], box: Box, naturalW: 
         text,
         fontPt,
         color: hex,
-        outlineColor: outline,
-        outlinePt: 2 * CONTOUR_PX * PT_PER_SCREEN_PX,
       })
     }
   }

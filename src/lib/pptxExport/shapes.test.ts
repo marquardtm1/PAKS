@@ -11,21 +11,21 @@ describe('Markierungen als PowerPoint-Formen', () => {
     expect(PT_PER_SCREEN_PX).toBeCloseTo(0.5, 2)
   })
 
-  it('Pfeil: Umrissbox mit Richtung, Strich in pt, Schein in Konturfarbe', () => {
+  it('Pfeil: Umrissbox mit Richtung, Strich in pt, ohne Kontur', () => {
     const a: Annotation = { id: 'a', type: 'arrow', color: 'red', x1: 0.75, y1: 0.25, x2: 0.25, y2: 0.75, strokeWidth: STROKE_WIDTHS[1].px }
     const [s] = annotationShapes([a], box, 800, 400)
     expect(s).toMatchObject({ kind: 'line', x: 3, y: 2, w: 4, h: 2, flipH: true, flipV: false, color: '#EF4444' })
     if (s.kind !== 'line') throw new Error()
     expect(s.widthPt).toBeCloseTo(1.5, 1)
-    expect(s.glow).toMatchObject({ color: '#000000', opacity: 0.85 })
+    expect(s).not.toHaveProperty('glow')
   })
 
-  it('Kreis und Rechteck: Lage relativ zum Bild; Schwarz mit heller Kontur', () => {
+  it('Kreis und Rechteck: Lage relativ zum Bild; Schwarz ohne Kontur', () => {
     const c: Annotation = { id: 'c', type: 'circle', color: 'black', x: 0.5, y: 0.5, w: 0.25, h: 0.5 }
     const [s] = annotationShapes([c], box, 800, 400)
     expect(s).toMatchObject({ kind: 'ellipse', x: 5, y: 3, w: 2, h: 2, color: '#000000' })
     if (s.kind !== 'ellipse') throw new Error()
-    expect(s.glow.color).toBe('#FFFFFF')
+    expect(s).not.toHaveProperty('glow')
   })
 
   it('Text wächst mit dem Bild, leerer Text fällt weg', () => {

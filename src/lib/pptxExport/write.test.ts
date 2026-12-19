@@ -82,13 +82,14 @@ describe('PowerPoint schreiben', () => {
     expect(slides[2].videos).toHaveLength(1)
   })
 
-  it('Markierungen als Formen: Pfeil mit Spitze und Schein', async () => {
+  it('Markierungen als Formen: Pfeil mit Spitze, ohne Schein und Kontur', async () => {
     const { bytes } = await write(plan())
     const files = unzipSync(bytes)
     const xml = strFromU8(files['ppt/slides/slide1.xml'])
     expect(xml).toContain('prstGeom prst="line"')
     expect(xml).toContain('tailEnd type="triangle"')
-    expect(xml).toContain('outerShdw')
+    expect(xml).not.toContain('outerShdw')
+    expect(xml).not.toContain('a:glow')
   })
 
   it('eingebrannt: keine Formen, Bild wird neu gezeichnet', async () => {
