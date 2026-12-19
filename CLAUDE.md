@@ -503,6 +503,39 @@ Heute muss man erst „Zeichnen“ einschalten, um eine Markierung auszuwählen 
 Mehrere vorhandene Bild-Fälle bzw. Bilder auswählen und zu **einem Stapel** verbinden (wie der Stapel-Import #41, aber aus dem Bestand). Haben die Bilder unterschiedliche Größen, wird höchstens die **gemeinsame Schnittmenge** übernommen.
 - Vor dem Bauen klären: Reihenfolge (Auswahl, Titel, Datum), was mit den Ursprungsfällen geschieht (behalten, löschen, Felder/Tags/Markierungen übernehmen), Ausrichtung bei unterschiedlicher Größe.
 
+### 49. Üben auf dem Handy — ❌ OFFEN (Backlog 2026-12-19)
+- **Ziel:** Karteikasten unterwegs, nicht ganz PAKS. Fälle anlegen und bearbeiten bleibt am Computer.
+- **Hürden:** Ordnerzugriff fehlt auf iOS; auf Android unsicher, ob Dropbox-Ordner wählbar sind, und Schreiben dort nicht atomar. Bedienung heute für Maus und Tastatur gebaut.
+- **Lernstand:** freiwillig über den Server abgleichen, **nur Kennungen, Fächer, Fälligkeiten und Übungszeitpunkte, keine Inhalte**. Damit Computer und Handy nicht aneinander vorbei üben.
+- **Bilder bleiben lokal;** aufs Handy über ein Paket oder die Dropbox des Nutzers (Dropbox-Schnittstelle direkt aus dem Browser).
+- **Vorher** AGB Teil C und Datenschutzerklärung anpassen.
+- **Bis dahin:** auf kleinen Bildschirmen ein klarer Hinweis, dass PAKS für den Computer gebaut ist.
+
+### 50. Mappen (Lesezeichen) — ❌ OFFEN (Backlog 2026-12-19)
+- Fälle **zusätzlich zu den Kategorien** in Mappen ablegen, wie Lesezeichen im Browser. Mappen liegen quer zu den Kategorien: **Kategorien sagen, was ein Fall ist, Mappen, wofür man ihn braucht** (Vortrag, Lehrfälle, Fehlerkonferenz, Prüfung).
+- Eigener Bereich in der Seitenleiste, Ordnerstruktur mit **höchstens zwei Ebenen** (Mappe, Untermappe).
+- Ein Fall kann in **mehreren Mappen** liegen. Die **Reihenfolge innerhalb einer Mappe** ist von Hand festlegbar.
+- **Stern am Fall** legt ihn in eine Mappe, mit Wahl der Mappe (Vorgabe: zuletzt benutzte).
+- Klick auf eine Mappe **filtert wie eine Kategorie** und lässt sich mit den übrigen Filtern kombinieren (Zusammenhang #16).
+- **Anschlüsse:** Umfang „Mappe“ in Diashow und Üben (Diashow in der Reihenfolge der Mappe), PowerPoint-Export einer Mappe (#45), Paket aus einer Mappe erstellen.
+- Mappen sind **privat** und gehen **nicht in Pakete** mit.
+
+### 51. Item-Response-Theorie für Fallpakete — ❌ ZUKUNFT
+- Ausbaustufe der **Fallpakete, nicht für private Sammlungen:** Jeder Fall eines viel genutzten Pakets bekommt eine geschätzte **Schwierigkeit**, jeder Nutzer einen **Fähigkeitswert je Thema**. Grundlage für adaptives Üben und Einstiegstests.
+- **Voraussetzung:** sehr viele Antworten je Fall, eher hundert als zehn; die Antworten gehen **anonym und mit Einwilligung** an den Server. Passt zu Detektionspaketen („Befund finden“) und ARIA-Training.
+
+### 52. Cloud-Option — ❌ ZUKUNFT
+- Für Zielgruppen **ohne sensible Daten** (Lehre, andere Bildfächer), **gegen Aufpreis:** Speicherung auf dem Server, Nutzung auf allen Geräten. Ausnahme vom Grundsatz „kein Cloud-Sync“ nur für diese Zielgruppen und nur als eigene Option.
+- **Technik:** Metadaten in der bestehenden Supabase-Datenbank, Bilder in Supabase Storage mit denselben Konten. Bilder im Browser zwischenspeichern, weil die Übertragung der Kostentreiber ist; bei hohen Übertragungskosten Bilder auf Cloudflare R2.
+- **Voraussetzung:** Speicherung im Code sauber vom Rest getrennt; bei Gelegenheit prüfen, ohne etwas zu ändern.
+- **Positionierung:** PAKS als High-End-Werkzeug für Radiologen, von dem andere Gruppen mitprofitieren. Hauptbotschaft bleibt radiologisch.
+
+### 53. Dashboard im Hub als Startseite für Nutzer — ❌ OFFEN (Backlog 2026-12-19, nach dem Livegang)
+Betrifft den Hub (Monorepo `neurorad-strukturen-app`, `apps/hub`): Startseite für Nutzer, nicht nur Verkaufsseite. **Ziel: ein Grund zur Rückkehr.**
+- **STRUKTUR:** zuletzt angesehene Strukturen und Nutzungsstatistik. Dafür Aufrufe speichern und die Datenschutzerklärung ergänzen.
+- **PAKS:** Kachel „PAKS öffnen / Üben“, **freiwillig** mit einer reinen Zahl wie „12 Karten fällig“, die PAKS meldet. **Keine Inhalte und keine Bilder aus PAKS im Hub.**
+- **Zeitpunkt:** nach dem Livegang.
+
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
 - **Vollbild-Ansicht (Lightbox):** Doppelklick öffnet groß, Pfeil-Navigation im gefilterten Set, Bearbeiten/Löschen, aufklappbares Notizfeld (Default-Klappstatus in Settings).
