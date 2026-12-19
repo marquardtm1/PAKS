@@ -101,6 +101,20 @@ describe('stripForSharing — Pakete', () => {
     expect(out.cases[0].freeTags).toEqual([])
   })
 
+  it('Paket-Fälle nur mit ausdrücklicher Erlaubnis, private Felder auch dann weg', () => {
+    const fieldDefs = [def('public'), def('secret', { private: true })]
+    const pkg = {
+      ...createCase({ title: 'T', fields: { public: 'ja', secret: 'Patientenbezug' } }),
+      id: 'p1',
+      origin: { kind: 'package' as const, packageId: 'pk', packageVersion: '1.0', sourceId: 's' },
+    }
+    expect(stripForSharing({ cases: [pkg], fieldDefs }).excluded).toEqual([{ id: 'p1', title: 'T', reason: 'package' }])
+    const out = stripForSharing({ cases: [pkg], fieldDefs }, { allowPackageCase: (x) => x.id === 'p1' })
+    expect(out.excluded).toEqual([])
+    expect(out.cases[0].origin).toEqual({ kind: 'own' })
+    expect(JSON.stringify(out)).not.toContain('Patientenbezug')
+  })
+
   it('nennt die zurückgehaltenen privaten Felder', () => {
     const out = stripForSharing({ cases: [], fieldDefs: [def('a'), def('b', { private: true, name: 'Geheim' })] })
     expect(out.privateFieldNames).toEqual(['Geheim'])
