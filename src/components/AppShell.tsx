@@ -71,13 +71,11 @@ let toastSeq = 0
 
 export function AppShell() {
   const t = useT()
-  // Tarif: Funktionen ab Plus und Fall-Grenze. Durchgesetzt wird die Grenze im
+  // Tarif: Funktionen mit Konto und Fall-Grenze. Durchgesetzt wird die Grenze im
   // Store; hier öffnen sich Dialoge für neue Fälle gar nicht erst.
   const { requestLock } = usePlan()
   const gate = useFeatureGate()
   const canSchedule = useCan('scheduledPractice')
-  const canCreatePackage = useCan('packageCreate')
-  const canExportPptx = useCan('pptxExport')
   const caseLimit = useCaseLimit()
   const {
     status,
@@ -630,7 +628,6 @@ export function AppShell() {
         onExportPptx={() => {
           if (gate('pptxExport')) setPptxExport({})
         }}
-        canExportPptx={canExportPptx}
         onPractice={() => setPracticeSetupOpen(true)}
         practiceCounts={practiceCounts}
         onSlideshow={openSlideshow}
@@ -638,7 +635,6 @@ export function AppShell() {
         onCreatePackage={() => {
           if (gate('packageCreate')) setPackageCreateOpen(true)
         }}
-        canCreatePackage={canCreatePackage}
         onManagePackages={() => openSettings('packages')}
         onOpenSettings={openSettings}
         canUndo={canUndo}

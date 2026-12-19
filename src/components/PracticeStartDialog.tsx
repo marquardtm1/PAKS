@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import type { Case, FieldDef, LearningState, PracticeOrder, PracticeRepeat, Settings, TaskKind } from '@/lib/types'
 import { useT } from '@/i18n/useT'
 import { useCan, useFeatureGate } from '@/store/planContext'
-import { LockBadge } from './PlanLock'
 import { boxStats, dueCounts, type PracticeMode, type SessionSize } from '@/lib/practice/queue'
 import { boxConfigOf } from '@/lib/practice/leitner'
 import { PRACTICE_TASKS, type RevealTiming } from '@/lib/practice/tasks'
@@ -75,7 +74,7 @@ export function PracticeStartDialog({
   const hasSelection = selectionCases.length > 0
   const preferSelection = selectionCases.length > 1
   const [scope, setScope] = useState<Scope>(preferSelection ? 'selection' : 'view')
-  // Üben mit Karteikasten gibt es ab Plus; Gratis übt frei (protokolliert nur).
+  // Üben mit Karteikasten gibt es mit Konto; ohne Konto nur frei (protokolliert nur).
   const canSchedule = useCan('scheduledPractice')
   const gate = useFeatureGate()
   const [mode, setMode] = useState<PracticeMode>(canSchedule ? 'due' : 'all')
@@ -194,7 +193,6 @@ export function PracticeStartDialog({
             hint={t('practice.start.modeDueHint')}
           >
             {t('practice.start.modeDue')}
-            {!canSchedule && <LockBadge feature="scheduledPractice" />}
           </Radio>
           <Radio checked={mode === 'all'} onChange={() => setMode('all')} hint={t('practice.start.modeAllHint')}>
             {t('practice.start.modeAll')}

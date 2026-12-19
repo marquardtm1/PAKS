@@ -1,13 +1,15 @@
 import { useT } from '@/i18n/useT'
 import type { MessageKey } from '@/i18n/de'
-import { tierFor, type Feature, type PlanTierKey } from '@/lib/plan/features'
+import type { Feature, PlanTierKey } from '@/lib/plan/features'
 import { useCaseLimit } from '@/hooks/useCaseLimit'
 import { usePlan } from '@/store/planContext'
 import { useSaveBeforeLeaving } from '@/hooks/useSaveBeforeLeaving'
 import { Modal, ModalButton } from './Modal'
 
 // =============================================================================
-// Sperr-Hinweise des Tarifs: Dialog „Verfügbar mit …“ und Band „Nur lesen“
+// Sperr-Hinweise: Fall-Grenze des Tarifs („Grenze erreicht“, Band „Nur lesen“)
+// und „ohne Konto“ (Anmelden / Konto erstellen). Funktionen sind ab Gratis
+// alle frei (lib/plan/features.ts), gesperrt nur ohne Konto.
 // =============================================================================
 // Ein Hinweis nur auf Klick (wie in STRUKTUR): keine dauerhaften Sperrschilder
 // an jedem Knopf. Ausgelöst über usePlan().requestLock — von Knöpfen der
@@ -45,10 +47,7 @@ export function PlanLockDialog() {
 
   // Ohne Konto und mit einem Konto (Gratis) schon lösbar: Anmelden bzw.
   // kostenloses Konto statt Tarife.
-  const needsAccount =
-    hubConfigured &&
-    !plan.hasAccount &&
-    (lock.kind !== 'feature' || tierFor(lock.feature) === 'free')
+  const needsAccount = hubConfigured && !plan.hasAccount
   if (needsAccount) {
     const add = lock.kind === 'limitAdd'
     const edit = lock.kind === 'limitEdit'
@@ -56,7 +55,7 @@ export function PlanLockDialog() {
       ? t('plan.lock.accountAddTitle')
       : edit
         ? t('plan.lock.accountEditTitle')
-        : t('plan.lock.featureTitle', { tier: tierName('free') })
+        : t('plan.lock.accountFeatureTitle')
     const text = add
       ? t('plan.lock.accountAddText')
       : edit
@@ -87,26 +86,18 @@ export function PlanLockDialog() {
     )
   }
 
+  // Funktionen sperrt nur „ohne Konto“ (oben); mit Konto gibt es nichts zu zeigen.
+  if (lock.kind === 'feature') return null
+
   const free = tierName('free')
-  let title: string
-  let text: string
-  let tier: string
-  if (lock.kind === 'feature') {
-    tier = tierName(tierFor(lock.feature))
-    title = t('plan.lock.featureTitle', { tier })
-    text = t('plan.lock.featureText', { feature: t(FEATURE_NAME[lock.feature]), tier })
-  } else {
-    tier = tierName(UNLIMITED_TIER)
-    const params = { own, limit: limit ?? 0, tier, free }
-    title =
-      lock.kind === 'limitAdd'
-        ? t('plan.lock.limitAddTitle', params)
-        : t('plan.lock.limitEditTitle')
-    text =
-      lock.kind === 'limitAdd'
-        ? t('plan.lock.limitAddText', params)
-        : t('plan.lock.limitEditText', params)
-  }
+  const tier = tierName(UNLIMITED_TIER)
+  const params = { own, limit: limit ?? 0, tier, free }
+  const title =
+    lock.kind === 'limitAdd' ? t('plan.lock.limitAddTitle', params) : t('plan.lock.limitEditTitle')
+  const text =
+    lock.kind === 'limitAdd'
+      ? t('plan.lock.limitAddText', params)
+      : t('plan.lock.limitEditText', params)
 
   const account = !hubConfigured
     ? t('plan.lock.noHub')
@@ -167,17 +158,5 @@ export function PlanLimitBanner() {
         {t('plan.banner.more')}
       </button>
     </div>
-  )
-}
-
-/** Kleines Schloss neben gesperrten Einträgen (nur Hinweis, Klick löst die Aktion aus). */
-export function LockBadge({ feature }: { feature: Feature }) {
-  const t = useT()
-  const tierName = useTierName()
-  const label = t('plan.lock.icon', { tier: tierName(tierFor(feature)) })
-  return (
-    <span className="ml-1 text-[11px] opacity-70" title={label} aria-label={label}>
-      🔒
-    </span>
   )
 }

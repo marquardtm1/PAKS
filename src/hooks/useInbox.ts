@@ -101,7 +101,7 @@ export function useInbox({
   const { snapshot, syncDir, fileStatus, checkExternalChanges, flushToFolder, applyMutation } =
     useStore()
   const t = useT()
-  // Eingang ab Plus (lib/plan); ohne Berechtigung wie ausgeschaltet.
+  // Eingang mit Konto (lib/plan); ohne Berechtigung wie ausgeschaltet.
   const allowed = useCan('inbox')
   const enabled = (snapshot?.settings.inboxEnabled ?? false) && allowed
   const dir = fileStatus === 'connected' && enabled ? syncDir : null

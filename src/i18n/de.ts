@@ -989,8 +989,7 @@ export const de = {
   'plan.feature.scheduledPractice': 'Üben mit Karteikasten',
   'plan.feature.packageCreate': 'Pakete erstellen',
   'plan.feature.packageInstall': 'Pakete installieren',
-  'plan.lock.featureTitle': 'Verfügbar mit {tier}',
-  'plan.lock.featureText': '„{feature}“ ist im Tarif {tier} enthalten.',
+  'plan.lock.accountFeatureTitle': 'Mit kostenlosem Konto verfügbar',
   'plan.lock.limitAddTitle': 'Grenze von {limit} Fällen erreicht',
   'plan.lock.limitAddText': 'Im Tarif {free} können Sie bis zu {limit} eigene Fälle anlegen; Sie haben {own}. Mit {tier} ist die Zahl unbegrenzt. Fälle aus Paketen zählen nicht mit.',
   'plan.lock.limitEditTitle': 'Nur lesen',
@@ -1007,7 +1006,6 @@ export const de = {
   'plan.lock.loggedInAs': 'Angemeldet als {email}.',
   'plan.lock.notLoggedIn': 'Haben Sie {tier} bereits? Dann melden Sie sich an.',
   'plan.lock.noHub': 'Diese Fassung von PAKS ist nicht mit einem Konto verbunden.',
-  'plan.lock.icon': 'Verfügbar mit {tier}',
   'plan.banner.readOnly': 'Nur lesen: {own} eigene Fälle, im Tarif {free} sind es höchstens {limit}. Es wird nichts gelöscht.',
   'plan.banner.readOnlyGuest': 'Ohne Konto: Ihre {own} eigenen Fälle lassen sich nur ansehen. Es wird nichts gelöscht.',
   'plan.banner.more': 'Mehr erfahren',
@@ -1044,7 +1042,7 @@ export const de = {
   'account.logoutHint': 'Nach dem Abmelden ist PAKS auf diesem Gerät nur eine Ansicht, bis Sie sich wieder anmelden. Es wird nichts gelöscht.',
   'account.manage': 'Konto verwalten',
   'account.showPlans': 'Tarife ansehen',
-  'account.plusFeatures': 'Mit {tier}: unbegrenzt viele eigene Fälle, Eingangsordner, Üben mit Karteikasten, Pakete erstellen.',
+  'account.plusFeatures': 'Alle Funktionen sind im Tarif {free} enthalten. {tier} hebt nur die Grenze von {limit} eigenen Fällen auf.',
   'account.navigateHint': 'Anmelden und Abmelden öffnen die Kontoseite und kehren danach hierher zurück. Ihre Daten bleiben dabei unverändert.',
 
   // ── Beta, Sicherungs-Erinnerung, Rechtliches

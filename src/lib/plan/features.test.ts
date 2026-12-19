@@ -8,7 +8,6 @@ import {
   GUEST_RANK,
   limitState,
   ownCaseLimit,
-  tierFor,
   tierForRank,
   type Feature,
 } from './features'
@@ -27,16 +26,10 @@ describe('Sperr-Matrix', () => {
     }
   })
 
-  it('Gratis: Pakete installieren ja, Plus-Funktionen nein', () => {
-    expect(canUse(FREE_RANK, 'packageInstall')).toBe(true)
-    expect(canUse(FREE_RANK, 'inbox')).toBe(false)
-    expect(canUse(FREE_RANK, 'scheduledPractice')).toBe(false)
-    expect(canUse(FREE_RANK, 'packageCreate')).toBe(false)
-  })
-
-  it('nennt den niedrigsten freischaltenden Tarif', () => {
-    expect(tierFor('inbox')).toBe('plus')
-    expect(tierFor('packageInstall')).toBe('free')
+  it('Gratis darf alle Funktionen (Unterschied zu Plus nur die Fallzahl)', () => {
+    for (const f of Object.keys(FEATURE_MIN_RANK) as Feature[]) {
+      expect(canUse(FREE_RANK, f)).toBe(true)
+    }
   })
 
   it('ordnet Ränge bekannten Tarifen zu', () => {

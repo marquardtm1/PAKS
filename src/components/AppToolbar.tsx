@@ -13,7 +13,6 @@ import type { SettingsTab } from './SettingsModal'
 import { StorageMenu } from './toolbar/StorageMenu'
 import { AccountMenu } from './toolbar/AccountMenu'
 import { BetaBadge, BetaDialog, FeedbackButton } from './BetaBadge'
-import { LockBadge } from './PlanLock'
 import { MenuButton, ToolbarButton, ToolbarDivider, type MenuEntry } from './toolbar/Menu'
 import {
   DuplicateIcon,
@@ -57,16 +56,12 @@ export interface AppToolbarProps {
   onFindDuplicates: () => void
   /** Als PowerPoint exportieren (#45). */
   onExportPptx: () => void
-  /** Darf der Tarif exportieren? (Sonst Schloss am Eintrag.) */
-  canExportPptx: boolean
   onPractice: () => void
   /** Heute fällig / neu im aktuellen Set; null = ohne Wiederholungsplan (Tarif). */
   practiceCounts: { due: number; fresh: number } | null
   onSlideshow: () => void
   onInstallPackage: () => void
   onCreatePackage: () => void
-  /** Darf der Tarif Pakete erstellen? (Sonst Schloss am Eintrag.) */
-  canCreatePackage: boolean
   onManagePackages: () => void
   /** Einstellungen öffnen, optional mit einem bestimmten Tab. */
   onOpenSettings: (tab?: SettingsTab) => void
@@ -243,7 +238,6 @@ export function AppToolbar(props: AppToolbarProps) {
     id: 'pptx-export',
     label: t('pptxExport.menu'),
     icon: <PresentationIcon size={15} />,
-    badge: props.canExportPptx ? undefined : <LockBadge feature="pptxExport" />,
     onSelect: props.onExportPptx,
   })
 
@@ -260,7 +254,6 @@ export function AppToolbar(props: AppToolbarProps) {
       id: 'create',
       label: t('package.sidebarCreate'),
       icon: <PackageIcon size={15} />,
-      badge: props.canCreatePackage ? undefined : <LockBadge feature="packageCreate" />,
       onSelect: props.onCreatePackage,
     },
     { kind: 'separator', id: 'sep' },

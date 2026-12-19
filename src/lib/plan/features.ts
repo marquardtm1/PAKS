@@ -9,7 +9,8 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 // je Funktion in FEATURE_MIN_RANK, Fall-Grenze in CASE_LIMITS. Der Code fragt
 // nur canUse() / ownCaseLimit() und kennt keine Tarifnamen.
 //
-// Stand Beta (2026-12): Kostenlos (0) und Plus (2) mit allen Funktionen.
+// Stand Beta (2026-12): Kostenlos (0) und Plus (2) unterscheiden sich NUR in
+// der Zahl eigener Fälle (Entscheidung 2026-12-19): alle Funktionen ab Gratis.
 // Rang 1 ist frei für einen späteren kleineren Tarif.
 //
 // Darunter „ohne Konto“ (Rang −1, Entscheidung 2026-12-16): PAKS ist dann nur
@@ -20,9 +21,8 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 //
 // Bewusst NIE gesperrt (Datensicherheit): Sicherung speichern/laden,
 // Sync-Ordner, Löschen, Rückgängig. Frei auch ohne Konto: freies Üben,
-// Diashow. Ab Gratis (Entscheidung 2026-12-16): eigene Felder, Markierungen,
-// Pakete installieren. PowerPoint-Export (#45) ganz Plus, auch für einen
-// einzelnen Fall (Entscheidung 2026-12-19).
+// Diashow. Alles Übrige ab Gratis, also mit Konto (FEATURE_MIN_RANK); ohne
+// Konto zeigt ein Klick „Anmelden / Konto erstellen“.
 
 /** Rang ohne Konto: nur ansehen. */
 export const GUEST_RANK = -1
@@ -52,11 +52,11 @@ export type Feature =
   | 'pptxExport'
 
 export const FEATURE_MIN_RANK: Record<Feature, number> = {
-  inbox: 2,
-  scheduledPractice: 2,
-  packageCreate: 2,
+  inbox: FREE_RANK,
+  scheduledPractice: FREE_RANK,
+  packageCreate: FREE_RANK,
   packageInstall: FREE_RANK,
-  pptxExport: 2,
+  pptxExport: FREE_RANK,
 }
 
 /**
@@ -72,13 +72,6 @@ export const CASE_LIMITS: readonly { minRank: number; limit: number | null }[] =
 
 export function canUse(rank: number, feature: Feature): boolean {
   return rank >= FEATURE_MIN_RANK[feature]
-}
-
-/** Niedrigster bekannter Tarif, der die Funktion freischaltet (für „Verfügbar ab …“). */
-export function tierFor(feature: Feature): PlanTierKey {
-  const min = FEATURE_MIN_RANK[feature]
-  const tier = PLAN_TIERS.find((t) => t.rank >= min)
-  return tier ? tier.key : PLAN_TIERS[PLAN_TIERS.length - 1].key
 }
 
 /** Bekannter Tarif zu einem Rang (höchster mit rank ≤ Rang). */

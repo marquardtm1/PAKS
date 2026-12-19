@@ -27,7 +27,7 @@ const TIER_NAME: Record<PlanTierKey, MessageKey> = {
   plus: 'plan.tier.plus',
 }
 
-/** Höchster Tarif — für „Mit Plus: …“ und „Tarife ansehen“. */
+/** Höchster Tarif — für den Hinweis zur Fallzahl und „Tarife ansehen“. */
 const TOP_TIER = PLAN_TIERS[PLAN_TIERS.length - 1]
 
 function isTierKey(key: string | null): key is PlanTierKey {
@@ -148,9 +148,9 @@ export function AccountSettings() {
         </div>
       )}
 
-      {plan.rank < TOP_TIER.rank && (
+      {plan.rank < TOP_TIER.rank && freeLimit !== null && (
         <p className="text-text-muted text-xs leading-relaxed">
-          {t('account.plusFeatures', { tier: t(TIER_NAME[TOP_TIER.key]) })}
+          {t('account.plusFeatures', { tier: t(TIER_NAME[TOP_TIER.key]), free, limit: freeLimit })}
         </p>
       )}
 

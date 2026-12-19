@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useCan, useFeatureGate } from '@/store/planContext'
-import { LockBadge } from './PlanLock'
 import type { FieldDef, PracticeOrder, PracticeRole, Settings, TagGroup } from '@/lib/types'
 import { MAX_BOXES, MIN_BOXES, canSetBoxDays, resizeBoxDays } from '@/lib/practice/leitner'
 import {
@@ -349,7 +348,6 @@ function LiveFileSettings() {
               }}
             />
             {t('inbox.settings.label')}
-            {!inboxAllowed && <LockBadge feature="inbox" />}
           </label>
           <p className="text-text-muted -mt-1 text-[11px] leading-relaxed">
             {t('inbox.settings.hint')}
