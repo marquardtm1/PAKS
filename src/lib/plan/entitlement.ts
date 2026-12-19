@@ -8,17 +8,17 @@ import { FREE_RANK, GUEST_RANK } from './features'
 // und welchen Rang das Konto hat. PAKS merkt sich die letzte erfolgreiche
 // Antwort und rechnet daraus den geltenden Rang:
 //
-//   * Noch nie angemeldet (in diesem Browser) → „ohne Konto“ (Rang −1): nur
-//     ansehen, keine eigenen Fälle. Das gilt auch, solange der Hub noch nie
-//     geantwortet hat (keine Frist mehr, Entscheidung 2026-12-16).
+//   * Noch nie angemeldet (in diesem Browser) → nicht angemeldet (Rang −1):
+//     PAKS zeigt nur den Anmeldebildschirm (lib/plan/gate.ts, Entscheidung
+//     2026-12-19). Das gilt auch, solange der Hub noch nie geantwortet hat.
 //   * Einmal angemeldet → mindestens Gratis (Rang 0), dauerhaft: auch offline
 //     und auch, wenn der Hub später „nicht angemeldet“ meldet (abgelaufene
-//     Sitzung, Abmelden in einer anderen App). Zurück auf „ohne Konto“ nur
+//     Sitzung, Abmelden in einer anderen App). Zurück zum Anmeldebildschirm nur
 //     durch Abmelden in PAKS selbst (PlanProvider löscht dann den Stand).
 //   * Bezahlter Tarif: Hub nicht erreichbar (kein Netz, 5xx, Start vom
 //     USB-Stick) → der gespeicherte Rang gilt weiter, bis 14 Tage nach der
 //     letzten erfolgreichen Prüfung, höchstens bis `gueltigBis` des Hubs.
-//     Danach Gratis, nicht „ohne Konto“.
+//     Danach Gratis, nie „nicht angemeldet“.
 //   * Ohne Hub (kein VITE_HUB_URL) gibt es kein Konto: dann gilt Gratis
 //     (`accountRequired` = false).
 //   * Gelöscht wird nie etwas; über der Fall-Grenze wird PAKS nur
@@ -103,7 +103,7 @@ export interface EffectivePlan {
   lapsedTierName: string | null
 }
 
-/** Grundstand ohne bezahlten Tarif: Gratis mit Konto, sonst „ohne Konto“. */
+/** Grundstand ohne bezahlten Tarif: Gratis mit Konto, sonst „nicht angemeldet“ (Rang −1). */
 function basePlan(hasAccount: boolean): Omit<EffectivePlan, 'reason' | 'checkedAt'> {
   return {
     rank: hasAccount ? FREE_RANK : GUEST_RANK,
@@ -211,7 +211,7 @@ export function effectivePlan(
     const byHub = stored.validUntil !== null && now >= stored.validUntil
     return {
       // Ein bezahlter Tarif setzt eine Anmeldung voraus: nach der Karenz
-      // Gratis, nie „ohne Konto“.
+      // Gratis, nie „nicht angemeldet“.
       ...basePlan(true),
       ...base,
       reason: 'expired',

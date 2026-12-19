@@ -12,12 +12,12 @@ import { ModalButton } from './Modal'
 // =============================================================================
 // Einstellungen → Konto: Anmeldestand, Tarif, Fall-Grenze, Prüfung
 // =============================================================================
-// Ohne Konto ist PAKS nur eine Ansicht; eigene Fälle ab Gratis (kostenloses
-// Konto). Einmal angemeldet, bleibt Gratis auf diesem Gerät, auch wenn die
-// Sitzung abläuft — zurück auf „ohne Konto“ nur über „Abmelden“ hier.
+// Ohne Anmeldung zeigt PAKS nur den Anmeldebildschirm (lib/plan/gate.ts);
+// hier ist man also immer angemeldet (oder es gibt keinen Hub). Einmal
+// angemeldet, bleibt Gratis auf diesem Gerät, auch wenn die Sitzung abläuft —
+// zurück zum Anmeldebildschirm nur über „Abmelden“ (Rückfrage LogoutDialog).
 // Angezeigt wird nur, was die Tarif-Abfrage beim Hub liefert (lib/plan);
-// Anmelden, Konto erstellen und Abmelden sind Seitenwechsel zum Hub mit
-// Rücksprung hierher.
+// Anmelden und Abmelden sind Seitenwechsel zum Hub mit Rücksprung hierher.
 
 const sectionHeadingClass = 'text-text text-xs font-semibold uppercase tracking-[0.08em]'
 
@@ -44,8 +44,7 @@ export function AccountSettings() {
     lastCheckFailed,
     refresh,
     login,
-    register,
-    logout,
+    requestLogout,
     purchase,
     accountUrl,
   } = usePlan()
@@ -85,9 +84,7 @@ export function AccountSettings() {
         <p className="text-text text-[13px] leading-relaxed">
           {plan.loggedIn && plan.email
             ? rich(t('account.loggedInAs', { email: plan.email }))
-            : plan.hasAccount
-              ? t('account.sessionExpired', { free })
-              : t('account.guest')}
+            : t('account.sessionExpired', { free })}
         </p>
       )}
 
@@ -99,9 +96,7 @@ export function AccountSettings() {
         <Row label={t('account.ownCases')}>
           {limit === null
             ? t('account.ownCasesUnlimited', { own })
-            : !plan.hasAccount
-              ? t('account.ownCasesGuest', { own })
-              : t('account.ownCasesLimited', { own, limit })}
+            : t('account.ownCasesLimited', { own, limit })}
           <span className="text-text-muted block text-xs leading-relaxed">{t('account.ownCasesHint')}</span>
         </Row>
         {hubConfigured && (
@@ -125,18 +120,13 @@ export function AccountSettings() {
               {t('account.login')}
             </ModalButton>
           )}
-          {!plan.hasAccount && (
-            <ModalButton onClick={() => void leave(register)}>{t('account.register')}</ModalButton>
-          )}
           {plan.loggedIn && accountUrl && (
             <ModalButton onClick={() => window.open(accountUrl, '_blank', 'noopener,noreferrer')}>
               {t('account.manage')} ↗
             </ModalButton>
           )}
-          {/* Auch bei abgelaufener Sitzung: der einzige Weg zurück auf „ohne Konto“. */}
-          {plan.hasAccount && (
-            <ModalButton onClick={() => void leave(logout)}>{t('account.logout')}</ModalButton>
-          )}
+          {/* Auch bei abgelaufener Sitzung: der einzige Weg zum Anmeldebildschirm. */}
+          <ModalButton onClick={requestLogout}>{t('account.logout')}</ModalButton>
           <ModalButton onClick={() => void refresh()} disabled={checking}>
             {t('account.recheck')}
           </ModalButton>
@@ -154,13 +144,7 @@ export function AccountSettings() {
         </p>
       )}
 
-      {hubConfigured && !plan.hasAccount && freeLimit !== null && (
-        <p className="text-text-muted text-xs leading-relaxed">
-          {t('account.intro', { free, limit: freeLimit })}
-        </p>
-      )}
-
-      {hubConfigured && plan.hasAccount && (
+      {hubConfigured && (
         <p className="text-text-muted text-xs leading-relaxed">{t('account.logoutHint')}</p>
       )}
 

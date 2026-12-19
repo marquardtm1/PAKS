@@ -395,6 +395,11 @@ export interface Settings extends SlideshowSettings, PptxExportSettings {
    * NICHT dauerhaft abschaltbar, damit niemand sie versehentlich verliert.
    */
   startupNoticeDismissed: boolean
+  /**
+   * Willkommens-Notiz schon angelegt (oder bewusst nicht, weil es Fälle gab)?
+   * Sie kommt erst nach der ersten Anmeldung (lib/seed.ts, welcomeStep).
+   */
+  welcomeAdded: boolean
   /** Farbschema. Hell ist Default für neue Nutzer. */
   theme: Theme
   /** Sprache der Oberfläche (Texte aus src/i18n). Default 'de'. */

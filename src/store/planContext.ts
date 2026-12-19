@@ -20,8 +20,8 @@ export interface PlanContextValue {
   hubConfigured: boolean
   /**
    * Ist die erste Abfrage beim Start abgeschlossen (mit oder ohne Antwort)?
-   * Ohne Hub immer true. Für Hinweise, die erst nach der Antwort entscheiden
-   * sollen (Startdialog „ohne Konto“).
+   * Ohne Hub immer true. Bis dahin zeigt PAKS ohne gespeicherte Anmeldung
+   * einen Ladezustand statt des Anmeldebildschirms (lib/plan/gate.ts).
    */
   ready: boolean
   /** Läuft gerade eine Abfrage? */
@@ -34,9 +34,17 @@ export interface PlanContextValue {
   login: () => void
   /**
    * Abmelden im Hub (Seitenwechsel, Rücksprung hierher). Löscht vorher den
-   * gespeicherten Stand: danach gilt „ohne Konto“.
+   * gespeicherten Stand: danach zeigt PAKS den Anmeldebildschirm.
    */
   logout: () => void
+  /**
+   * „Abmelden“ aus der Oberfläche: öffnet die Rückfrage „Daten auf diesem
+   * Gerät behalten / löschen“ (LogoutDialog in AppShell), die dann logout ruft.
+   */
+  requestLogout: () => void
+  /** Ist die Rückfrage zum Abmelden offen? */
+  logoutRequested: boolean
+  cancelLogout: () => void
   /** Kostenloses Konto im Hub erstellen (Seitenwechsel, Rücksprung hierher). */
   register: () => void
   /**

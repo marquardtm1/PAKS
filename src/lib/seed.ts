@@ -33,6 +33,14 @@ export function hasOwnData(cases: { id: string }[]): boolean {
   return cases.some((c) => !DEMO_ID_SET.has(c.id))
 }
 
+/**
+ * Wie viele Fälle auf dem Gerät liegen, die nicht mitgeliefert sind (eigene
+ * und Paket-Fälle) — für Anmeldebildschirm und „Daten löschen“.
+ */
+export function storedCaseCount(cases: { id: string }[]): number {
+  return cases.filter((c) => !DEMO_ID_SET.has(c.id)).length
+}
+
 /** Standardfelder „Beschreibung" (einzeilig-kurz) und „Notizen" (mehrzeilig). */
 export function defaultFieldDefs(locale: Locale = DEFAULT_LOCALE): FieldDef[] {
   return [
@@ -102,12 +110,50 @@ function demoCases(locale: Locale): Case[] {
   ]
 }
 
-/** Vollständiger Erststart-Snapshot. */
-export function createSeedSnapshot(locale: Locale = DEFAULT_LOCALE): Snapshot {
+/**
+ * Stand eines neuen Browsers (vor der ersten Anmeldung): Standardfelder und
+ * -kategorien, aber noch KEINE Willkommens-Notiz — die kommt erst nach der
+ * ersten Anmeldung (welcomeStep, Entscheidung 2026-12-19).
+ */
+export function createStartSnapshot(locale: Locale = DEFAULT_LOCALE): Snapshot {
   return {
     ...createEmptySnapshot(),
     fieldDefs: defaultFieldDefs(locale),
     tagGroups: defaultTagGroups(locale),
-    cases: demoCases(locale),
+  }
+}
+
+/** Erststart-Snapshot mit Willkommens-Notiz (Tests, Vorlagen). */
+export function createSeedSnapshot(locale: Locale = DEFAULT_LOCALE): Snapshot {
+  return withWelcomeNote(createStartSnapshot(locale), locale)
+}
+
+/**
+ * Was nach der Anmeldung mit der Willkommens-Notiz geschieht:
+ *  - 'none': schon erledigt (settings.welcomeAdded),
+ *  - 'wait': ein gemerkter Sync-Ordner ist noch nicht verbunden — dessen Stand
+ *    abwarten, sonst erzeugte die Notiz einen Konflikt mit dem Ordner,
+ *  - 'add':  Stand ohne Fälle → Notiz anlegen und merken,
+ *  - 'mark': es gibt schon Fälle → nur merken (keine Notiz mehr).
+ * Gemerkt wird im Stand (geht mit Sicherung und Sync-Ordner mit): auf einem
+ * zweiten Gerät mit demselben Ordner kommt die Notiz nicht wieder.
+ */
+export type WelcomeStep = 'none' | 'wait' | 'add' | 'mark'
+
+export function welcomeStep(
+  snapshot: Pick<Snapshot, 'cases' | 'settings'>,
+  folderPending: boolean,
+): WelcomeStep {
+  if (snapshot.settings.welcomeAdded) return 'none'
+  if (folderPending) return 'wait'
+  return snapshot.cases.length === 0 ? 'add' : 'mark'
+}
+
+/** Stand mit Willkommens-Notiz (vorne) und gesetztem Merkzeichen. */
+export function withWelcomeNote(snapshot: Snapshot, locale: Locale = DEFAULT_LOCALE): Snapshot {
+  return {
+    ...snapshot,
+    cases: [...demoCases(locale), ...snapshot.cases],
+    settings: { ...snapshot.settings, welcomeAdded: true },
   }
 }

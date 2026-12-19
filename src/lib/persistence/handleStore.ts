@@ -12,7 +12,7 @@
  * `paks-filehandle` verwirft discardLegacyStorage().
  */
 
-const DB_NAME = 'paks-v2-handles'
+export const HANDLE_DB_NAME = 'paks-v2-handles'
 const STORE_NAME = 'handles'
 /** Eigener Schlüssel: ein früher (Entwicklungsstand) gemerkter Datei-Handle wird ignoriert. */
 const HANDLE_KEY = 'folder'
@@ -20,7 +20,7 @@ const DB_VERSION = 1
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
+    const request = indexedDB.open(HANDLE_DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
       if (!db.objectStoreNames.contains(STORE_NAME)) {
