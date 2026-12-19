@@ -70,8 +70,11 @@ export function PracticeStartDialog({
   onClose: () => void
 }) {
   const t = useT()
+  // Wählbar ab einem markierten Fall, vorbelegt erst ab zwei: ein einzelner
+  // markierter Fall ist meist nur der gerade angeklickte.
   const hasSelection = selectionCases.length > 0
-  const [scope, setScope] = useState<Scope>(hasSelection ? 'selection' : 'view')
+  const preferSelection = selectionCases.length > 1
+  const [scope, setScope] = useState<Scope>(preferSelection ? 'selection' : 'view')
   // Üben mit Karteikasten gibt es ab Plus; Gratis übt frei (protokolliert nur).
   const canSchedule = useCan('scheduledPractice')
   const gate = useFeatureGate()

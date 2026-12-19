@@ -47,8 +47,11 @@ export function SlideshowStartDialog({
   onClose: () => void
 }) {
   const t = useT()
+  // Wählbar ab einem markierten Fall, vorbelegt erst ab zwei: ein einzelner
+  // markierter Fall ist meist nur der gerade angeklickte.
   const hasSelection = selectionCases.length > 0
-  const [scope, setScope] = useState<Scope>(hasSelection ? 'selection' : 'view')
+  const preferSelection = selectionCases.length > 1
+  const [scope, setScope] = useState<Scope>(preferSelection ? 'selection' : 'view')
   const [order, setOrder] = useState(settings.slideshowOrder)
   const [auto, setAuto] = useState(settings.slideshowAuto)
   const [durationText, setDurationText] = useState(String(settings.slideshowIntervalSec))

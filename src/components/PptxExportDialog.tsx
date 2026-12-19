@@ -63,8 +63,11 @@ export function PptxExportDialog({
   const t = useT()
   const settings = snapshot.settings
   const locale = settings.locale
+  // Wählbar ab einem markierten Fall, vorbelegt erst ab zwei: ein einzelner
+  // markierter Fall ist meist nur der gerade angeklickte.
   const hasSelection = selectionCases.length > 0
-  const [scope, setScope] = useState<Scope>(singleCase ? 'single' : hasSelection ? 'selection' : 'view')
+  const preferSelection = selectionCases.length > 1
+  const [scope, setScope] = useState<Scope>(singleCase ? 'single' : preferSelection ? 'selection' : 'view')
   const [layout, setLayout] = useState<SlideLayout>(settings.pptxExportLayout)
   const [series, setSeries] = useState<SeriesMode>(settings.pptxExportSeries)
   const [stacks, setStacks] = useState<StackMode>(settings.pptxExportStacks)

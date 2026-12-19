@@ -778,7 +778,7 @@ export function AppShell() {
           snapshot={snapshot}
           singleCase={pptxExport.single}
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
           allCases={sortCases(snapshot.cases, sortKey, sortDir)}
           onRemember={(chosen) => updateSettings(chosen)}
           onDone={(text) => {
@@ -792,7 +792,7 @@ export function AppShell() {
       {practiceSetupOpen && (
         <PracticeStartDialog
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
           allCases={sortCases(snapshot.cases, sortKey, sortDir)}
           learning={snapshot.learning}
           fieldDefs={snapshot.fieldDefs}
@@ -1013,7 +1013,7 @@ export function AppShell() {
       {slideshowSetupOpen && (
         <SlideshowStartDialog
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
           allCases={sortCases(snapshot.cases, sortKey, sortDir)}
           settings={snapshot.settings}
           onStart={startSlideshow}
