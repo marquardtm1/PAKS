@@ -43,10 +43,13 @@ export function PackageCreateDialog({
     () => [...snapshot.authoredPackages].sort((a, b) => b.createdAt - a.createdAt),
     [snapshot.authoredPackages],
   )
+  // Wählbar ab einem markierten Fall, vorbelegt erst ab zwei: ein einzelner
+  // markierter Fall ist meist nur der gerade angeklickte.
   const hasSelection = selectionCases.length > 0
+  const preferSelection = selectionCases.length > 1
 
   const [target, setTarget] = useState<string>('') // '' = neues Paket, sonst Paket-ID
-  const [source, setSource] = useState<'selection' | 'view'>(hasSelection ? 'selection' : 'view')
+  const [source, setSource] = useState<'selection' | 'view'>(preferSelection ? 'selection' : 'view')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<PackageKind>('cases')
   const [version, setVersion] = useState(FIRST_VERSION)

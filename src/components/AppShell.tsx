@@ -763,7 +763,7 @@ export function AppShell() {
         <PackageCreateDialog
           snapshot={snapshot}
           viewCases={visibleCases}
-          selectionCases={selectedIds.size > 1 ? selectionSubset(visibleCases, selectedIds) : []}
+          selectionCases={selectionSubset(visibleCases, selectedIds)}
           applyMutation={applyMutation}
           onDone={(text) => {
             setPackageCreateOpen(false)
