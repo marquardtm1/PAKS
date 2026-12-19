@@ -13,18 +13,17 @@ import { DEMO_CASE_IDS } from '@/lib/seed'
 // der Zahl eigener Fälle (Entscheidung 2026-12-19): alle Funktionen ab Gratis.
 // Rang 1 ist frei für einen späteren kleineren Tarif.
 //
-// Darunter „ohne Konto“ (Rang −1, Entscheidung 2026-12-16): PAKS ist dann nur
-// eine Ansicht — keine eigenen Fälle (Grenze 0, der Nur-lesen-Mechanismus der
-// Fall-Grenze greift), keine Pakete installieren. Diesen Rang vergibt nicht
-// der Hub (der kennt nur ≥ 0), sondern PAKS selbst, solange sich in diesem
-// Browser noch niemand angemeldet hat (lib/plan/entitlement.ts).
+// Darunter „nicht angemeldet“ (Rang −1): seit 2026-12-19 zeigt PAKS dann nur
+// den Anmeldebildschirm (lib/plan/gate.ts). Diesen Rang vergibt nicht der Hub
+// (der kennt nur ≥ 0), sondern PAKS selbst, solange sich in diesem Browser
+// noch niemand angemeldet hat (lib/plan/entitlement.ts). Grenze 0 bleibt als
+// Sicherung im Store, falls doch etwas ohne Anmeldung schreiben wollte.
 //
 // Bewusst NIE gesperrt (Datensicherheit): Sicherung speichern/laden,
-// Sync-Ordner, Löschen, Rückgängig. Frei auch ohne Konto: freies Üben,
-// Diashow. Alles Übrige ab Gratis, also mit Konto (FEATURE_MIN_RANK); ohne
-// Konto zeigt ein Klick „Anmelden / Konto erstellen“.
+// Sync-Ordner, Löschen, Rückgängig, freies Üben, Diashow. Alles Übrige ab
+// Gratis (FEATURE_MIN_RANK) — heute also alles, sobald man angemeldet ist.
 
-/** Rang ohne Konto: nur ansehen. */
+/** Rang „nicht angemeldet“: nur der Anmeldebildschirm. */
 export const GUEST_RANK = -1
 /** Rang des Gratis-Tarifs (Konto ohne Kauf). */
 export const FREE_RANK = 0

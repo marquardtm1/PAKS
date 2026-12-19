@@ -75,6 +75,7 @@ export const DEFAULT_SIDEBAR_WIDTH = 220
 export const DEFAULT_SETTINGS: Settings = {
   disclaimerAccepted: false,
   startupNoticeDismissed: false,
+  welcomeAdded: false,
   theme: 'light',
   locale: DEFAULT_LOCALE,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,

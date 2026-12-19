@@ -11,7 +11,7 @@ import type { Case, SortDir, SortKey } from '@/lib/types'
 import { AppToolbar } from './AppToolbar'
 import { FileReconnectBanner } from './FileReconnectBanner'
 import { StartupStorageDialog } from './StartupStorageDialog'
-import { AccountStartDialog } from './AccountStartDialog'
+import { LogoutDialog } from './LogoutDialog'
 import { AnonymizationDialog } from './AnonymizationDialog'
 import { ConflictDialog } from './ConflictDialog'
 import { BackupChoiceHost } from './BackupChoiceHost'
@@ -366,7 +366,7 @@ export function AppShell() {
   const overLimit = caseLimit.state === 'over'
   /**
    * Neuen eigenen Fall anlegen (Formular, Import, Ablegen im Fenster): erst die
-   * Fall-Grenze (ohne Konto: 0 → Hinweis „Anmelden / Konto erstellen“), dann
+   * Fall-Grenze des Tarifs (Hinweis „Grenze erreicht“), dann
    * einmalig das Anonymisierungs-Häkchen, falls es noch fehlt; danach `action`.
    */
   const withAddCase = (action: () => void) => {
@@ -993,7 +993,7 @@ export function AppShell() {
       {/* Start-Dialog (Weg B nicht verbunden): Willkommen (frisch) bzw. Warnung
           (echte Daten nur im Browser). Entscheidet/zeigt sich selbst. */}
       <StartupStorageDialog />
-      <AccountStartDialog />
+      <LogoutDialog />
       {pendingAdd && (
         <AnonymizationDialog
           onConfirm={() => {

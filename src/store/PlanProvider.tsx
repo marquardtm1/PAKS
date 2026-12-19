@@ -28,7 +28,7 @@ import { PlanContext, type LockReason, type PlanContextValue } from './planConte
 // Abfragen: beim Start und bei der Rückkehr ins Fenster (höchstens alle
 // 15 Minuten), sonst über refresh(). Anmelden/Abmelden sind Seitenwechsel zum
 // Hub mit Rücksprung; danach startet PAKS neu und fragt erneut. Abmelden
-// löscht vorher den gespeicherten Stand (zurück auf „ohne Konto“).
+// löscht vorher den gespeicherten Stand (zurück zum Anmeldebildschirm).
 //
 // Der Stand liegt in localStorage, NICHT im PAKS-Stand: er gehört zu diesem
 // Browser und geht weder mit einer Sicherung noch mit dem Sync-Ordner mit.
@@ -55,7 +55,7 @@ function writeStored(stored: StoredEntitlement): void {
 
 /**
  * Abmelden in PAKS: gespeicherten Stand löschen — damit fällt das Merkmal
- * „hat ein Konto“ weg, und PAKS ist wieder „ohne Konto“ (nur ansehen).
+ * „hat ein Konto“ weg, und PAKS zeigt wieder den Anmeldebildschirm.
  */
 function clearStored(): void {
   try {
@@ -82,6 +82,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(() => hubBaseUrl() === null)
   const [lastCheckFailed, setLastCheckFailed] = useState(false)
   const [lock, setLock] = useState<LockReason | null>(null)
+  const [logoutRequested, setLogoutRequested] = useState(false)
   // AGB-Zustimmung laut letzter Antwort; nur im Speicher (nicht in
   // localStorage): ohne frische Antwort kein Hinweis.
   const [consentNotice, setConsentNotice] = useState<'veraltet' | 'fehlt' | null>(null)
@@ -188,6 +189,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         setStored(null)
         submitLogout(base, currentReturnUrl(window.location))
       },
+      requestLogout: () => setLogoutRequested(true),
+      logoutRequested,
+      cancelLogout: () => setLogoutRequested(false),
       register: () => {
         if (base) window.location.assign(registerUrl(base, currentReturnUrl(window.location)))
       },
@@ -203,7 +207,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       requestLock: setLock,
       closeLock: () => setLock(null),
     }),
-    [plan, base, ready, checking, lastCheckFailed, refresh, lock, consentNotice],
+    [plan, base, ready, checking, lastCheckFailed, refresh, lock, consentNotice, logoutRequested],
   )
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>

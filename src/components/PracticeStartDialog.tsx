@@ -74,7 +74,7 @@ export function PracticeStartDialog({
   const hasSelection = selectionCases.length > 0
   const preferSelection = selectionCases.length > 1
   const [scope, setScope] = useState<Scope>(preferSelection ? 'selection' : 'view')
-  // Üben mit Karteikasten gibt es mit Konto; ohne Konto nur frei (protokolliert nur).
+  // Üben mit Karteikasten gibt es ab Gratis (ohne Anmeldung gibt es die App nicht).
   const canSchedule = useCan('scheduledPractice')
   const gate = useFeatureGate()
   const [mode, setMode] = useState<PracticeMode>(canSchedule ? 'due' : 'all')

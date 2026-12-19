@@ -28,7 +28,9 @@ import {
   snapshotFormatErrorText,
   type Snapshot,
 } from '@/lib/persistence/format'
-import { createSeedSnapshot } from '@/lib/seed'
+import { createStartSnapshot, welcomeStep, withWelcomeNote } from '@/lib/seed'
+import { accessState } from '@/lib/plan/gate'
+import { wipeDeviceStorage } from '@/lib/persistence/wipe'
 import { allReferencedHashes, isTextCase, isVideoCase } from '@/lib/caseMedia'
 import { dropThroughLast } from '@/lib/historyTrim'
 import {
@@ -237,6 +239,12 @@ interface StoreValue {
    * für Auswahl-Dialoge, die zwei Stände gegenüberstellen.
    */
   localChangedAt: () => string | null
+  /**
+   * Alle PAKS-Daten dieses Browsers löschen (Stand, Bilder, gemerkter Ordner,
+   * Merkzettel); der Sync-Ordner selbst bleibt. Danach schreibt der Store
+   * nicht mehr — die Seite muss PAKS verlassen (Neuladen oder Abmelden).
+   */
+  wipeDevice: () => Promise<void>
 }
 
 /** Optionen einer Datenänderung. */
@@ -293,7 +301,13 @@ const persistence = new PersistenceManager(new IndexedDBAdapter())
 const SAVE_DEBOUNCE_MS = 400
 
 // Verzögertes Speichern; beim Verlassen der Seite sofort (StoreProvider).
-const saver = createDebouncedSaver<Snapshot>((s) => persistence.save(s), SAVE_DEBOUNCE_MS)
+// Nach „Daten von diesem Gerät löschen“ (wipeDevice) schreibt nichts mehr —
+// sonst legte ein verzögertes Speichern beim Verlassen die Datenbank neu an.
+let wiped = false
+const saver = createDebouncedSaver<Snapshot>(
+  (s) => (wiped ? Promise.resolve() : persistence.save(s)),
+  SAVE_DEBOUNCE_MS,
+)
 
 /**
  * Wie viele Schritte der Undo-/Redo-Ringpuffer hält (nur im Arbeitsspeicher der
@@ -321,7 +335,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Fall-Grenze des Tarifs (lib/plan). Als Ref, damit applyMutation stabil
   // bleibt.
-  const { plan, requestLock } = usePlan()
+  const { plan, requestLock, hubConfigured } = usePlan()
+  // Hinter dem Anmeldebildschirm (lib/plan/gate.ts) verbindet PAKS keinen
+  // Sync-Ordner und räumt nichts auf; der Stand wird nur geladen (Sicherung
+  // speichern, Fallzahl). Nach der Anmeldung läuft alles wie gewohnt an.
+  const signedIn = accessState({ hubConfigured, hasAccount: plan.hasAccount, ready: true }) === 'app'
   const caseLimitRef = useRef<number | null>(null)
   const inboxAllowedRef = useRef(false)
   const requestLockRef = useRef(requestLock)
@@ -382,7 +400,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         let loaded = await persistence.load()
         if (!loaded) {
-          loaded = createSeedSnapshot()
+          loaded = createStartSnapshot()
           await persistence.save(loaded)
         }
         if (!active) return
@@ -790,7 +808,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // (mehr) erteilt, wird das Reconnect-Band gezeigt (needs-reconnect). Die App
   // läuft derweil voll aus dem Browser. Nur einmal versucht (fileRestoreAttempted).
   useEffect(() => {
-    if (status !== 'ready' || fileRestoreAttempted.current) return
+    if (status !== 'ready' || !signedIn || fileRestoreAttempted.current) return
     fileRestoreAttempted.current = true
     if (!supportsFolderSync()) {
       setFileRestoreSettled(true)
@@ -827,7 +845,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!attached) void cleanupUnreferencedMedia()
       }
     })()
-  }, [status, reconcileAndAttach, cleanupUnreferencedMedia])
+  }, [status, signedIn, reconcileAndAttach, cleanupUnreferencedMedia])
+
+  // Willkommens-Notiz erst nach der ersten Anmeldung (Entscheidung 2026-12-19),
+  // und erst wenn feststeht, welcher Stand gilt (Sync-Ordner verbunden oder
+  // keiner gemerkt) — sonst erzeugte die Notiz einen Konflikt mit dem Ordner.
+  // Kein Rückgängig-Schritt.
+  useEffect(() => {
+    if (status !== 'ready' || !signedIn || !fileRestoreSettled) return
+    const current = snapshotRef.current
+    if (!current) return
+    const folderPending = fileStatus === 'needs-reconnect' || fileStatus === 'error'
+    const step = welcomeStep(current, folderPending)
+    if (step === 'add') {
+      applyMutation((s) => withWelcomeNote(s, s.settings.locale), { recordUndo: false })
+    } else if (step === 'mark') {
+      applyMutation((s) => ({ ...s, settings: { ...s.settings, welcomeAdded: true } }), {
+        recordUndo: false,
+      })
+    }
+  }, [status, signedIn, fileRestoreSettled, fileStatus, snapshot, applyMutation])
+
+  // Daten von diesem Gerät löschen (Anmeldebildschirm, Abmelden): erst jedes
+  // weitere Schreiben stoppen und den Ordner lösen (der Ordner selbst bleibt
+  // unberührt), dann Browser-Speicher leeren. Danach verlässt die Seite PAKS
+  // (Neuladen bzw. Abmelden im Hub).
+  const wipeDevice = useCallback(async () => {
+    wiped = true
+    saver.cancel()
+    persistence.detachFile()
+    mediaService.detachMirror()
+    folderAdapterRef.current = null
+    folderMirrorRef.current = null
+    await wipeDeviceStorage()
+  }, [])
 
   // Stand sofort speichern (statt nach der Verzögerung) — z. B. bevor Dateien
   // aus dem Eingang gelöscht werden: Sie dürfen erst weg, wenn paks.json im
@@ -1021,6 +1072,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         checkExternalChanges,
         flushToFolder,
         localChangedAt,
+        wipeDevice,
       }}
     >
       {children}
