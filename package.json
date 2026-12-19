@@ -18,6 +18,7 @@
     "fflate": "^0.8.4",
     "mp4box": "^2.6.0",
     "pdfjs-dist": "^6.5.438",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
