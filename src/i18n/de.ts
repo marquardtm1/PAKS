@@ -1213,6 +1213,17 @@ export const de = {
   'pptx.fallbackOne': '{file} – Folie {n}',
   'pptx.fallbackRange': '{file} – Folien {from}–{to}',
 
+  'pptxExport.slide.caseNumber': 'Fall {n}',
+  'pptxExport.slide.source': 'Quelle: {name} · {author} · {license}',
+  'pptxExport.slide.freeTags': 'Stichwörter: {tags}',
+  'pptxExport.slide.personalNote': 'Eigene Notiz',
+  'pptxExport.slide.picture': 'Bild {n}',
+  'pptxExport.slide.more': 'Fortsetzung in den Sprechernotizen',
+  'pptxExport.slide.continued': 'Fortsetzung von der Folie:',
+  'pptxExport.slide.question': 'Frage',
+  'pptxExport.slide.solution': 'Lösung',
+  'pptxExport.slide.series': 'Serie {n}',
+  'pptxExport.slide.slice': 'Schicht {n} / {total}',
 } as const satisfies Record<string, string>
 
 export type MessageKey = keyof typeof de

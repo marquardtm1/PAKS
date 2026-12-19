@@ -1152,4 +1152,15 @@ export const en: Record<MessageKey, string | null> = {
   'pptx.fallbackOne': null,
   'pptx.fallbackRange': null,
 
+  'pptxExport.slide.caseNumber': null,
+  'pptxExport.slide.source': null,
+  'pptxExport.slide.freeTags': null,
+  'pptxExport.slide.personalNote': null,
+  'pptxExport.slide.picture': null,
+  'pptxExport.slide.more': null,
+  'pptxExport.slide.continued': null,
+  'pptxExport.slide.question': null,
+  'pptxExport.slide.solution': null,
+  'pptxExport.slide.series': null,
+  'pptxExport.slide.slice': null,
 }
