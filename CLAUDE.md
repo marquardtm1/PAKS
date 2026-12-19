@@ -460,7 +460,7 @@ Textfälle (Kachel, Großansicht, Übung) in der Darstellung einstellbar machen:
 
 ### 44. PowerPoint-Import (.pptx) im Browser — ✅ ERLEDIGT (2026-12-18, Branch `beta`, Nutzertest offen)
 Präsentationen mit eigenen Fällen direkt einlesen, vollständig client-side (.pptx ist ein ZIP mit XML; kein Backend). Ersetzt den PPTX-Weg aus #4. Code: `lib/pptx/` (rein, getestet: `zip`, `read`, `group`, `toCases`, `selection`, `sensitive`, `render`; `thumbs` nur im Browser; `testing.ts` baut Test-Präsentationen, XML in Tests über die Entwicklungs-Abhängigkeit `@xmldom/xmldom`, im Browser `DOMParser`), `PptxImportDialog`, `PptxCaseCard`, `PptxCaseDetail`. Entscheidungen Nutzer 2026-12-18.
-- **Lesen:** Folien in Präsentationsreihenfolge, ausgeblendete erkannt. Titel aus Titel-Platzhalter; übriger Text in Leserichtung (Zeilen von oben, dann links nach rechts), Aufzählungen mit „•“ und Einrückung, Tabellen als „ | “; Foliennummer/Datum/Fußzeile weg. Gruppen, `mc:AlternateContent`. **Sprechernotizen** der Folie. Bilder mit **Zuschnitt, Drehung (auch frei) und Spiegelung aus PowerPoint**; ohne diese bleibt das Original, sonst wird der gezeigte Ausschnitt als PNG abgelegt. Formen, Pfeile, Diagramme, SmartArt, EMF/WMF/TIFF bleiben weg (genannt); **keine Markierungen** aus PowerPoint.
+- **Lesen:** Folien in Präsentationsreihenfolge, ausgeblendete erkannt. Titel aus Titel-Platzhalter; übriger Text in Leserichtung (Zeilen von oben, dann links nach rechts), Aufzählungen mit „•“ und Einrückung, Tabellen als „ | “; Foliennummer/Datum/Fußzeile weg. Gruppen, `mc:AlternateContent`. **Sprechernotizen** der Folie. Bilder mit **Zuschnitt, Drehung (auch frei) und Spiegelung aus PowerPoint**; ohne diese bleibt das Original, sonst wird der gezeigte Ausschnitt als PNG abgelegt. Formen, Pfeile, Diagramme, SmartArt, EMF/WMF/TIFF bleiben weg (genannt); **keine Markierungen** aus PowerPoint (soll durch #54 abgelöst werden).
 - **Folien zu Fällen:** „Je Folie ein Fall“ · „Folien mit gleichem Titel zusammenfassen“ (Zusätze wie „(Forts.)“, „2/3“ zählen nicht; „Fall 1: Glioblastom“ + „Fall 1 (Forts.)“ = ein Fall, Teil vor dem Doppelpunkt) · „Folienpaare als Frage und Antwort“ (Titel aus der Antwort, Text der ersten Folie ins Frage-Feld, der zweiten ins Antwort-Feld). In der Liste jede Grenze einzeln „zu einem Fall verbinden“ / „in zwei Fälle trennen“ (mit Tooltip). Leere Folien entfallen; Folien ohne Bild als Textfall oder weglassen (wählbar); ausgeblendete abgewählt.
 - **Felder** im Dialog wählbar (Folientext, Notizen, bei Paaren Frage/Antwort; Vorgabe Beschreibung/Notizen bzw. Felder mit Übungs-Rolle). Kategorien für alle, Dateiname als freies Stichwort (wählbar), Datei-Datum.
 - **Vorschau:** Karte je künftigem Fall (Folien, Titel änderbar, Bilder an-/abwählbar, Videos, Textauszug, Hinweise). Bilder auf mehr als der Hälfte der Folien (mind. 3, etwa Logos) sind abgewählt. **„Details …“:** alle Bilder groß, voller Text, **Zuschnitt je Bild** (`CropEditor`, „Rand 10 % weg“, „Für alle Bilder dieser Größe übernehmen (N)“, weil PACS-Beschriftungen meist gleich liegen).
@@ -538,6 +538,13 @@ Betrifft den Hub (Monorepo `neurorad-strukturen-app`, `apps/hub`): Startseite f�
 - **STRUKTUR:** zuletzt angesehene Strukturen und Nutzungsstatistik. Dafür Aufrufe speichern und die Datenschutzerklärung ergänzen.
 - **PAKS:** Kachel „PAKS öffnen / Üben“, **freiwillig** mit einer reinen Zahl wie „12 Karten fällig“, die PAKS meldet. **Keine Inhalte und keine Bilder aus PAKS im Hub.**
 - **Zeitpunkt:** nach dem Livegang.
+
+### 54. PowerPoint-Import: Formen als Markierungen übernehmen — ❌ OFFEN (Backlog 2026-12-19, Ausbaustufe von #44)
+In PowerPoint gezeichnete **Pfeile, Kreise, Rechtecke und Textfelder**, die **über einem Bild** liegen, als **PAKS-Markierungen dieses Bildes** übernehmen.
+- **Lage relativ zum Bild** (0..1-Koordinaten), unter Berücksichtigung von Zuschnitt, Drehung und Spiegelung des Bildes.
+- **Farbe:** nächstliegende PAKS-Markierungsfarbe.
+- **Gegenstück zum Export (#45)**, der Markierungen als bearbeitbare Formen schreibt.
+- **Ersetzt die bisherige Festlegung in #44**, dass Formen und Pfeile aus PowerPoint nicht übernommen werden.
 
 ### Zusätzlich umgesetzt (außerhalb dieser nummerierten Liste) — ✅
 Kam über die „Layout der Archiv-Funktion"-Sektion oder als Ad-hoc-Wünsche dazu:
